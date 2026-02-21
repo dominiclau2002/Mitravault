@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<wsdl:definitions xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+                  xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+                  xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                  xmlns:tns="http://scrooge.com/clientservice/schema"
+                  targetNamespace="http://scrooge.com/clientservice/schema">
+
+    <wsdl:types>
+        <xs:schema>
+            <xs:import namespace="http://scrooge.com/clientservice/schema" schemaLocation="../xsd/client-service.xsd"/>
+        </xs:schema>
+    </wsdl:types>
+
+    <wsdl:documentation>
+        Contract for Scrooge Global Bank CRM Client Service SOAP operations.
+    </wsdl:documentation>
+</wsdl:definitions>

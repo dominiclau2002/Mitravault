@@ -1,0 +1,15 @@
+{
+  "name": "cognito-simulator",
+  "version": "1.0.0",
+  "description": "Local Cognito-compatible JWT issuer for development",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "jose": "^5.9.0"
+  }
+}

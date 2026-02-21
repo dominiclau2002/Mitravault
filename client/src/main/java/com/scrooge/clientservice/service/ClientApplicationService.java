@@ -1,0 +1,375 @@
+package com.scrooge.clientservice.service;
+
+import com.scrooge.clientservice.entity.LogCrudType;
+import com.scrooge.clientservice.entity.ClientEntity;
+import com.scrooge.clientservice.entity.VerificationStatus;
+import com.scrooge.clientservice.fault.NotFoundException;
+import com.scrooge.clientservice.fault.ValidationException;
+import com.scrooge.clientservice.repository.ClientRepository;
+import com.scrooge.clientservice.security.RequestActor;
+import com.scrooge.clientservice.soap.ClientPayload;
+import java.time.LocalDate;
+import java.time.Period;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Application-layer service responsible for client lifecycle operations.
+ * RequestActor has been authorised before calling this service
+ *
+ * Responsibilities:
+ * - Validates client payloads (business and format rules)
+ * - Enforces ownership and role-based access control
+ * - Controls verification state transitions
+ * - Persists changes within transactional boundaries
+ * - Emits audit events for all state-changing operations
+ *
+ * This service is the authoritative orchestration layer between
+ * transport (SOAP), security (RequestActor), persistence (Repository),
+ * and audit logging (SQS-based pipeline).
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ClientApplicationService {
+    private static final Pattern NAME_PATTERN = Pattern.compile("^[A-Za-z ]{2,50}$");
+    /** Digits only, 10-15 length. Input is normalized (strip +, spaces) before validation. */
+    private static final Pattern PHONE_PATTERN = Pattern.compile("^\\d{10,15}$");
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$");
+    private static final Pattern GENERIC_POSTAL_PATTERN = Pattern.compile("^[A-Za-z0-9 -]{3,12}$");
+    private static final Pattern SINGAPORE_POSTAL_PATTERN = Pattern.compile("^\\d{6}$");
+    private static final Map<String, String> GENDER_NORMALIZED_TO_CANONICAL = Map.of(
+            "male", "Male",
+            "female", "Female",
+            "non-binary", "Non-binary",
+            "nonbinary", "Non-binary",
+            "prefer not to say", "prefer not to say");
+
+    private final ClientRepository clientRepository;
+    private final OwnershipGuard ownershipGuard;
+    private final LogService logService;
+
+
+    @Transactional
+    public Long createClient(ClientPayload payload, RequestActor actor) {
+        validateClientPayload(payload, false, null, false, null);
+        String agentId = ownershipGuard.resolveAgentIdForCreate(actor);
+
+        ClientEntity entity = new ClientEntity();
+        entity.setAgentId(agentId);
+        entity.setVerificationStatus(VerificationStatus.PENDING);
+        copyClientFields(payload, entity);
+        ClientEntity saved = clientRepository.saveAndFlush(entity);
+        logService.log(LogCrudType.CREATE, "client", null, "created", actor.subject(), saved.getClientId());
+        return saved.getClientId();
+    }
+
+    @Transactional(readOnly = true)
+    public ClientEntity getClient(Long clientId, RequestActor actor) {
+        if (clientId == null) {
+            throw new ValidationException("clientId is required");
+        }
+        ClientEntity client = clientRepository.findById(clientId)
+                .orElseThrow(() -> new NotFoundException("Client not found"));
+        ownershipGuard.requireAdminOrOwner(actor, client.getAgentId());
+        return client;
+    }
+
+    // only logs name change
+    // TODO: MODIFY THIS to be more descriptive, while hiding PII
+    // TODO: implement check such that if identical, dont log any change (check with UBS)
+    @Transactional
+    public Long updateClient(ClientPayload payload, RequestActor actor) {
+        if (payload.getClientId() == null) {
+            throw new ValidationException("clientId is required");
+        }
+        Long clientId = payload.getClientId();
+        ClientEntity client = clientRepository.findById(clientId)
+                .orElseThrow(() -> new NotFoundException("Client not found"));
+        ownershipGuard.requireAdminOrOwner(actor, client.getAgentId());
+
+        try {
+            validateClientPayload(payload, true, clientId, true,
+                    payload.getCountry() != null ? payload.getCountry() : client.getCountry());
+        } catch (ValidationException e) {
+            log.warn("[UPDATE validation failed] clientId={} reason={} | firstName={} lastName={} email={} phone={} postalCode={} country={}",
+                    clientId, e.getMessage(),
+                    payload.getFirstName(), payload.getLastName(), payload.getEmail(),
+                    payload.getPhone(), payload.getPostalCode(), payload.getCountry());
+            throw e;
+        }
+        String before = client.getFirstName() + " " + client.getLastName();
+        copyClientFieldsForUpdate(payload, client);
+        ClientEntity saved = clientRepository.save(client);
+        String after = saved.getFirstName() + " " + saved.getLastName();
+        logService.log(LogCrudType.UPDATE, "name", before, after, actor.subject(), saved.getClientId());
+        return saved.getClientId();
+    }
+
+    // Handles verification status changes and checks
+    // PENDING -> VERIFIED or PENDING -> REJECTED, no regression
+    // TODO: this needs the request actor to be passed in, but maybe is automated from the lambda?
+        // add lambda auth, add service role, adjust authorisation
+    @Transactional
+    public ClientEntity updateVerificationStatus(Long clientId, String newStatus, RequestActor actor) {
+        if (clientId == null) {
+            throw new ValidationException("clientId is required");
+        }
+        VerificationStatus requestedStatus = parseStatus(newStatus);
+
+        ClientEntity client = clientRepository.findById(clientId)
+                .orElseThrow(() -> new NotFoundException("Client not found"));
+        ownershipGuard.requireAdminOrOwner(actor, client.getAgentId());
+
+        VerificationStatus current = client.getVerificationStatus();
+        if (current != VerificationStatus.PENDING) {
+            throw new ValidationException("State regression is not allowed");
+        }
+        if (requestedStatus == VerificationStatus.PENDING) {
+            throw new ValidationException("Invalid state transition");
+        }
+
+        client.setVerificationStatus(requestedStatus);
+        ClientEntity saved = clientRepository.save(client);
+        logService.log(
+                LogCrudType.UPDATE,
+                "verification_status",
+                current.name(),
+                requestedStatus.name(),
+                actor.subject(),
+                saved.getClientId());
+        return saved;
+    }
+
+    @Transactional
+    public boolean deleteClient(Long clientId, RequestActor actor) {
+        if (clientId == null) {
+            throw new ValidationException("clientId is required");
+        }
+        ClientEntity client = clientRepository.findById(clientId)
+                .orElseThrow(() -> new NotFoundException("Client not found"));
+        ownershipGuard.requireAdminOrOwner(actor, client.getAgentId());
+        clientRepository.delete(client);
+        logService.log(LogCrudType.DELETE, "client", "existing", null, actor.subject(), clientId);
+        return true;
+    }
+
+    /**
+     * Validates client payload. When partial=true, only validates fields that are present.
+     *
+     * @param payload        the payload to validate
+     * @param requireClientId when true, clientId must be non-null (for update)
+     * @param existingClientId for duplicate checks (null for create)
+     * @param partial        when true, skip validation for absent fields
+     * @param countryForPostal for postal validation; if null and partial, uses payload.country
+     */
+    private void validateClientPayload(
+            ClientPayload payload,
+            boolean requireClientId,
+            Long existingClientId,
+            boolean partial,
+            String countryForPostal) {
+        normalizeClientPayload(payload);
+        String postalCountry = countryForPostal != null ? countryForPostal : payload.getCountry();
+
+        if (requireClientId && payload.getClientId() == null) {
+            log.warn("Validation failed: clientId is required");
+            throw new ValidationException("clientId is required");
+        }
+        if (!partial || !isBlank(payload.getFirstName())) {
+            if (isBlank(payload.getFirstName()) || !NAME_PATTERN.matcher(payload.getFirstName()).matches()) {
+                log.warn("Validation failed: firstName must be 2-50 alphabetic characters | value={}", payload.getFirstName());
+                throw new ValidationException("firstName must be 2-50 alphabetic characters");
+            }
+        }
+        if (!partial || !isBlank(payload.getLastName())) {
+            if (isBlank(payload.getLastName()) || !NAME_PATTERN.matcher(payload.getLastName()).matches()) {
+                log.warn("Validation failed: lastName must be 2-50 alphabetic characters | value={}", payload.getLastName());
+                throw new ValidationException("lastName must be 2-50 alphabetic characters");
+            }
+        }
+        if (!partial || payload.getDateOfBirth() != null) {
+            if (payload.getDateOfBirth() == null || !payload.getDateOfBirth().isBefore(LocalDate.now())) {
+                log.warn("Validation failed: dateOfBirth must be a valid past date | value={}", payload.getDateOfBirth());
+                throw new ValidationException("dateOfBirth must be a valid past date");
+            }
+            int age = Period.between(payload.getDateOfBirth(), LocalDate.now()).getYears();
+            if (age < 18 || age > 100) {
+                log.warn("Validation failed: Age must be between 18 and 100 | age={} dateOfBirth={}", age, payload.getDateOfBirth());
+                throw new ValidationException("Age must be between 18 and 100");
+            }
+        }
+        if (!partial || !isBlank(payload.getGender())) {
+            if (isBlank(payload.getGender()) || resolveCanonicalGender(payload.getGender()) == null) {
+                log.warn("Validation failed: gender must be one of: Male, Female, Non-binary, prefer not to say | value={}", payload.getGender());
+                throw new ValidationException("gender must be one of: Male, Female, Non-binary, prefer not to say");
+            }
+        }
+        if (!partial || !isBlank(payload.getEmail())) {
+            if (isBlank(payload.getEmail()) || !EMAIL_PATTERN.matcher(payload.getEmail()).matches()) {
+                log.warn("Validation failed: email must be a valid format | value={}", payload.getEmail());
+                throw new ValidationException("email must be a valid format");
+            }
+            if (isDuplicateEmail(payload.getEmail(), existingClientId)) {
+                log.warn("Validation failed: duplicate email | email={} existingClientId={}", payload.getEmail(), existingClientId);
+                throw new ValidationException("email must be unique");
+            }
+        }
+        if (!partial || !isBlank(payload.getPhone())) {
+            if (isBlank(payload.getPhone()) || !PHONE_PATTERN.matcher(payload.getPhone()).matches()) {
+                log.warn("Validation failed: phone must be 10-15 digits (allows +, spaces) | value={}",
+                        payload.getPhone());
+                throw new ValidationException("phone must be 10-15 digits (e.g. +1234567890, +12 34567890)");
+            }
+            if (isDuplicatePhone(payload.getPhone(), existingClientId)) {
+                log.warn("Validation failed: duplicate phone | phone={} existingClientId={}", payload.getPhone(), existingClientId);
+                throw new ValidationException("phone must be unique");
+            }
+        }
+        if (!partial || !isBlank(payload.getAddress())) {
+            if (isBlank(payload.getAddress()) || payload.getAddress().length() < 5 || payload.getAddress().length() > 100) {
+                log.warn("Validation failed: address must be 5-100 characters | value={} length={}",
+                        payload.getAddress(), payload.getAddress() != null ? payload.getAddress().length() : 0);
+                throw new ValidationException("address must be 5-100 characters");
+            }
+        }
+        if (!partial || !isBlank(payload.getPostalCode())) {
+            if (isBlank(payload.getPostalCode()) || !isPostalValidForCountry(payload.getPostalCode(), postalCountry)) {
+                log.warn("Validation failed: postalCode must match country format | postalCode={} country={}",
+                        payload.getPostalCode(), postalCountry);
+                throw new ValidationException("postalCode must match country format");
+            }
+        }
+    }
+
+    /**
+     * Copies only non-null/non-blank fields from payload to entity (partial merge).
+     */
+    private static void copyClientFieldsForUpdate(ClientPayload payload, ClientEntity entity) {
+        if (payload.getFirstName() != null && !payload.getFirstName().isBlank()) {
+            entity.setFirstName(payload.getFirstName());
+        }
+        if (payload.getLastName() != null && !payload.getLastName().isBlank()) {
+            entity.setLastName(payload.getLastName());
+        }
+        if (payload.getDateOfBirth() != null) {
+            entity.setDateOfBirth(payload.getDateOfBirth());
+        }
+        if (payload.getGender() != null && !payload.getGender().isBlank()) {
+            entity.setGender(payload.getGender());
+        }
+        if (payload.getEmail() != null && !payload.getEmail().isBlank()) {
+            entity.setEmail(payload.getEmail());
+        }
+        if (payload.getPhone() != null && !payload.getPhone().isBlank()) {
+            entity.setPhone(payload.getPhone());
+        }
+        if (payload.getAddress() != null && !payload.getAddress().isBlank()) {
+            entity.setAddress(payload.getAddress());
+        }
+        if (payload.getCity() != null) {
+            entity.setCity(payload.getCity());
+        }
+        if (payload.getState() != null) {
+            entity.setState(payload.getState());
+        }
+        if (payload.getCountry() != null && !payload.getCountry().isBlank()) {
+            entity.setCountry(payload.getCountry());
+        }
+        if (payload.getPostalCode() != null && !payload.getPostalCode().isBlank()) {
+            entity.setPostalCode(payload.getPostalCode());
+        }
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    /**
+     * Normalises payload fields in place (trim, canonical gender, lowercase email).
+     * Called at the start of validateClientPayload so validation and persistence
+     * both use normalised values.
+     */
+    private void normalizeClientPayload(ClientPayload payload) {
+        if (payload == null) return;
+        if (payload.getFirstName() != null) payload.setFirstName(payload.getFirstName().trim());
+        if (payload.getLastName() != null) payload.setLastName(payload.getLastName().trim());
+        if (payload.getGender() != null) {
+            String canonical = resolveCanonicalGender(payload.getGender());
+            if (canonical != null) payload.setGender(canonical);
+        }
+        if (payload.getEmail() != null) payload.setEmail(payload.getEmail().trim().toLowerCase(Locale.ROOT));
+        if (payload.getPhone() != null) {
+            String digits = payload.getPhone().replaceAll("[^0-9]", "");
+            payload.setPhone(digits);
+        }
+        if (payload.getAddress() != null) payload.setAddress(payload.getAddress().trim());
+        if (payload.getCity() != null) payload.setCity(payload.getCity().trim());
+        if (payload.getState() != null) payload.setState(payload.getState().trim());
+        if (payload.getCountry() != null) payload.setCountry(payload.getCountry().trim());
+        if (payload.getPostalCode() != null) payload.setPostalCode(payload.getPostalCode().trim());
+    }
+
+    private static String resolveCanonicalGender(String input) {
+        if (input == null || input.isBlank()) {
+            return null;
+        }
+        String normalized = input.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        return GENDER_NORMALIZED_TO_CANONICAL.get(normalized);
+    }
+
+    private VerificationStatus parseStatus(String rawStatus) {
+        if (isBlank(rawStatus)) {
+            throw new ValidationException("verificationStatus is required");
+        }
+        try {
+            return VerificationStatus.valueOf(rawStatus.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new ValidationException("verificationStatus must be PENDING, VERIFIED, or REJECTED");
+        }
+    }
+
+    private boolean isDuplicateEmail(String email, Long existingClientId) {
+        if (existingClientId == null) {
+            return clientRepository.existsByEmailIgnoreCase(email);
+        }
+        return clientRepository.existsByEmailIgnoreCaseAndClientIdNot(email, existingClientId);
+    }
+
+    private boolean isDuplicatePhone(String phone, Long existingClientId) {
+        if (existingClientId == null) {
+            return clientRepository.existsByPhone(phone);
+        }
+        return clientRepository.existsByPhoneAndClientIdNot(phone, existingClientId);
+    }
+
+    private static boolean isPostalValidForCountry(String postalCode, String country) {
+        if (isBlank(country)) {
+            return GENERIC_POSTAL_PATTERN.matcher(postalCode.trim()).matches();
+        }
+        String normalizedCountry = country.trim().toUpperCase(Locale.ROOT);
+        if ("SINGAPORE".equals(normalizedCountry) || "SG".equals(normalizedCountry)) {
+            return SINGAPORE_POSTAL_PATTERN.matcher(postalCode.trim()).matches();
+        }
+        return GENERIC_POSTAL_PATTERN.matcher(postalCode.trim()).matches();
+    }
+
+    private static void copyClientFields(ClientPayload payload, ClientEntity entity) {
+        entity.setFirstName(payload.getFirstName());
+        entity.setLastName(payload.getLastName());
+        entity.setDateOfBirth(payload.getDateOfBirth());
+        entity.setGender(payload.getGender());
+        entity.setEmail(payload.getEmail());
+        entity.setPhone(payload.getPhone());
+        entity.setAddress(payload.getAddress());
+        entity.setCity(payload.getCity());
+        entity.setState(payload.getState());
+        entity.setCountry(payload.getCountry());
+        entity.setPostalCode(payload.getPostalCode());
+    }
+}

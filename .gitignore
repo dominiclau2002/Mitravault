@@ -1,0 +1,38 @@
+# Workspace and editor
+*.code-workspace
+.cursor/
+.idea/
+*.iml
+.vscode/
+
+# Maven
+target/
+pom.xml.tag
+pom.releaseBackup
+pom.xml.versionsBackup
+
+# Java / JVM
+*.class
+*.jar
+*.war
+*.ear
+*.log
+hs_err_pid*
+
+# Eclipse
+bin/
+.settings/
+.project
+.classpath
+
+# Spring / local config (secrets)
+.env
+.env.local
+application-local.yml
+
+# Node (cognito-simulator)
+node_modules/
+
+# OS
+.DS_Store
+Thumbs.db

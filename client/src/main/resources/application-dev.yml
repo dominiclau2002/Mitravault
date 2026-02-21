@@ -1,0 +1,18 @@
+# Dev profile: disables Signature and Encrypt so the app starts without keystore/truststore.
+# Cognito: defaults to local cognito-simulator (override COGNITO_* for real Cognito).
+logging:
+  level:
+    "[com.scrooge.clientservice]": DEBUG
+    "[com.scrooge.clientservice.security]": INFO
+    "[org.springframework.security.oauth2.jwt]": DEBUG
+
+client-service:
+  security:
+    cognito:
+      issuer-uri: ${COGNITO_ISSUER_URI:http://localhost:9999}
+      audience: ${COGNITO_AUDIENCE:client-service}
+      jwks-uri: ${COGNITO_JWKS_URI:http://localhost:9999/.well-known/jwks.json}
+    ws-security:
+      inbound-signature-required: false
+      inbound-timestamp-required: false
+      require-encryption: false
