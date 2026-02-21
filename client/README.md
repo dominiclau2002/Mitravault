@@ -104,3 +104,9 @@ Items gathered from codebase TODOs and planned improvements:
 **Performance**
 - [ ] Add JWKS caching for production (currently no-op cache; consider TTL cache to reduce JWKS fetches)
 - [ ] Add general caching with ElastiCache (Redis/Memcached) for frequently accessed data
+
+**CI/CD**
+- [ ] Add CI/CD pipeline (build, test, deploy)
+
+**Security**
+- [ ] Add more comprehensive security tests
