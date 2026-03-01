@@ -1,0 +1,354 @@
+package com.example.account.repository;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import com.example.account.helper.AccountHelpers;
+import com.example.account.helper.DateHelper;
+
+import account.schema.Account;
+import account.schema.AccountStatus;
+import account.schema.AccountType;
+import account.schema.CreateAccountResponse;
+import account.schema.DeleteAccountResponse;
+import account.schema.GetAccountsResponse;
+
+import software.amazon.awssdk.core.waiters.WaiterResponse;
+import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
+import software.amazon.awssdk.services.dynamodb.model.DynamoDbException;
+import software.amazon.awssdk.services.dynamodb.model.Get;
+import software.amazon.awssdk.services.dynamodb.model.GlobalSecondaryIndex;
+import software.amazon.awssdk.services.dynamodb.model.KeySchemaElement;
+import software.amazon.awssdk.services.dynamodb.model.KeyType;
+import software.amazon.awssdk.services.dynamodb.model.ListTablesRequest;
+import software.amazon.awssdk.services.dynamodb.model.ListTablesResponse;
+import software.amazon.awssdk.services.dynamodb.model.Projection;
+import software.amazon.awssdk.services.dynamodb.model.ProjectionType;
+import software.amazon.awssdk.services.dynamodb.model.PutItemRequest;
+import software.amazon.awssdk.services.dynamodb.model.PutItemResponse;
+import software.amazon.awssdk.services.dynamodb.model.QueryRequest;
+import software.amazon.awssdk.services.dynamodb.model.QueryResponse;
+import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException;
+import software.amazon.awssdk.services.dynamodb.model.ScalarAttributeType;
+import software.amazon.awssdk.services.dynamodb.model.ScanRequest;
+import software.amazon.awssdk.services.dynamodb.model.ScanResponse;
+import software.amazon.awssdk.services.dynamodb.model.AttributeDefinition;
+import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
+import software.amazon.awssdk.services.dynamodb.model.BillingMode;
+import software.amazon.awssdk.services.dynamodb.model.CreateTableRequest;
+import software.amazon.awssdk.services.dynamodb.model.CreateTableResponse;
+import software.amazon.awssdk.services.dynamodb.model.DeleteItemRequest;
+import software.amazon.awssdk.services.dynamodb.model.DescribeTableRequest;
+import software.amazon.awssdk.services.dynamodb.model.DescribeTableResponse;
+import software.amazon.awssdk.services.dynamodb.waiters.DynamoDbWaiter;
+
+import java.util.List;
+import java.util.Map;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.UUID;
+
+@Component
+public class AccountRepository {
+    
+    private static final String TABLE_NAME = "Account";
+    private static final String PRIMARY_KEY = "accountID";
+
+    List<AttributeDefinition> attributeDefinitions = List.of(
+        AttributeDefinition.builder().attributeName(PRIMARY_KEY).attributeType(ScalarAttributeType.S).build(),
+        AttributeDefinition.builder().attributeName("clientID").attributeType(ScalarAttributeType.S).build(),
+        AttributeDefinition.builder().attributeName("accountType").attributeType(ScalarAttributeType.S).build(),
+        AttributeDefinition.builder().attributeName("accountStatus").attributeType(ScalarAttributeType.S).build(),
+        AttributeDefinition.builder().attributeName("branchID").attributeType(ScalarAttributeType.N).build(),
+        AttributeDefinition.builder().attributeName("openingDate").attributeType(ScalarAttributeType.S).build()
+    );
+
+    // Define your GSIs
+    List<GlobalSecondaryIndex> gsiList = List.of(
+        GlobalSecondaryIndex.builder()
+            .indexName("clientID-index")
+            .keySchema(
+                KeySchemaElement.builder().attributeName("clientID").keyType(KeyType.HASH).build(),
+                KeySchemaElement.builder().attributeName("openingDate").keyType(KeyType.RANGE).build()
+            )
+            .projection(Projection.builder().projectionType(ProjectionType.ALL).build())
+            .build(),
+        GlobalSecondaryIndex.builder()
+            .indexName("accountType-index")
+            .keySchema(
+                KeySchemaElement.builder().attributeName("accountType").keyType(KeyType.HASH).build(),
+                KeySchemaElement.builder().attributeName("openingDate").keyType(KeyType.RANGE).build()
+            )
+            .projection(Projection.builder().projectionType(ProjectionType.ALL).build())
+            .build(),
+        GlobalSecondaryIndex.builder()
+            .indexName("accountStatus-index")
+            .keySchema(
+                KeySchemaElement.builder().attributeName("accountStatus").keyType(KeyType.HASH).build(),
+                KeySchemaElement.builder().attributeName("openingDate").keyType(KeyType.RANGE).build()
+            )
+            .projection(Projection.builder().projectionType(ProjectionType.ALL).build())
+            .build(),
+        GlobalSecondaryIndex.builder()
+            .indexName("branchID-index")
+            .keySchema(
+                KeySchemaElement.builder().attributeName("branchID").keyType(KeyType.HASH).build(),
+                KeySchemaElement.builder().attributeName("openingDate").keyType(KeyType.RANGE).build()
+            )
+            .projection(Projection.builder().projectionType(ProjectionType.ALL).build())
+            .build()
+    );
+
+    private DynamoDbClient ddb;
+
+    @Autowired
+    public AccountRepository(DynamoDbClient ddb) {
+        this.ddb = ddb;
+        
+        if (!checkUserTableExists()) {
+            System.out.println("Table does not exist. Creating table...");
+            String newTable = createTable();
+            System.out.println("Created table: " + newTable);
+        } else {
+            System.out.println("Table already exists.");
+        }
+    }
+
+       public String createTable() {
+        DynamoDbWaiter waiter = ddb.waiter();
+
+        CreateTableRequest request = CreateTableRequest.builder()
+            .attributeDefinitions(attributeDefinitions)
+            .keySchema(
+                KeySchemaElement.builder().attributeName(PRIMARY_KEY).keyType(KeyType.HASH).build()
+            )
+            .attributeDefinitions(
+                attributeDefinitions
+            )
+            .globalSecondaryIndexes(gsiList)
+            .billingMode(BillingMode.PAY_PER_REQUEST) //  DynamoDB automatically scales based on traffic.
+            .tableName(TABLE_NAME)
+            .build();
+
+        String newTable;
+            try {
+            CreateTableResponse response = ddb.createTable(request);
+            DescribeTableRequest tableRequest = DescribeTableRequest.builder()
+                .tableName(TABLE_NAME)
+                .build();
+
+            // Wait until the Amazon DynamoDB table is created.
+            WaiterResponse<DescribeTableResponse> waiterResponse = waiter.waitUntilTableExists(tableRequest);
+            waiterResponse.matched().response().ifPresent(System.out::println);
+            newTable = response.tableDescription().tableName();
+            return newTable;
+
+        } catch (DynamoDbException e) {
+            System.err.println(e.getMessage());
+            System.exit(1);
+        } 
+        
+        return "";
+    }
+        
+    public boolean checkUserTableExists() {
+            try {
+                ListTablesResponse response = null;
+                ListTablesRequest request = ListTablesRequest.builder().build();
+                response = ddb.listTables(request);
+
+                List<String> tableNames = response.tableNames();
+                if (tableNames.size() > 0) {
+                    for (String curName : tableNames) {
+                       if (curName.equals(TABLE_NAME)) {
+                            return true;
+                        }
+                    }
+                }
+            } catch (DynamoDbException e) {
+                System.err.println(e.getMessage());
+                System.exit(1);
+            }
+        return false;
+    }
+
+    public CreateAccountResponse createAccount(String clientID, AccountType accountType, 
+        AccountStatus accountStatus, double initialDeposit, String currency, int branchID) {
+
+        HashMap<String, AttributeValue> itemVals = new HashMap<>();
+        UUID uuid = UUID.randomUUID();
+        itemVals.put("accountID", AttributeValue.builder().s(uuid.toString()).build());
+        itemVals.put("clientID", AttributeValue.builder().s(clientID).build());
+        itemVals.put("accountType", AttributeValue.builder().s(accountType.toString()).build());
+        itemVals.put("accountStatus", AttributeValue.builder().s(accountStatus.toString()).build());
+        itemVals.put("openingDate", AttributeValue.builder().s(LocalDate.now().toString()).build());
+        itemVals.put("initialDeposit", AttributeValue.builder().n(String.valueOf(initialDeposit)).build());
+        itemVals.put("currency", AttributeValue.builder().s(currency).build());
+        itemVals.put("branchID", AttributeValue.builder().n(String.valueOf(branchID)).build());
+
+        PutItemRequest req = PutItemRequest.builder()
+            .tableName(TABLE_NAME)
+            .item(itemVals)
+            .build();
+        try {
+            PutItemResponse response = ddb.putItem(req);
+            System.out.println(TABLE_NAME + " was successfully updated. The request id is "
+                    + response.responseMetadata().requestId());
+
+        } catch (ResourceNotFoundException e) {
+            System.err.format("Error: The Amazon DynamoDB table \"%s\" can't be found.\n", TABLE_NAME);
+            System.err.println("Be sure that it exists and that you've typed its name correctly!");
+            System.exit(1);
+        } catch (DynamoDbException e) {
+            System.err.println(e.getMessage());
+            System.exit(1);
+        }
+        CreateAccountResponse response = new CreateAccountResponse();
+        response.setStatus("Success");
+        response.setMessage("Account with id " + uuid.toString() + " created successfully");
+
+        return response;        
+    }
+
+    /***
+     * Helper method to query the DynamoDB table based on a partition key and its value.
+     * @param partitionKeyName
+     * @param partitionKeyVal
+     * @param partitionAlias
+     * @return
+     */
+    private QueryResponse queryTable(String partitionKeyName, String partitionKeyVal,
+            String partitionAlias) {
+                
+        // Set up an alias for the partition key name in case it's a reserved word.
+        HashMap<String, String> attrNameAlias = new HashMap<String, String>();
+        attrNameAlias.put(partitionAlias, partitionKeyName);
+
+        // Set up mapping of the partition name with the value.
+        HashMap<String, AttributeValue> attrValues = new HashMap<>();
+        attrValues.put(":" + partitionKeyName, AttributeValue.builder()
+                .s(partitionKeyVal)
+                .build());
+
+        QueryRequest queryReq = QueryRequest.builder()
+                .tableName(TABLE_NAME)
+                .indexName(partitionKeyName + "-index") // Use the appropriate GSI based on the partition key
+                .keyConditionExpression(partitionAlias + " = :" + partitionKeyName)
+                .expressionAttributeNames(attrNameAlias)
+                .expressionAttributeValues(attrValues)
+                .build();
+
+        try {
+            QueryResponse response = ddb.query(queryReq);
+            return response;
+
+        } catch (DynamoDbException e) {
+            System.err.println(e.getMessage());
+            System.exit(1);
+        }
+        return null;
+    }
+
+    public GetAccountsResponse getAccountByClientID(String clientID) {
+        QueryResponse response = queryTable("clientID", clientID, "#clientID");
+        GetAccountsResponse accountResponse = new GetAccountsResponse();
+        List<Account> accounts = new ArrayList<>();
+        if (response.count() > 0) {
+            accountResponse.setStatus("Success");
+            accountResponse.setMessage("Accounts retrieved successfully");
+            for (Map<String, AttributeValue> item : response.items()) {
+                Account account = new Account();
+                account.setAccountID(item.get("accountID").s());
+                account.setClientID(item.get("clientID").s());
+                account.setAccountType(AccountHelpers.getAccountType(item.get("accountType").s()));
+                account.setAccountStatus(AccountHelpers.getAccountStatus(item.get("accountStatus").s()));
+
+                account.setOpeningDate(DateHelper.convertStringToXMLGregorianCalendar(item.get("openingDate").s()));
+                account.setInitialDeposit(Double.parseDouble(item.get("initialDeposit").n()));
+                account.setCurrency(item.get("currency").s());
+                account.setBranchID(Integer.parseInt(item.get("branchID").n()));
+                accounts.add(account);
+            }
+        } else {
+            accountResponse.setStatus("Failure");
+            accountResponse.setMessage("No account found for the given Client ID");
+        }
+
+        // Initialize the wrapper if null
+        if (accountResponse.getAccounts() == null) {
+            accountResponse.setAccounts(new GetAccountsResponse.Accounts());
+        }
+
+        // Add your List<Account> into the inner list
+        accountResponse.getAccounts().getAccount().addAll(accounts);
+        
+        return accountResponse;
+    }
+
+    public GetAccountsResponse getAllAccounts() {
+        ScanRequest scanReq = ScanRequest.builder()
+                .tableName(TABLE_NAME)
+                .build();
+        GetAccountsResponse accountResponse = new GetAccountsResponse();
+        List<Account> accounts = new ArrayList<>();
+        ScanResponse response;
+        try {
+            response = ddb.scan(scanReq);
+            List<Map<String, AttributeValue>> items = response.items();
+            if (items.size() >= 0) {
+                accountResponse.setStatus("Success");
+                accountResponse.setMessage("Accounts retrieved successfully");
+                for (Map<String, AttributeValue> item : items) {
+                    Account account = new Account();
+                    account.setAccountID(item.get("accountID").s());
+                    account.setClientID(item.get("clientID").s());
+                    account.setAccountType(AccountHelpers.getAccountType(item.get("accountType").s()));
+                    account.setAccountStatus(AccountHelpers.getAccountStatus(item.get("accountStatus").s()));
+                    account.setOpeningDate(DateHelper.convertStringToXMLGregorianCalendar(item.get("openingDate").s()));
+                    account.setInitialDeposit(Double.parseDouble(item.get("initialDeposit").n()));
+                    account.setCurrency(item.get("currency").s());
+                    account.setBranchID(Integer.parseInt(item.get("branchID").n()));
+                    accounts.add(account);
+                }
+            } 
+        } catch (DynamoDbException e) {
+            accountResponse.setStatus("Failure");
+            accountResponse.setMessage("Error retrieving accounts");
+        } 
+
+        // Initialize the wrapper if null
+        if (accountResponse.getAccounts() == null) {
+            accountResponse.setAccounts(new GetAccountsResponse.Accounts());
+        }
+
+        // Add your List<Account> into the inner list
+        accountResponse.getAccounts().getAccount().addAll(accounts);
+            
+        return accountResponse;
+    }
+
+    public DeleteAccountResponse deleteAccount(String accountID) {
+        DeleteItemRequest deleteReq = DeleteItemRequest.builder()
+                .tableName(TABLE_NAME)
+                .key(Map.of(PRIMARY_KEY, AttributeValue.builder().s(accountID).build()))
+                .build();
+
+        DeleteAccountResponse response = new DeleteAccountResponse();
+        response.setStatus("Success");
+        response.setMessage("Account with ID " + accountID + " deleted successfully");
+        try {
+            ddb.deleteItem(deleteReq);
+        } catch (ResourceNotFoundException e) {
+            response.setStatus("Failure");
+            response.setMessage("No account found for the given accountID " + accountID);
+        } catch (DynamoDbException e) {
+            response.setStatus("Failure");
+            response.setMessage("Error deleting account " + accountID);
+        }
+
+        return response;
+    }
+
+}
+

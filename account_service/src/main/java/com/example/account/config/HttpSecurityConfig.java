@@ -1,0 +1,47 @@
+package com.example.account.config;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
+import org.springframework.security.web.SecurityFilterChain;
+
+// Configures HTTP-level security for the SOAP service.
+// SOAP /ws auth is handled by SoapAuthenticationInterceptor (JWT from SOAP header).
+// OAuth2 JWT applies to any non-SOAP endpoints; /ws is permitted and must NOT validate
+// the HTTP Authorization header (SOAP carries its own token in the envelope).
+@Configuration
+public class HttpSecurityConfig {
+
+    // TODO: think if this is required after getting this shit to work, im so done
+    /**
+     * Ignores the HTTP Authorization header for /ws so OAuth2 Bearer filter skips validation.
+     * SOAP auth uses the token in the SOAP envelope; HTTP header would trigger 401 before SOAP runs.
+     */
+    @Bean
+    public BearerTokenResolver bearerTokenResolver() {
+        DefaultBearerTokenResolver defaultResolver = new DefaultBearerTokenResolver();
+        return request -> {
+            if (request.getRequestURI() != null && request.getRequestURI().startsWith("/ws")) {
+                return null;
+            }
+            return defaultResolver.resolve(request);
+        };
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, BearerTokenResolver bearerTokenResolver) throws Exception {
+        http
+                .csrf(csrf -> csrf.disable())
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
+                        .requestMatchers("/ws/**").permitAll()
+                        .anyRequest().authenticated())
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .bearerTokenResolver(bearerTokenResolver)
+                        .jwt(Customizer.withDefaults()));
+        return http.build();
+    }
+}
