@@ -1,5 +1,5 @@
 services:
- dynamodb-local:
+  dynamodb-local:
    command: "-jar DynamoDBLocal.jar -sharedDb -dbPath ./data"
    image: "amazon/dynamodb-local:latest"
    container_name: dynamodb-local-account
@@ -9,3 +9,12 @@ services:
    volumes:
      - "./docker/dynamodb:/home/dynamodblocal/data"
    working_dir: /home/dynamodblocal
+  account-service:
+    build: .
+    image: account_service:latest
+    container_name: account-service
+    ports:
+      - "8080:8080"
+    depends_on:
+      - dynamodb-local
+    

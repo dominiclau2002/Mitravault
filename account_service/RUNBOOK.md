@@ -1,3 +1,11 @@
+## Quickstart
+
+```bash
+    docker-compose up 
+```
+this starts the dynamodb-local service and the account-service service.
+
+
 ## WS-Security keystore and truststore
 
 WS-Security uses SHA-256, AES-256, and RSA-OAEP. Keys should be RSA 4096 for production.

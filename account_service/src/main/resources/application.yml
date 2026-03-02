@@ -59,3 +59,9 @@ account-service:
         queue-url: ${LOG_SQS_QUEUE_URL:}
         region: ${LOG_SQS_REGION:ap-southeast-1}
         endpoint: ${LOG_SQS_ENDPOINT:}
+
+  dynamodb:
+    endpoint: http://dynamodb-local
+    port: 8000
+    secretAccessKey: dummySecret
+    accessKeyId: dummyID
