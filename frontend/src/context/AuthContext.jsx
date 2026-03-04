@@ -1,0 +1,116 @@
+import { createContext, useCallback, useEffect, useMemo, useState } from 'react';
+import { login as authLogin, logout as authLogout } from '../services/authService';
+import { ROLES } from '../config/roles';
+import { configureApiClient } from '../services/apiClient';
+
+const AUTH_STORAGE_KEY = 'crm_auth';
+const ROOT_USER_ID = 'u-1';
+
+const normalizeRootUserRole = (user) => {
+  if (!user) {
+    return user;
+  }
+
+  if (user.id === ROOT_USER_ID && user.role === ROLES.ADMIN) {
+    return {
+      ...user,
+      role: ROLES.ROOT,
+    };
+  }
+
+  return user;
+};
+
+export const AuthContext = createContext(null);
+
+const buildInitialState = () => ({
+  user: null,
+  token: null,
+  loading: true,
+});
+
+function AuthProvider({ children }) {
+  const [state, setState] = useState(buildInitialState);
+
+  const clearAuth = useCallback(() => {
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+    setState({ user: null, token: null, loading: false });
+  }, []);
+
+  const hydrateFromStorage = useCallback(() => {
+    try {
+      const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+      if (!raw) {
+        setState({ user: null, token: null, loading: false });
+        return;
+      }
+
+      const parsed = JSON.parse(raw);
+      if (!parsed?.token || !parsed?.user) {
+        setState({ user: null, token: null, loading: false });
+        return;
+      }
+
+      const normalizedUser = normalizeRootUserRole(parsed.user);
+      const nextState = { user: normalizedUser, token: parsed.token, loading: false };
+
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextState));
+      setState(nextState);
+    } catch {
+      setState({ user: null, token: null, loading: false });
+    }
+  }, []);
+
+  const login = useCallback(async (email, password) => {
+    const response = await authLogin({ email, password });
+    const normalizedUser = normalizeRootUserRole(response.user);
+
+    const nextState = {
+      user: normalizedUser,
+      token: response.token,
+      loading: false,
+    };
+
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextState));
+    setState(nextState);
+
+    return normalizedUser;
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await authLogout();
+    } finally {
+      clearAuth();
+    }
+  }, [clearAuth]);
+
+  useEffect(() => {
+    hydrateFromStorage();
+  }, [hydrateFromStorage]);
+
+  useEffect(() => {
+    configureApiClient({
+      getToken: () => state.token || JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) || '{}')?.token,
+      onUnauthorized: () => clearAuth(),
+    });
+  }, [state.token, clearAuth]);
+
+  const value = useMemo(
+    () => ({
+      user: state.user,
+      token: state.token,
+      role: state.user?.role || null,
+      loading: state.loading,
+      isAuthenticated: Boolean(state.user && state.token),
+      login,
+      logout,
+      hydrateFromStorage,
+    }),
+    [state, login, logout, hydrateFromStorage]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export default AuthProvider;
