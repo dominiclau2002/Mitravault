@@ -36,10 +36,10 @@ public class SecurityProperties {
         private String truststoreType = "PKCS12";
 
         /** Signature digest algorithm (e.g. SHA-256). Default: SHA-256. */
-        private String signatureDigestAlgorithm = "http://www.w3.org/2001/04/xmlenc#sha256";
+        private String signatureDigestAlgorithm;
         /** Symmetric encryption algorithm (e.g. AES-256). Default: AES-256. */
-        private String encryptionSymAlgorithm = "http://www.w3.org/2001/04/xmlenc#aes256-cbc";
+        private String encryptionSymAlgorithm;
         /** Key transport algorithm. Default: RSA-OAEP (preferred over RSA 1.5). */
-        private String encryptionKeyTransportAlgorithm = "http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p";
+        private String encryptionKeyTransportAlgorithm;
     }
 }

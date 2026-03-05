@@ -3,6 +3,12 @@ spring.config.import: optional:file:.env[.properties]
 spring: 
   application:
     name: account-service
+
+logging:
+  level:
+    org.springframework.ws: DEBUG
+    org.apache.wss4j: DEBUG
+    org.springframework.ws.soap.security: DEBUG
     
 account-service:
   security:
@@ -46,8 +52,8 @@ account-service:
       truststore-type: ${WS_TRUSTSTORE_TYPE:PKCS12}
       # Algorithms (SHA-256, AES-256, RSA-OAEP)
       signature-digest-algorithm: http://www.w3.org/2001/04/xmlenc#sha256
-      encryption-sym-algorithm: http://www.w3.org/2001/04/xmlenc#aes256-cbc
-      encryption-key-transport-algorithm: http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p
+      encryption-sym-algorithm: http://www.w3.org/2001/04/xmlenc#kw-aes256
+      encryption-key-transport-algorithm: http://www.w3.org/2001/04/xmlenc#rsa-1_5
   soap:
     base-path: /ws
     namespace: http://account/schema
