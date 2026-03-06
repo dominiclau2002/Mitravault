@@ -13,6 +13,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
 
 class CognitoJwtValidatorTest {
 
@@ -137,6 +139,30 @@ class CognitoJwtValidatorTest {
     void rejectsWhenDecoderThrows() {
         JwtDecoder decoder = token -> {
             throw new RuntimeException("decode failed");
+        };
+        CognitoJwtValidator validator = new CognitoJwtValidator(decoder, "client-service");
+
+        assertThrows(UnauthorizedException.class, () -> validator.validateAndBuildActor("token"));
+    }
+
+    @Test
+    void rejectsWhenDecoderThrowsExpiredTokenValidationException() {
+        JwtDecoder decoder = token -> {
+            throw new JwtValidationException(
+                    "expired",
+                    List.of(new OAuth2Error("invalid_token", "Jwt expired at 2026-03-01T00:00:00Z", null)));
+        };
+        CognitoJwtValidator validator = new CognitoJwtValidator(decoder, "client-service");
+
+        assertThrows(UnauthorizedException.class, () -> validator.validateAndBuildActor("token"));
+    }
+
+    @Test
+    void rejectsWhenDecoderThrowsIssuerMismatchValidationException() {
+        JwtDecoder decoder = token -> {
+            throw new JwtValidationException(
+                    "issuer_mismatch",
+                    List.of(new OAuth2Error("invalid_token", "The iss claim does not match expected issuer", null)));
         };
         CognitoJwtValidator validator = new CognitoJwtValidator(decoder, "client-service");
 

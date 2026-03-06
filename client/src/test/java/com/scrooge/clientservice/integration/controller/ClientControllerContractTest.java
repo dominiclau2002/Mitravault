@@ -164,6 +164,49 @@ class ClientControllerContractTest {
         assertThrows(UnauthorizedException.class, () -> controller.createClient(request, null));
     }
 
+    @Test
+    void getClientWithoutSubjectClaimThrowsUnauthorized() {
+        ClientController controller = new ClientController(service);
+        assertThrows(UnauthorizedException.class, () -> controller.getClient(1L, authWithoutSub()));
+    }
+
+    @Test
+    void getClientWithoutRoleClaimThrowsUnauthorized() {
+        ClientController controller = new ClientController(service);
+        assertThrows(UnauthorizedException.class, () -> controller.getClient(1L, authWithoutGroups()));
+    }
+
+    @Test
+    void patchClientWithoutRoleClaimThrowsUnauthorized() {
+        ClientController controller = new ClientController(service);
+        ClientWriteRequest request = new ClientWriteRequest();
+        request.setFirstName("Amy");
+        assertThrows(UnauthorizedException.class, () -> controller.patchClient(1L, request, authWithoutGroups()));
+    }
+
+    @Test
+    void putClientWithoutSubjectClaimThrowsUnauthorized() {
+        ClientController controller = new ClientController(service);
+        ClientWriteRequest request = new ClientWriteRequest();
+        request.setLastName("Ng");
+        assertThrows(UnauthorizedException.class, () -> controller.putClient(1L, request, authWithoutSub()));
+    }
+
+    @Test
+    void deleteClientWithoutRoleClaimThrowsUnauthorized() {
+        ClientController controller = new ClientController(service);
+        assertThrows(UnauthorizedException.class, () -> controller.deleteClient(1L, authWithoutGroups()));
+    }
+
+    @Test
+    void verifyClientWithoutSubjectClaimThrowsUnauthorized() {
+        ClientController controller = new ClientController(service);
+        UpdateVerificationStatusRequest request = new UpdateVerificationStatusRequest();
+        request.setVerificationStatus(VerificationStatus.VERIFIED);
+        assertThrows(UnauthorizedException.class,
+                () -> controller.updateVerificationStatus(1L, request, authWithoutSub()));
+    }
+
     private static JwtAuthenticationToken agentAuth() {
         Jwt jwt = Jwt.withTokenValue("token")
                 .header("alg", "none")

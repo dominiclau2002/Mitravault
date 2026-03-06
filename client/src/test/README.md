@@ -21,6 +21,12 @@ This document describes tests grouped by folder.
 | `createClientWithoutSubjectClaimThrowsUnauthorized` | Missing JWT `sub` claim is rejected at controller mapping stage. |
 | `createClientWithoutRoleClaimThrowsUnauthorized` | Missing JWT `cognito:groups` claim is rejected at controller mapping stage. |
 | `createClientWithoutAuthenticationThrowsUnauthorized` | Missing authentication token is rejected as unauthorized. |
+| `getClientWithoutSubjectClaimThrowsUnauthorized` | Missing JWT `sub` claim is rejected for get endpoint mapping. |
+| `getClientWithoutRoleClaimThrowsUnauthorized` | Missing JWT `cognito:groups` claim is rejected for get endpoint mapping. |
+| `patchClientWithoutRoleClaimThrowsUnauthorized` | Missing JWT `cognito:groups` claim is rejected for patch endpoint mapping. |
+| `putClientWithoutSubjectClaimThrowsUnauthorized` | Missing JWT `sub` claim is rejected for put endpoint mapping. |
+| `deleteClientWithoutRoleClaimThrowsUnauthorized` | Missing JWT `cognito:groups` claim is rejected for delete endpoint mapping. |
+| `verifyClientWithoutSubjectClaimThrowsUnauthorized` | Missing JWT `sub` claim is rejected for verify endpoint mapping. |
 
 ### `integration/repository`
 
@@ -37,6 +43,23 @@ This document describes tests grouped by folder.
 | `existsByEmailIgnoreCaseMatchesRegardlessOfCase` | Case-insensitive email existence checks work as expected. |
 | `existsByEmailIgnoreCaseAndClientIdNotExcludesSameClientId` | Duplicate email checks exclude current client id during updates. |
 | `existsByPhoneAndClientIdNotExcludesSameClientId` | Duplicate phone checks exclude current client id during updates. |
+
+### `integration/security`
+
+### [`HttpSecurityAndExceptionMappingTest`](java/com/scrooge/clientservice/integration/security/HttpSecurityAndExceptionMappingTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/integration/security/HttpSecurityAndExceptionMappingTest.java`](java/com/scrooge/clientservice/integration/security/HttpSecurityAndExceptionMappingTest.java)
+- **Purpose:** HTTP security filter-chain behavior and exception-to-status mapping checks using `MockMvc`.
+
+| Test | Description |
+|---|---|
+| `apiEndpointWithoutTokenReturnsUnauthorized` | Protected API endpoint rejects requests without bearer token (`401`). |
+| `apiEndpointWithInvalidBearerTokenReturnsUnauthorized` | Invalid bearer token is rejected by resource server (`401`). |
+| `endpointWithMissingGroupsClaimReturnsUnauthorized` | Token missing `cognito:groups` is rejected as unauthorized. |
+| `endpointWithMissingSubjectClaimReturnsUnauthorized` | Token missing `sub` is rejected as unauthorized. |
+| `forbiddenFromServiceIsMappedTo403` | `ForbiddenException` from service maps to HTTP `403`. |
+| `notFoundFromServiceIsMappedTo404` | `NotFoundException` from service maps to HTTP `404`. |
+| `validTokenCanAccessProtectedEndpoint` | Valid token can access protected endpoint (`200`). |
+| `validTokenCreateEndpointRespondsCreated` | Valid token can call create endpoint (`201`). |
 
 ## Unit
 
@@ -57,8 +80,24 @@ This document describes tests grouped by folder.
 | `rejectsUnknownRoleInGroups` | Rejects JWT when role value is unsupported (for example `SUPERUSER`). |
 | `rejectsWhenDecoderReturnsNull` | Rejects when decoder returns `null` token result. |
 | `rejectsWhenDecoderThrows` | Rejects when decoder throws runtime exception. |
+| `rejectsWhenDecoderThrowsExpiredTokenValidationException` | Rejects tokens when decoder signals expiry validation failure. |
+| `rejectsWhenDecoderThrowsIssuerMismatchValidationException` | Rejects tokens when decoder signals issuer mismatch validation failure. |
 | `rejectsWhenSubjectMissing` | Rejects JWT with missing `sub` claim. |
 | `rejectsWhenSubjectBlank` | Rejects JWT with blank `sub` claim. |
+
+### [`RequestActorResolverTest`](java/com/scrooge/clientservice/unit/security/RequestActorResolverTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/security/RequestActorResolverTest.java`](java/com/scrooge/clientservice/unit/security/RequestActorResolverTest.java)
+- **Purpose:** JWT claim-to-`RequestActor` mapping edge-case coverage.
+
+| Test | Description |
+|---|---|
+| `fromJwtRejectsNullJwt` | Rejects null JWT input. |
+| `fromJwtRejectsMissingSubject` | Rejects JWT missing `sub` claim. |
+| `fromJwtRejectsBlankSubject` | Rejects JWT with blank `sub` claim. |
+| `fromJwtRejectsMissingGroupsClaim` | Rejects JWT missing `cognito:groups` claim. |
+| `fromJwtRejectsUnsupportedGroupsType` | Rejects JWT when `cognito:groups` has unsupported type. |
+| `fromJwtAcceptsCommaSeparatedGroupsWithWhitespaceAndBlankEntries` | Parses comma-separated groups with whitespace/blank entries correctly. |
+| `fromJwtAcceptsCollectionGroups` | Parses collection-based groups claim correctly. |
 
 ### `unit/service`
 
