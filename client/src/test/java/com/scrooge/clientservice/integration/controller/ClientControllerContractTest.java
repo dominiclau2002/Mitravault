@@ -1,4 +1,4 @@
-package com.scrooge.clientservice.controller;
+package com.scrooge.clientservice.integration.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -16,6 +16,7 @@ import com.scrooge.clientservice.entity.ClientEntity;
 import com.scrooge.clientservice.entity.VerificationStatus;
 import com.scrooge.clientservice.fault.UnauthorizedException;
 import com.scrooge.clientservice.security.UserRole;
+import com.scrooge.clientservice.controller.ClientController;
 import com.scrooge.clientservice.service.ClientApplicationService;
 import com.scrooge.clientservice.service.ClientCommand;
 import java.time.LocalDate;

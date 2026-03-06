@@ -1,11 +1,13 @@
 # Test Documentation
 
-This document describes the tests grouped by folder.
+This document describes tests grouped by folder.
 
-## `controller`
+## Integration
 
-### `ClientControllerContractTest`
-- **Location:** `src/test/java/com/scrooge/clientservice/controller/ClientControllerContractTest.java`
+### `integration/controller`
+
+### [`ClientControllerContractTest`](java/com/scrooge/clientservice/integration/controller/ClientControllerContractTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/integration/controller/ClientControllerContractTest.java`](java/com/scrooge/clientservice/integration/controller/ClientControllerContractTest.java)
 - **Purpose:** REST controller contract/response shape checks.
 
 | Test | Description |
@@ -20,10 +22,10 @@ This document describes the tests grouped by folder.
 | `createClientWithoutRoleClaimThrowsUnauthorized` | Missing JWT `cognito:groups` claim is rejected at controller mapping stage. |
 | `createClientWithoutAuthenticationThrowsUnauthorized` | Missing authentication token is rejected as unauthorized. |
 
-## `repository`
+### `integration/repository`
 
-### `RepositoryIntegrationTest`
-- **Location:** `src/test/java/com/scrooge/clientservice/repository/RepositoryIntegrationTest.java`
+### [`RepositoryIntegrationTest`](java/com/scrooge/clientservice/integration/repository/RepositoryIntegrationTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/integration/repository/RepositoryIntegrationTest.java`](java/com/scrooge/clientservice/integration/repository/RepositoryIntegrationTest.java)
 - **Purpose:** Repository integration tests with embedded DB.
 
 | Test | Description |
@@ -36,10 +38,12 @@ This document describes the tests grouped by folder.
 | `existsByEmailIgnoreCaseAndClientIdNotExcludesSameClientId` | Duplicate email checks exclude current client id during updates. |
 | `existsByPhoneAndClientIdNotExcludesSameClientId` | Duplicate phone checks exclude current client id during updates. |
 
-## `security`
+## Unit
 
-### `CognitoJwtValidatorTest`
-- **Location:** `src/test/java/com/scrooge/clientservice/security/CognitoJwtValidatorTest.java`
+### `unit/security`
+
+### [`CognitoJwtValidatorTest`](java/com/scrooge/clientservice/unit/security/CognitoJwtValidatorTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/security/CognitoJwtValidatorTest.java`](java/com/scrooge/clientservice/unit/security/CognitoJwtValidatorTest.java)
 - **Purpose:** JWT validation and `RequestActor` construction.
 
 | Test | Description |
@@ -56,10 +60,10 @@ This document describes the tests grouped by folder.
 | `rejectsWhenSubjectMissing` | Rejects JWT with missing `sub` claim. |
 | `rejectsWhenSubjectBlank` | Rejects JWT with blank `sub` claim. |
 
-## `service`
+### `unit/service`
 
-### `ClientApplicationServiceTest`
-- **Location:** `src/test/java/com/scrooge/clientservice/service/ClientApplicationServiceTest.java`
+### [`ClientApplicationServiceTest`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientApplicationServiceTest.java`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceTest.java)
 - **Purpose:** Business logic tests for client lifecycle operations.
 
 | Test | Description |
@@ -92,8 +96,8 @@ This document describes the tests grouped by folder.
 | `updateClientWithPartialFieldsSucceeds` | Partial update (for example only `firstName`) merges with existing fields. |
 | `updateVerificationStatusDisallowsRegression` | State regression (for example `VERIFIED` -> `PENDING`) is rejected. |
 
-### `OwnershipGuardTest`
-- **Location:** `src/test/java/com/scrooge/clientservice/service/OwnershipGuardTest.java`
+### [`OwnershipGuardTest`](java/com/scrooge/clientservice/unit/service/OwnershipGuardTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/OwnershipGuardTest.java`](java/com/scrooge/clientservice/unit/service/OwnershipGuardTest.java)
 - **Purpose:** Ownership and role enforcement tests.
 
 | Test | Description |

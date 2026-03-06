@@ -1,4 +1,4 @@
-package com.scrooge.clientservice.service;
+package com.scrooge.clientservice.unit.service;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.scrooge.clientservice.fault.ForbiddenException;
 import com.scrooge.clientservice.security.RequestActor;
 import com.scrooge.clientservice.security.UserRole;
+import com.scrooge.clientservice.service.OwnershipGuard;
 import java.util.EnumSet;
 import org.junit.jupiter.api.Test;
 

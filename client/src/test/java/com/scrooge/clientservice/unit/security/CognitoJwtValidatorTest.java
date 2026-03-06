@@ -1,10 +1,13 @@
-package com.scrooge.clientservice.security;
+package com.scrooge.clientservice.unit.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.scrooge.clientservice.fault.UnauthorizedException;
+import com.scrooge.clientservice.security.CognitoJwtValidator;
+import com.scrooge.clientservice.security.RequestActor;
+import com.scrooge.clientservice.security.UserRole;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;

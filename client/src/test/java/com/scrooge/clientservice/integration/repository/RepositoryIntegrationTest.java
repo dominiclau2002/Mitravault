@@ -1,4 +1,4 @@
-package com.scrooge.clientservice.repository;
+package com.scrooge.clientservice.integration.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.scrooge.clientservice.entity.ClientEntity;
+import com.scrooge.clientservice.repository.ClientRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

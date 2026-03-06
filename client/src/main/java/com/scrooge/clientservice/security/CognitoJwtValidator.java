@@ -52,7 +52,7 @@ public class CognitoJwtValidator {
     }
 
     // secondary constructor for testing purposes
-    CognitoJwtValidator(JwtDecoder jwtDecoder, String expectedAudience) {
+    public CognitoJwtValidator(JwtDecoder jwtDecoder, String expectedAudience) {
         this.jwtDecoder = jwtDecoder;
         this.expectedAudience = expectedAudience;
         this.expectedIssuer = null;
