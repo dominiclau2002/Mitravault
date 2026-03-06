@@ -141,4 +141,4 @@ When requirements change:
 3. Document updates: update docs when new requirements are introduced.
 4. Test documentation: when test flows change, update `README.md`/`TESTING.md`.
 5. Code comments: include meaningful class/function comments for non-trivial logic.
-6. Whenever tests are updated, make sure to also update the testing documentation [README.md](../src/test/README.md) in the testing folder
+6. Whenever tests are updated, make sure to also update the testing documentation [src/test/README.md](../src/test/README.md)

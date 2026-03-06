@@ -38,6 +38,7 @@ For a step-by-step local verification flow (Docker, tokens, REST calls), see [do
 |---|---|
 | [docs/API.md](docs/API.md) | Full static endpoint documentation (no live docs required) |
 | [docs/TESTING.md](docs/TESTING.md) | Local testing with REST endpoints |
+| [src/test/README.md](src/test/README.md) | Unit and integration test catalog with test-by-test descriptions |
 | [docs/PRD.md](docs/PRD.md) | Product requirements |
 | [docs/ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md) | Design decisions |
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | Deployment and production operations |

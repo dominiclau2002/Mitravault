@@ -101,7 +101,7 @@ curl -X PATCH "http://localhost:8080/api/v1/clients/1" \
   -H "Authorization: Bearer $AGENT_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "phone":"91234568",
+    "phone":"6591234568",
     "postalCode":"018989"
   }'
 ```
