@@ -3,10 +3,12 @@ package com.scrooge.clientservice.service;
 import com.scrooge.clientservice.entity.LogCrudType;
 import com.scrooge.clientservice.entity.ClientEntity;
 import com.scrooge.clientservice.entity.VerificationStatus;
+import com.scrooge.clientservice.fault.ForbiddenException;
 import com.scrooge.clientservice.fault.NotFoundException;
 import com.scrooge.clientservice.fault.ValidationException;
 import com.scrooge.clientservice.repository.ClientRepository;
 import com.scrooge.clientservice.security.RequestActor;
+import com.scrooge.clientservice.security.UserRole;
 import java.time.LocalDate;
 import java.time.Period;
 import java.util.Locale;
@@ -73,10 +75,7 @@ public class ClientApplicationService {
         if (clientId == null) {
             throw new ValidationException("clientId is required");
         }
-        ClientEntity client = clientRepository.findById(clientId)
-                .orElseThrow(() -> new NotFoundException("Client not found"));
-        ownershipGuard.requireAdminOrOwner(actor, client.getAgentId());
-        return client;
+        return loadOwnedClient(clientId, actor);
     }
 
     // only logs name change
@@ -88,9 +87,7 @@ public class ClientApplicationService {
             throw new ValidationException("clientId is required");
         }
         Long clientId = payload.getClientId();
-        ClientEntity client = clientRepository.findById(clientId)
-                .orElseThrow(() -> new NotFoundException("Client not found"));
-        ownershipGuard.requireAdminOrOwner(actor, client.getAgentId());
+        ClientEntity client = loadOwnedClient(clientId, actor);
 
         try {
             validateClientPayload(payload, true, clientId, true,
@@ -123,9 +120,7 @@ public class ClientApplicationService {
             throw new ValidationException("verificationStatus is required");
         }
 
-        ClientEntity client = clientRepository.findById(clientId)
-                .orElseThrow(() -> new NotFoundException("Client not found"));
-        ownershipGuard.requireAdminOrOwner(actor, client.getAgentId());
+        ClientEntity client = loadOwnedClient(clientId, actor);
 
         VerificationStatus current = client.getVerificationStatus();
         if (current != VerificationStatus.PENDING) {
@@ -152,12 +147,19 @@ public class ClientApplicationService {
         if (clientId == null) {
             throw new ValidationException("clientId is required");
         }
-        ClientEntity client = clientRepository.findById(clientId)
-                .orElseThrow(() -> new NotFoundException("Client not found"));
-        ownershipGuard.requireAdminOrOwner(actor, client.getAgentId());
+        ClientEntity client = loadOwnedClient(clientId, actor);
         clientRepository.delete(client);
         logService.log(LogCrudType.DELETE, "client", "existing", null, actor.subject(), clientId);
         return true;
+    }
+
+    // Reason why return 404 instead of 403 is so that we dont leak existence of clientIds that dont belong to the actor
+    private ClientEntity loadOwnedClient(Long clientId, RequestActor actor) {
+        if (actor == null || !actor.hasRole(UserRole.AGENT)) {
+            throw new ForbiddenException("Role not permitted");
+        }
+        return clientRepository.findByClientIdAndAgentId(clientId, actor.subject())
+                .orElseThrow(() -> new NotFoundException("Client not found"));
     }
 
     /**

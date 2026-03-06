@@ -70,6 +70,12 @@ Error codes:
   - `201 Created`
   - body: `IdResponse`
 
+Possible errors:
+- `400 VALIDATION_ERROR`: invalid payload (for example bad name/date/phone/postal, duplicate email/phone).
+- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`/`aud`, missing `sub`/`cognito:groups`.
+- `403 FORBIDDEN`: authenticated user is not allowed to create clients (for example non-AGENT role).
+- `500 INTERNAL_SERVER_ERROR`: unexpected server failure.
+
 Request model (`ClientWriteRequest`):
 - `firstName`, `lastName`: `2-50` letters/spaces.
 - `dateOfBirth`: past date; age between `18` and `100`.
@@ -151,9 +157,13 @@ curl -X POST "http://localhost:8080/api/v1/clients" \
 - Success:
   - `200 OK`
   - body: `ClientResponse`
-- Errors:
-  - `403 FORBIDDEN` for non-owner
-  - `404 NOT_FOUND` if client does not exist
+
+Possible errors:
+- `400 VALIDATION_ERROR`: missing/invalid `clientId` path value.
+- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`/`aud`, missing `sub`/`cognito:groups`.
+- `403 FORBIDDEN`: authenticated role not permitted for client-domain read (for example non-AGENT).
+- `404 NOT_FOUND`: client does not exist, or caller does not own it (ownership-scoped lookup).
+- `500 INTERNAL_SERVER_ERROR`: unexpected server failure.
 
 <details>
   <summary>cURL example</summary>
@@ -185,6 +195,13 @@ Request model (`ClientWriteRequest`, partial fields allowed):
 - Only provided non-blank fields are updated.
 - Validation rules are the same as Create Client for any field you send.
 - Phone normalization and uniqueness rules are the same as Create Client.
+
+Possible errors:
+- `400 VALIDATION_ERROR`: invalid patch fields, failed uniqueness checks, invalid `clientId`.
+- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`/`aud`, missing `sub`/`cognito:groups`.
+- `403 FORBIDDEN`: authenticated role not permitted for client-domain update (for example non-AGENT).
+- `404 NOT_FOUND`: client does not exist, or caller does not own it (ownership-scoped lookup).
+- `500 INTERNAL_SERVER_ERROR`: unexpected server failure.
 
 <details>
   <summary>cURL example</summary>
@@ -225,6 +242,13 @@ curl -X PATCH "http://localhost:8080/api/v1/clients/1" \
 Request model (`ClientWriteRequest`):
 - Same field rules as Create Client.
 - Current implementation uses the same update logic as `PATCH` (partial merge behavior).
+
+Possible errors:
+- `400 VALIDATION_ERROR`: invalid payload fields, failed uniqueness checks, invalid `clientId`.
+- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`/`aud`, missing `sub`/`cognito:groups`.
+- `403 FORBIDDEN`: authenticated role not permitted for client-domain update (for example non-AGENT).
+- `404 NOT_FOUND`: client does not exist, or caller does not own it (ownership-scoped lookup).
+- `500 INTERNAL_SERVER_ERROR`: unexpected server failure.
 
 <details>
   <summary>cURL example</summary>
@@ -279,14 +303,17 @@ curl -X PUT "http://localhost:8080/api/v1/clients/1" \
 - Success:
   - `200 OK`
   - body: `ClientResponse` with updated `verificationStatus`
-- Errors:
-  - `400 VALIDATION_ERROR` for invalid transition or missing status
-  - `403 FORBIDDEN` for non-owner
-  - `404 NOT_FOUND` if client does not exist
 
 Request model (`UpdateVerificationStatusRequest`):
 - `verificationStatus`: `VERIFIED` or `REJECTED` for valid transitions from `PENDING`.
 - `PENDING` as target status is rejected.
+
+Possible errors:
+- `400 VALIDATION_ERROR`: missing/invalid `verificationStatus`, invalid state transition/regression, invalid `clientId`.
+- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`/`aud`, missing `sub`/`cognito:groups`.
+- `403 FORBIDDEN`: authenticated role not permitted for verification update (for example non-AGENT).
+- `404 NOT_FOUND`: client does not exist, or caller does not own it (ownership-scoped lookup).
+- `500 INTERNAL_SERVER_ERROR`: unexpected server failure.
 
 <details>
   <summary>cURL example</summary>
@@ -321,6 +348,13 @@ curl -X PATCH "http://localhost:8080/api/v1/clients/2/verify" \
 - Success:
   - `200 OK`
   - body: `DeleteResponse`
+
+Possible errors:
+- `400 VALIDATION_ERROR`: invalid `clientId`.
+- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`/`aud`, missing `sub`/`cognito:groups`.
+- `403 FORBIDDEN`: authenticated role not permitted for delete (for example non-AGENT).
+- `404 NOT_FOUND`: client does not exist, or caller does not own it (ownership-scoped lookup).
+- `500 INTERNAL_SERVER_ERROR`: unexpected server failure.
 
 <details>
   <summary>cURL example</summary>
@@ -381,5 +415,5 @@ curl -X DELETE "http://localhost:8080/api/v1/clients/1" \
 
 - Missing token on `/api/v1/**` -> `401`
 - Token missing `sub` or `cognito:groups` -> `401`
-- Using different agent token on owned resource -> `403`
+- Using different agent token on owned resource -> `404`
 - Invalid payload (for example bad DOB format/range, bad phone, invalid verification transition) -> `400`
