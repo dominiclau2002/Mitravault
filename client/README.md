@@ -187,13 +187,19 @@ Use AWS-native secret management for all credentials and connection secrets.
 
 Items tracked from codebase TODOs and known gaps:
 
-- [ ] Make audit log messages more descriptive while still hiding PII
-- [ ] Skip update logs when there is no effective data change
-- [ ] Add row locking strategy for outbox polling across multiple instances
-- [ ] Use SQS batch send for outbox publisher
-- [ ] Add max retries, exponential backoff + jitter, and DLQ handling
-- [ ] Clarify trusted caller model for verification status updates
-- [ ] Add JWKS caching for production
-- [ ] Re-validate real Cognito token claim shape (`aud` vs `client_id`) during AWS integration and update validator/tests (especially `CognitoJwtValidatorTest`) if assumptions are incorrect
-- [ ] Add CI/CD pipeline (build/test/deploy)
-- [ ] Expand security test coverage
+- Logs
+  - [ ] Make audit log messages more descriptive while still hiding PII, look into techniques to hide PII like hashing
+  - [ ] Log even when update makes no change (any time there is an interaction with an endpoint need to log)
+- SQS
+  - [ ] Use SQS batch send for outbox publisher
+  - [ ] Add max retries, exponential backoff + jitter, and DLQ handling
+  - [ ] Add row locking strategy for outbox polling across multiple instances
+- [ ] Add caching with elasticache
+- Cognito
+  - [ ] Add JWKS caching for production
+  - [ ] Re-validate real Cognito token claim shape (`aud` vs `client_id`) during AWS integration and update validator/tests (especially `CognitoJwtValidatorTest`) if assumptions are incorrect
+- Security
+  - [ ] Add CI/CD pipeline (build/test/deploy)
+  - [ ] Expand security test coverage
+- Reassigning clients feature
+  - [ ] subscribe to MQ for a message from user service to reassign the clients for a certain agent
