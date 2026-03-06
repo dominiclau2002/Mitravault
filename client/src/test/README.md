@@ -77,6 +77,12 @@ This document describes the tests grouped by folder.
 | `createClientRejectsAgeBelow18` | Rejects age below 18 years. |
 | `createClientRejectsAgeAbove100` | Rejects age above 100 years. |
 | `createClientRejectsSingaporePostalCodeNotSixDigits` | Rejects SG postal code that is not exactly 6 digits. |
+| `createClientRejectsPhoneWhenCountryCodeDoesNotMatchProfileCountry` | Rejects phone number when country code does not match profile country. |
+| `createClientRejectsPhoneWhenCountryMissing` | Rejects phone validation when `country` is missing. |
+| `createClientRejectsPostalCodeWhenCountryMissing` | Rejects postal validation when `country` is missing. |
+| `createClientRejectsUnsupportedCountryForPhoneAndPostalValidation` | Rejects unsupported countries for phone/postal rule checks. |
+| `createClientAcceptsUsZipPlus4Format` | Accepts US ZIP+4 postal format (`12345-6789`). |
+| `createClientRejectsUsInvalidPostalFormat` | Rejects invalid US postal format. |
 | `createClientRejectsDuplicateEmail` | Rejects create when email already exists. |
 | `createClientRejectsDuplicatePhoneAfterNormalization` | Rejects duplicate phone after normalization. |
 | `createClientRejectsNonAgentRole` | Rejects create for non-AGENT roles. |
@@ -92,7 +98,10 @@ This document describes the tests grouped by folder.
 
 | Test | Description |
 |---|---|
-| `adminCanAccessAnyOwner` | ADMIN can access any client regardless of ownership. |
+| `actorWithNoAdminOrAgentRoleIsForbidden` | Actor with no recognized role is forbidden from ownership-scoped access. |
+| `adminIsForbiddenFromClientDomainAccess` | ADMIN is forbidden from client-domain operations. |
 | `ownerAgentCanAccessOwnClient` | AGENT can access clients they own. |
 | `nonOwnerAgentIsForbidden` | AGENT cannot access another agent's clients. |
-| `actorWithNoAdminOrAgentRoleIsForbidden` | Actor with no ADMIN or AGENT role is forbidden. |
+| `resolveAgentIdForCreateReturnsSubjectForAgent` | AGENT create path resolves `agent_id` from JWT subject. |
+| `resolveAgentIdForCreateRejectsAdmin` | ADMIN is forbidden from create path agent-id resolution. |
+| `resolveAgentIdForCreateRejectsActorWithoutRole` | Actor with no role is forbidden from create path agent-id resolution. |
