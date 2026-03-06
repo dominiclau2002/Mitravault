@@ -1,97 +1,82 @@
 # Test Documentation
 
-This document describes what is tested in each test file.
+This document describes the tests grouped by folder.
 
-## Test Files
+## `controller`
 
-### `ClientApplicationServiceTest`
+### `ClientControllerContractTest`
+- **Location:** `src/test/java/com/scrooge/clientservice/controller/ClientControllerContractTest.java`
+- **Purpose:** REST controller contract/response shape checks.
 
-**Location:** `src/test/java/com/scrooge/clientservice/service/ClientApplicationServiceTest.java`
+| Test | Description |
+|---|---|
+| `createClientReturnsCreatedIdResponse` | Create endpoint returns `201 Created` with `IdResponse`. |
+| `getClientReturnsMappedClientResponse` | Get endpoint maps `ClientEntity` to `ClientResponse` correctly. |
+| `patchClientReturnsUpdatedIdAndUsesPathClientId` | Patch endpoint returns updated id and uses path `clientId` in command mapping. |
+| `putClientReturnsUpdatedIdAndUsesPathClientId` | Put endpoint returns updated id and uses path `clientId` in command mapping. |
+| `deleteClientReturnsDeletedTrue` | Delete endpoint returns `DeleteResponse` with `deleted=true`. |
+| `updateVerificationStatusReturnsUpdatedClientResponse` | Verify endpoint returns updated `ClientResponse` payload. |
+| `createClientWithoutSubjectClaimThrowsUnauthorized` | Missing JWT `sub` claim is rejected at controller mapping stage. |
+| `createClientWithoutRoleClaimThrowsUnauthorized` | Missing JWT `cognito:groups` claim is rejected at controller mapping stage. |
+| `createClientWithoutAuthenticationThrowsUnauthorized` | Missing authentication token is rejected as unauthorized. |
 
-Unit tests for the `ClientApplicationService` business logic.
-
-
-| Test                                              | Description                                                   |
-| ------------------------------------------------- | ------------------------------------------------------------- |
-| `createClientSetsAgentFromJwtSubjectForAgentRole` | AGENT can create a client; `agent_id` is set from JWT subject |
-| `updateClientWithoutClientIdFailsValidation`      | Update without `clientId` throws `ValidationException`        |
-| `updateClientWithPartialFieldsSucceeds`           | Partial update (e.g. only firstName) merges with existing     |
-| `updateVerificationStatusDisallowsRegression`     | Status regression (e.g. VERIFIED ? PENDING) is rejected       |
-
-
----
-
-### `ClientServiceEndpointContractTest`
-
-**Location:** `src/test/java/com/scrooge/clientservice/endpoint/ClientServiceEndpointContractTest.java`
-
-Unit tests for the SOAP endpoint layer; verifies request/response contract.
-
-
-| Test                                       | Description                                                |
-| ------------------------------------------ | ---------------------------------------------------------- |
-| `createClientReturnsExpectedResponseShape` | Endpoint returns correct response shape for `CreateClient` |
-
-
----
-
-### `CognitoJwtValidatorTest`
-
-**Location:** `src/test/java/com/scrooge/clientservice/security/CognitoJwtValidatorTest.java`
-
-Unit tests for JWT validation and `RequestActor` construction.
-
-
-| Test                              | Description                                                     |
-| --------------------------------- | --------------------------------------------------------------- |
-| `buildsActorFromValidJwtClaims`   | Valid JWT with correct audience and roles builds `RequestActor` |
-| `rejectsTokenWithInvalidAudience` | Token with wrong audience throws `UnauthorizedException`        |
-
-
----
-
-### `OwnershipGuardTest`
-
-**Location:** `src/test/java/com/scrooge/clientservice/service/OwnershipGuardTest.java`
-
-Unit tests for ownership and role enforcement.
-
-
-| Test                                     | Description                                         |
-| ---------------------------------------- | --------------------------------------------------- |
-| `adminCanAccessAnyOwner`                 | ADMIN can access any client regardless of ownership |
-| `ownerAgentCanAccessOwnClient`           | AGENT can access clients they own                   |
-| `nonOwnerAgentIsForbidden`               | AGENT cannot access another agent's clients         |
-| `actorWithNoAdminOrAgentRoleIsForbidden` | Actor with no ADMIN or AGENT role cannot access     |
-
-
----
+## `repository`
 
 ### `RepositoryIntegrationTest`
+- **Location:** `src/test/java/com/scrooge/clientservice/repository/RepositoryIntegrationTest.java`
+- **Purpose:** Repository integration tests with embedded DB.
 
-**Location:** `src/test/java/com/scrooge/clientservice/repository/RepositoryIntegrationTest.java`
+| Test | Description |
+|---|---|
+| `persistsClientWithAgentOwnership` | Client with `agent_id` is persisted successfully. |
+| `rejectsClientWithoutAgentId` | Client without `agent_id` is rejected (NOT NULL constraint). |
 
-Integration tests for the `ClientRepository` with an embedded database.
+## `security`
 
+### `CognitoJwtValidatorTest`
+- **Location:** `src/test/java/com/scrooge/clientservice/security/CognitoJwtValidatorTest.java`
+- **Purpose:** JWT validation and `RequestActor` construction.
 
-| Test                               | Description                                                 |
-| ---------------------------------- | ----------------------------------------------------------- |
-| `persistsClientWithAgentOwnership` | Client with `agent_id` is persisted successfully            |
-| `rejectsClientWithoutAgentId`      | Client without `agent_id` is rejected (NOT NULL constraint) |
+| Test | Description |
+|---|---|
+| `buildsActorFromValidJwtClaims` | Valid JWT with correct audience and roles builds `RequestActor`. |
+| `rejectsTokenWithInvalidAudience` | Token with wrong audience throws `UnauthorizedException`. |
 
+## `service`
 
----
+### `ClientApplicationServiceTest`
+- **Location:** `src/test/java/com/scrooge/clientservice/service/ClientApplicationServiceTest.java`
+- **Purpose:** Business logic tests for client lifecycle operations.
 
-### `SoapAuthorizationHeaderExtractorTest`
+| Test | Description |
+|---|---|
+| `createClientSetsAgentFromJwtSubjectForAgentRole` | AGENT can create a client; `agent_id` is set from JWT subject. |
+| `createClientNormalizesFieldsBeforePersist` | Input normalization is applied before persistence (email/phone/gender/trimmed fields). |
+| `createClientAcceptsPhoneBoundaryAtMinTenDigits` | Accepts minimum valid phone length (10 digits). |
+| `createClientAcceptsPhoneBoundaryAtMaxFifteenDigits` | Accepts maximum valid phone length (15 digits). |
+| `createClientRejectsPhoneBelowMinimumLength` | Rejects phone values shorter than 10 digits. |
+| `createClientRejectsPhoneAboveMaximumLength` | Rejects phone values longer than 15 digits. |
+| `createClientAcceptsNameBoundaries` | Accepts boundary name lengths (`2` and `50`). |
+| `createClientRejectsFirstNameTooShort` | Rejects firstName shorter than 2 characters. |
+| `createClientRejectsLastNameTooLong` | Rejects lastName longer than 50 characters. |
+| `createClientAcceptsAgeBoundaries18And100` | Accepts age boundaries of 18 and 100 years. |
+| `createClientRejectsAgeBelow18` | Rejects age below 18 years. |
+| `createClientRejectsAgeAbove100` | Rejects age above 100 years. |
+| `createClientRejectsSingaporePostalCodeNotSixDigits` | Rejects SG postal code that is not exactly 6 digits. |
+| `createClientRejectsDuplicateEmail` | Rejects create when email already exists. |
+| `createClientRejectsDuplicatePhoneAfterNormalization` | Rejects duplicate phone after normalization. |
+| `createClientRejectsNonAgentRole` | Rejects create for non-AGENT roles. |
+| `updateClientWithoutClientIdFailsValidation` | Update without `clientId` throws `ValidationException`. |
+| `updateClientWithPartialFieldsSucceeds` | Partial update (for example only `firstName`) merges with existing fields. |
+| `updateVerificationStatusDisallowsRegression` | State regression (for example `VERIFIED` -> `PENDING`) is rejected. |
 
-**Location:** `src/test/java/com/scrooge/clientservice/security/SoapAuthorizationHeaderExtractorTest.java`
+### `OwnershipGuardTest`
+- **Location:** `src/test/java/com/scrooge/clientservice/service/OwnershipGuardTest.java`
+- **Purpose:** Ownership and role enforcement tests.
 
-Unit tests for Bearer token extraction from SOAP headers.
-
-
-| Test                                   | Description                                                   |
-| -------------------------------------- | ------------------------------------------------------------- |
-| `extractsBearerTokenFromSoapHeader`    | Bearer token is correctly extracted from Authorization header |
-| `throwsWhenAuthorizationHeaderMissing` | Missing Authorization header throws `UnauthorizedException`   |
-
-
+| Test | Description |
+|---|---|
+| `adminCanAccessAnyOwner` | ADMIN can access any client regardless of ownership. |
+| `ownerAgentCanAccessOwnClient` | AGENT can access clients they own. |
+| `nonOwnerAgentIsForbidden` | AGENT cannot access another agent's clients. |
+| `actorWithNoAdminOrAgentRoleIsForbidden` | Actor with no ADMIN or AGENT role is forbidden. |
