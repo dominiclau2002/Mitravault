@@ -62,39 +62,78 @@ This document describes tests grouped by folder.
 
 ### `unit/service`
 
-### [`ClientApplicationServiceTest`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceTest.java)
-- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientApplicationServiceTest.java`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceTest.java)
-- **Purpose:** Business logic tests for client lifecycle operations.
+### [`ClientApplicationServiceCoreWorkflowTest`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceCoreWorkflowTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientApplicationServiceCoreWorkflowTest.java`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceCoreWorkflowTest.java)
+- **Purpose:** Core create/update/read workflow behavior, ownership enforcement, and role checks.
 
 | Test | Description |
 |---|---|
 | `createClientSetsAgentFromJwtSubjectForAgentRole` | AGENT can create a client; `agent_id` is set from JWT subject. |
-| `createClientNormalizesFieldsBeforePersist` | Input normalization is applied before persistence (email/phone/gender/trimmed fields). |
-| `createClientAcceptsPhoneBoundaryAtMinTenDigits` | Accepts minimum valid phone length (10 digits). |
-| `createClientAcceptsPhoneBoundaryAtMaxFifteenDigits` | Accepts maximum valid phone length (15 digits). |
-| `createClientRejectsPhoneBelowMinimumLength` | Rejects phone values shorter than 10 digits. |
-| `createClientRejectsPhoneAboveMaximumLength` | Rejects phone values longer than 15 digits. |
-| `createClientAcceptsNameBoundaries` | Accepts boundary name lengths (`2` and `50`). |
-| `createClientRejectsFirstNameTooShort` | Rejects firstName shorter than 2 characters. |
-| `createClientRejectsLastNameTooLong` | Rejects lastName longer than 50 characters. |
-| `createClientAcceptsAgeBoundaries18And100` | Accepts age boundaries of 18 and 100 years. |
-| `createClientRejectsAgeBelow18` | Rejects age below 18 years. |
-| `createClientRejectsAgeAbove100` | Rejects age above 100 years. |
-| `createClientRejectsSingaporePostalCodeNotSixDigits` | Rejects SG postal code that is not exactly 6 digits. |
-| `createClientRejectsPhoneWhenCountryCodeDoesNotMatchProfileCountry` | Rejects phone number when country code does not match profile country. |
-| `createClientRejectsPhoneWhenCountryMissing` | Rejects phone validation when `country` is missing. |
-| `createClientRejectsPostalCodeWhenCountryMissing` | Rejects postal validation when `country` is missing. |
-| `createClientRejectsUnsupportedCountryForPhoneAndPostalValidation` | Rejects unsupported countries for phone/postal rule checks. |
-| `createClientAcceptsUsZipPlus4Format` | Accepts US ZIP+4 postal format (`12345-6789`). |
-| `createClientRejectsUsInvalidPostalFormat` | Rejects invalid US postal format. |
 | `createClientRejectsDuplicateEmail` | Rejects create when email already exists. |
-| `createClientRejectsDuplicatePhoneAfterNormalization` | Rejects duplicate phone after normalization. |
 | `createClientRejectsNonAgentRole` | Rejects create for non-AGENT roles. |
-| `getClientAsWrongOwnerReturnsNotFound` | Wrong-owner AGENT lookup returns not found (ownership-scoped fetch). |
-| `getClientWithNonAgentRoleIsForbidden` | Non-AGENT role is forbidden for client-domain read access. |
 | `updateClientWithoutClientIdFailsValidation` | Update without `clientId` throws `ValidationException`. |
 | `updateClientWithPartialFieldsSucceeds` | Partial update (for example only `firstName`) merges with existing fields. |
 | `updateVerificationStatusDisallowsRegression` | State regression (for example `VERIFIED` -> `PENDING`) is rejected. |
+| `getClientAsWrongOwnerReturnsNotFound` | Wrong-owner AGENT lookup returns not found (ownership-scoped fetch). |
+| `getClientWithNonAgentRoleIsForbidden` | Non-AGENT role is forbidden for client-domain read access. |
+
+### [`ClientApplicationServiceNameDobValidationTest`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceNameDobValidationTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientApplicationServiceNameDobValidationTest.java`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceNameDobValidationTest.java)
+- **Purpose:** Name and date-of-birth boundary validation tests.
+
+| Test | Description |
+|---|---|
+| `createClientAcceptsNameBoundaries` | Accepts boundary name lengths (`2` and `50`). |
+| `createClientRejectsFirstNameTooShort` | Rejects firstName shorter than 2 characters. |
+| `createClientRejectsLastNameTooLong` | Rejects lastName longer than 50 characters. |
+| `createClientRejectsFirstNameContainingNonAlphabetCharacters` | Parameterized: rejects firstName containing digits/punctuation/symbols. |
+| `createClientRejectsLastNameContainingNonAlphabetCharacters` | Parameterized: rejects lastName containing digits/punctuation/symbols. |
+| `createClientAcceptsAgeBoundaries18And100` | Accepts age boundaries of 18 and 100 years. |
+| `createClientRejectsAgeBelow18` | Rejects age below 18 years. |
+| `createClientRejectsAgeAbove100` | Rejects age above 100 years. |
+
+### [`ClientApplicationServiceNormalizationTest`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceNormalizationTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientApplicationServiceNormalizationTest.java`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceNormalizationTest.java)
+- **Purpose:** Input normalization and normalized uniqueness behavior.
+
+| Test | Description |
+|---|---|
+| `createClientNormalizesFieldsBeforePersist` | Input normalization is applied before persistence (email/phone/gender/trimmed fields). |
+| `createClientRejectsDuplicatePhoneAfterNormalization` | Rejects duplicate phone after normalization. |
+| `createClientNormalizesPhoneBeforeDuplicateCheck` | Parameterized: multiple phone input formats are normalized before duplicate checks. |
+| `updateClientNormalizesProvidedFieldsBeforePersist` | Update path normalizes provided fields (email/phone/gender/address/city/state/country/postalCode) before save. |
+
+### [`ClientApplicationServicePhoneValidationTest`](java/com/scrooge/clientservice/unit/service/ClientApplicationServicePhoneValidationTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientApplicationServicePhoneValidationTest.java`](java/com/scrooge/clientservice/unit/service/ClientApplicationServicePhoneValidationTest.java)
+- **Purpose:** Phone validation boundaries (global and country-specific).
+
+| Test | Description |
+|---|---|
+| `createClientAcceptsPhoneBoundaryAtMinTenDigits` | Accepts global minimum valid phone length (10 digits). |
+| `createClientAcceptsPhoneBoundaryAtMaxForGb` | Accepts country-specific maximum boundary case for GB (12 digits). |
+| `createClientAcceptsCountrySpecificPhoneLengthBoundaries` | Parameterized: accepts per-country min/max phone length boundaries. |
+| `createClientRejectsPhoneLengthBelowCountryMinimum` | Parameterized: rejects per-country below-min phone length. |
+| `createClientRejectsPhoneLengthAboveCountryMaximum` | Parameterized: rejects per-country above-max phone length. |
+| `createClientRejectsPhoneBelowMinimumLength` | Rejects phone shorter than global minimum. |
+| `createClientRejectsPhoneAboveMaximumLength` | Rejects phone longer than global maximum. |
+| `createClientRejectsPhoneWhenCountryCodeDoesNotMatchProfileCountry` | Rejects phone number when country code does not match profile country. |
+| `createClientRejectsPhoneWhenCountryMissing` | Rejects phone validation when `country` is missing. |
+
+### [`ClientApplicationServicePostalValidationTest`](java/com/scrooge/clientservice/unit/service/ClientApplicationServicePostalValidationTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientApplicationServicePostalValidationTest.java`](java/com/scrooge/clientservice/unit/service/ClientApplicationServicePostalValidationTest.java)
+- **Purpose:** Postal validation rules and country dependency checks.
+
+| Test | Description |
+|---|---|
+| `createClientRejectsSingaporePostalCodeNotSixDigits` | Rejects SG postal code that is not exactly 6 digits. |
+| `createClientAcceptsUsZipPlus4Format` | Accepts US ZIP+4 postal format (`12345-6789`). |
+| `createClientRejectsUsInvalidPostalFormat` | Rejects invalid US postal format. |
+| `createClientRejectsPostalCodeWhenCountryMissing` | Rejects postal validation when `country` is missing. |
+| `createClientRejectsUnsupportedCountryForPhoneAndPostalValidation` | Rejects unsupported countries for phone/postal rule checks. |
+
+### [`ClientApplicationServiceTestSupport`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceTestSupport.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientApplicationServiceTestSupport.java`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceTestSupport.java)
+- **Purpose:** Shared test setup/fixtures for `ClientApplicationService` unit test classes.
 
 ### [`OwnershipGuardTest`](java/com/scrooge/clientservice/unit/service/OwnershipGuardTest.java)
 - **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/OwnershipGuardTest.java`](java/com/scrooge/clientservice/unit/service/OwnershipGuardTest.java)
