@@ -42,8 +42,6 @@ public class ClientApplicationService {
     /** Digits only, 10-15 length. Input is normalized (strip +, spaces) before validation. */
     private static final Pattern PHONE_PATTERN = Pattern.compile("^\\d{10,15}$");
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$");
-    private static final Pattern GENERIC_POSTAL_PATTERN = Pattern.compile("^[A-Za-z0-9 -]{4,10}$");
-    private static final Pattern SINGAPORE_POSTAL_PATTERN = Pattern.compile("^\\d{6}$");
     private static final Map<String, String> GENDER_NORMALIZED_TO_CANONICAL = Map.of(
             "male", "Male",
             "female", "Female",
@@ -169,16 +167,17 @@ public class ClientApplicationService {
      * @param requireClientId when true, clientId must be non-null (for update)
      * @param existingClientId for duplicate checks (null for create)
      * @param partial        when true, skip validation for absent fields
-     * @param countryForPostal for postal validation; if null and partial, uses payload.country
+     * @param countryForValidation country context for postal/phone validation;
+     *                             if null and partial, uses payload.country
      */
     private void validateClientPayload(
             ClientCommand payload,
             boolean requireClientId,
             Long existingClientId,
             boolean partial,
-            String countryForPostal) {
+            String countryForValidation) {
         normalizeClientPayload(payload);
-        String postalCountry = countryForPostal != null ? countryForPostal : payload.getCountry();
+        String effectiveCountry = countryForValidation != null ? countryForValidation : payload.getCountry();
 
         if (requireClientId && payload.getClientId() == null) {
             log.warn("Validation failed: clientId is required");
@@ -229,6 +228,14 @@ public class ClientApplicationService {
                         payload.getPhone());
                 throw new ValidationException("phone must be 10-15 digits (e.g. +1234567890, +12 34567890)");
             }
+            CountryValidationRules.CountryRule countryRule = resolveCountryRuleOrThrow(effectiveCountry, "phone");
+            if (!payload.getPhone().startsWith(countryRule.dialingCode())) {
+                log.warn("Validation failed: phone country code mismatch | phone={} country={}",
+                        payload.getPhone(), effectiveCountry);
+                throw new ValidationException(
+                        "phone must start with country code " + countryRule.dialingCode() + " for country "
+                                + countryRule.iso2());
+            }
             if (isDuplicatePhone(payload.getPhone(), existingClientId)) {
                 log.warn("Validation failed: duplicate phone | phone={} existingClientId={}", payload.getPhone(), existingClientId);
                 throw new ValidationException("phone must be unique");
@@ -242,10 +249,13 @@ public class ClientApplicationService {
             }
         }
         if (!partial || !isBlank(payload.getPostalCode())) {
-            if (isBlank(payload.getPostalCode()) || !isPostalValidForCountry(payload.getPostalCode(), postalCountry)) {
-                log.warn("Validation failed: postalCode must match country format and be 4-10 characters | postalCode={} country={}",
-                        payload.getPostalCode(), postalCountry);
-                throw new ValidationException("postalCode must match country format and be 4-10 characters");
+            CountryValidationRules.CountryRule countryRule = resolveCountryRuleOrThrow(effectiveCountry, "postalCode");
+            if (isBlank(payload.getPostalCode())
+                    || !countryRule.postalPattern().matcher(payload.getPostalCode().trim()).matches()) {
+                log.warn("Validation failed: postalCode format mismatch | postalCode={} country={}",
+                        payload.getPostalCode(), effectiveCountry);
+                throw new ValidationException("postalCode must match " + countryRule.iso2()
+                        + " format (" + countryRule.postalFormatDescription() + ")");
             }
         }
     }
@@ -340,15 +350,14 @@ public class ClientApplicationService {
         return clientRepository.existsByPhoneAndClientIdNot(phone, existingClientId);
     }
 
-    private static boolean isPostalValidForCountry(String postalCode, String country) {
+    private CountryValidationRules.CountryRule resolveCountryRuleOrThrow(String country, String contextField) {
         if (isBlank(country)) {
-            return GENERIC_POSTAL_PATTERN.matcher(postalCode.trim()).matches();
+            throw new ValidationException("country is required when " + contextField + " is provided");
         }
-        String normalizedCountry = country.trim().toUpperCase(Locale.ROOT);
-        if ("SINGAPORE".equals(normalizedCountry) || "SG".equals(normalizedCountry)) {
-            return SINGAPORE_POSTAL_PATTERN.matcher(postalCode.trim()).matches();
-        }
-        return GENERIC_POSTAL_PATTERN.matcher(postalCode.trim()).matches();
+        return CountryValidationRules.find(country)
+                .orElseThrow(() -> new ValidationException(
+                        "Unsupported country: " + country + ". Supported: "
+                                + CountryValidationRules.supportedCountriesSummary()));
     }
 
     private static void copyClientFields(ClientCommand payload, ClientEntity entity) {

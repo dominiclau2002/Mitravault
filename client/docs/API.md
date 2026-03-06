@@ -79,14 +79,31 @@ Possible errors:
 Request model (`ClientWriteRequest`):
 - `firstName`, `lastName`: `2-50` letters/spaces.
 - `dateOfBirth`: past date; age between `18` and `100`.
+  - format: `YYYY-MM-DD`
 - `gender`: `Male`, `Female`, `Non-binary`, `prefer not to say` (case-insensitive input accepted).
 - `email`: valid format, unique (case-insensitive).
-- `phone`: `10-15` digits after normalization, unique.
+- `phone`: `10-15` digits after normalization, unique, includes country code.
   - Normalization strips non-digits (`+`, spaces, `-`, parentheses).
+  - Country code must match the `country` field (for example `SG` -> phone starts with `65`).
 - `address`: `5-100` characters.
 - `postalCode`:
-  - Singapore/SG: exactly 6 digits.
-  - Other countries: `4-10` chars, alphanumeric/space/hyphen.
+  - Must match country-specific format.
+
+Supported country rules for phone/postal validation:
+- `SG` Singapore: phone prefix `65`, postal `6 digits`
+- `MY` Malaysia: phone prefix `60`, postal `5 digits`
+- `ID` Indonesia: phone prefix `62`, postal `5 digits`
+- `TH` Thailand: phone prefix `66`, postal `5 digits`
+- `PH` Philippines: phone prefix `63`, postal `4 digits`
+- `VN` Vietnam: phone prefix `84`, postal `6 digits`
+- `IN` India: phone prefix `91`, postal `6 digits`
+- `AU` Australia: phone prefix `61`, postal `4 digits`
+- `US` United States: phone prefix `1`, postal `12345` or `12345-6789`
+- `CA` Canada: phone prefix `1`, postal `A1A 1A1`
+- `GB` United Kingdom: phone prefix `44`, postal format like `SW1A 1AA`
+
+Phone number country-code checks and postal-code format checks are enforced for this same country list only:
+`SG`, `MY`, `ID`, `TH`, `PH`, `VN`, `IN`, `AU`, `US`, `CA`, `GB`.
 
 Phone normalization examples:
 
@@ -211,7 +228,7 @@ curl -X PATCH "http://localhost:8080/api/v1/clients/1" \
   -H "Authorization: Bearer <token>" \
   -H "Content-Type: application/json" \
   -d '{
-    "phone":"91234568",
+    "phone":"6591234568",
     "postalCode":"018989"
   }'
 ```
@@ -223,7 +240,7 @@ curl -X PATCH "http://localhost:8080/api/v1/clients/1" \
 
 ```json
 {
-  "phone": "91234568",
+  "phone": "6591234568",
   "postalCode": "018989"
 }
 ```
