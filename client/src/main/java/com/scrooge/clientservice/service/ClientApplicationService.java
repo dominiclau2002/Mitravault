@@ -236,6 +236,15 @@ public class ClientApplicationService {
                         "phone must start with country code " + countryRule.dialingCode() + " for country "
                                 + countryRule.iso2());
             }
+            int phoneLength = payload.getPhone().length();
+            if (phoneLength < countryRule.phoneMinDigits() || phoneLength > countryRule.phoneMaxDigits()) {
+                log.warn("Validation failed: phone length outside country range | phone={} length={} country={} expected={}-{}",
+                        payload.getPhone(), phoneLength, countryRule.iso2(),
+                        countryRule.phoneMinDigits(), countryRule.phoneMaxDigits());
+                throw new ValidationException(
+                        "phone length must be between " + countryRule.phoneMinDigits() + " and "
+                                + countryRule.phoneMaxDigits() + " digits for country " + countryRule.iso2());
+            }
             if (isDuplicatePhone(payload.getPhone(), existingClientId)) {
                 log.warn("Validation failed: duplicate phone | phone={} existingClientId={}", payload.getPhone(), existingClientId);
                 throw new ValidationException("phone must be unique");
