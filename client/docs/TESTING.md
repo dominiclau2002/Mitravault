@@ -150,7 +150,7 @@ Expected: `200 OK`:
 
 3. Ownership violation
 - Use a different AGENT token (`sub=agent-2`) against a client owned by `agent-1`.
-- Expected: `403 Forbidden`.
+- Expected: `404 Not Found` (ownership-scoped lookup does not disclose existence).
 
 ## Quick reference
 

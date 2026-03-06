@@ -396,13 +396,13 @@
           "listen": "test",
           "script": {
             "exec": [
-              "pm.test('status is 403', function () {\r",
-              "  pm.response.to.have.status(403);\r",
+              "pm.test('status is 404', function () {\r",
+              "  pm.response.to.have.status(404);\r",
               "});\r",
               "\r",
               "var json = pm.response.json();\r",
-              "pm.test('error code is FORBIDDEN', function () {\r",
-              "  pm.expect(json.error).to.eql('FORBIDDEN');\r",
+              "pm.test('error code is NOT_FOUND', function () {\r",
+              "  pm.expect(json.code).to.eql('NOT_FOUND');\r",
               "});\r",
               ""
             ],
@@ -508,4 +508,3 @@
     }
   ]
 }
-
