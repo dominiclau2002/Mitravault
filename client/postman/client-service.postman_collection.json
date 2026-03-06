@@ -1,510 +1,671 @@
 {
-  "info": {
-    "_postman_id": "8dfc7a8f-8a83-4c0e-92f6-484c93c3ae2f",
-    "name": "client service",
-    "description": "Local REST test flow for Client Service + Cognito simulator",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "_exporter_id": "52575760",
-    "_collection_link": "https://go.postman.co/collection/52575760-8dfc7a8f-8a83-4c0e-92f6-484c93c3ae2f?source=collection_link"
-  },
-  "item": [
-    {
-      "name": "get agent token",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
-              "var json = pm.response.json();",
-              "pm.expect(json.access_token).to.be.a('string').and.not.empty;",
-              "pm.collectionVariables.set('token', json.access_token);",
-              "pm.environment.set('token', json.access_token);"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "auth": {
-          "type": "noauth"
-        },
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{cognitoUrl}}/token?user={{agentUser}}&groups={{agentGroup}}&issuer={{issuer}}&aud={{audience}}",
-          "host": [
-            "{{cognitoUrl}}"
-          ],
-          "path": [
-            "token"
-          ],
-          "query": [
-            {
-              "key": "user",
-              "value": "{{agentUser}}"
-            },
-            {
-              "key": "groups",
-              "value": "{{agentGroup}}"
-            },
-            {
-              "key": "issuer",
-              "value": "{{issuer}}"
-            },
-            {
-              "key": "aud",
-              "value": "{{audience}}"
-            }
-          ]
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "verify token",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
-              "var json = pm.response.json();",
-              "pm.expect(json.ok).to.eql(true);"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "auth": {
-          "type": "noauth"
-        },
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"access_token\": \"{{token}}\"\n}"
-        },
-        "url": {
-          "raw": "{{cognitoUrl}}/verify",
-          "host": [
-            "{{cognitoUrl}}"
-          ],
-          "path": [
-            "verify"
-          ]
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "agent create client 1",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('status is 201', function () { pm.response.to.have.status(201); });",
-              "var json = pm.response.json();",
-              "pm.expect(json.clientId).to.be.a('number');",
-              "pm.environment.set('clientId1', String(json.clientId));"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"firstName\": \"Jane\",\n  \"lastName\": \"Doe\",\n  \"dateOfBirth\": \"1995-02-10\",\n  \"gender\": \"Female\",\n  \"email\": \"jane.doe+1@example.com\",\n  \"phone\": \"+65 91234567\",\n  \"address\": \"1 Market Street\",\n  \"city\": \"Singapore\",\n  \"state\": \"Central\",\n  \"country\": \"Singapore\",\n  \"postalCode\": \"048946\"\n}"
-        },
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/clients",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "clients"
-          ]
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "agent create client 2",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('status is 201', function () { pm.response.to.have.status(201); });",
-              "var json = pm.response.json();",
-              "pm.expect(json.clientId).to.be.a('number');",
-              "pm.environment.set('clientId2', String(json.clientId));"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"firstName\": \"John\",\n  \"lastName\": \"Smith\",\n  \"dateOfBirth\": \"1992-06-11\",\n  \"gender\": \"Male\",\n  \"email\": \"john.smith+2@example.com\",\n  \"phone\": \"+65 92345678\",\n  \"address\": \"2 Marina Boulevard\",\n  \"city\": \"Singapore\",\n  \"state\": \"Central\",\n  \"country\": \"Singapore\",\n  \"postalCode\": \"018987\"\n}"
-        },
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/clients",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "clients"
-          ]
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "get client 1",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('status is 200', function () { pm.response.to.have.status(200); });"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/clients/{{clientId1}}",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "clients",
-            "{{clientId1}}"
-          ]
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "update client 1",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('status is 200', function () { pm.response.to.have.status(200); });"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"phone\": \"+6591234568\",\n  \"postalCode\": \"018989\"\n}"
-        },
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/clients/{{clientId1}}",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "clients",
-            "{{clientId1}}"
-          ]
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "delete client 1",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
-              "var json = pm.response.json();",
-              "pm.expect(json.deleted).to.eql(true);"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "DELETE",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/clients/{{clientId1}}",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "clients",
-            "{{clientId1}}"
-          ]
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "verification status client 2",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
-              "var json = pm.response.json();",
-              "pm.expect(json.verificationStatus).to.eql('VERIFIED');"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"verificationStatus\": \"VERIFIED\"\n}"
-        },
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/clients/{{clientId2}}/verify",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "clients",
-            "{{clientId2}}",
-            "verify"
-          ]
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "get agent 2 token",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
-              "var json = pm.response.json();",
-              "pm.expect(json.access_token).to.be.a('string').and.not.empty;",
-              "pm.collectionVariables.set('token', json.access_token);",
-              "pm.environment.set('token', json.access_token);"
-            ],
-            "type": "text/javascript",
-            "packages": {},
-            "requests": {}
-          }
-        }
-      ],
-      "request": {
-        "auth": {
-          "type": "noauth"
-        },
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{cognitoUrl}}/token?user={{agentUser2}}&groups={{agentGroup}}&issuer={{issuer}}&aud={{audience}}",
-          "host": [
-            "{{cognitoUrl}}"
-          ],
-          "path": [
-            "token"
-          ],
-          "query": [
-            {
-              "key": "user",
-              "value": "{{agentUser2}}"
-            },
-            {
-              "key": "groups",
-              "value": "{{agentGroup}}"
-            },
-            {
-              "key": "issuer",
-              "value": "{{issuer}}"
-            },
-            {
-              "key": "aud",
-              "value": "{{audience}}"
-            }
-          ]
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "get client 2 as wrong agent",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('status is 404', function () {\r",
-              "  pm.response.to.have.status(404);\r",
-              "});\r",
-              "\r",
-              "var json = pm.response.json();\r",
-              "pm.test('error code is NOT_FOUND', function () {\r",
-              "  pm.expect(json.code).to.eql('NOT_FOUND');\r",
-              "});\r",
-              ""
-            ],
-            "type": "text/javascript",
-            "packages": {},
-            "requests": {}
-          }
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/clients/{{clientId2}}",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "clients",
-            "{{clientId2}}"
-          ]
-        }
-      },
-      "response": []
-    }
-  ],
-  "auth": {
-    "type": "bearer",
-    "bearer": [
-      {
-        "key": "token",
-        "value": "{{token}}",
-        "type": "string"
-      }
-    ]
-  },
-  "event": [
-    {
-      "listen": "prerequest",
-      "script": {
-        "type": "text/javascript",
-        "packages": {},
-        "requests": {},
-        "exec": [
-          ""
-        ]
-      }
-    },
-    {
-      "listen": "test",
-      "script": {
-        "type": "text/javascript",
-        "packages": {},
-        "requests": {},
-        "exec": [
-          ""
-        ]
-      }
-    }
-  ],
-  "variable": [
-    {
-      "key": "baseUrl",
-      "value": "http://localhost:8080"
-    },
-    {
-      "key": "cognitoUrl",
-      "value": "http://localhost:9999"
-    },
-    {
-      "key": "issuer",
-      "value": "http://localhost:9999"
-    },
-    {
-      "key": "audience",
-      "value": "client-service"
-    },
-    {
-      "key": "agentUser",
-      "value": "agent-1"
-    },
-    {
-      "key": "agentGroup",
-      "value": "AGENT"
-    },
-    {
-      "key": "token",
-      "value": ""
-    },
-    {
-      "key": "clientId1",
-      "value": "1"
-    },
-    {
-      "key": "clientId2",
-      "value": "2"
-    },
-    {
-      "key": "agentUser2",
-      "value": ""
-    }
-  ]
+    "info":  {
+                 "_postman_id":  "8dfc7a8f-8a83-4c0e-92f6-484c93c3ae2f",
+                 "name":  "client service",
+                 "description":  "Local REST test flow for Client Service + Cognito simulator",
+                 "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+                 "_exporter_id":  "52575760",
+                 "_collection_link":  "https://go.postman.co/collection/52575760-8dfc7a8f-8a83-4c0e-92f6-484c93c3ae2f?source=collection_link"
+             },
+    "item":  [
+                 {
+                     "name":  "get agent token",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                   "var json = pm.response.json();",
+                                                                   "pm.expect(json.access_token).to.be.a(\u0027string\u0027).and.not.empty;",
+                                                                   "pm.collectionVariables.set(\u0027token\u0027, json.access_token);",
+                                                                   "pm.environment.set(\u0027token\u0027, json.access_token);"
+                                                               ]
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "auth":  {
+                                                  "type":  "noauth"
+                                              },
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{cognitoUrl}}/token?user={{agentUser}}\u0026groups={{agentGroup}}\u0026issuer={{issuer}}\u0026aud={{audience}}",
+                                                 "host":  [
+                                                              "{{cognitoUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "token"
+                                                          ],
+                                                 "query":  [
+                                                               {
+                                                                   "key":  "user",
+                                                                   "value":  "{{agentUser}}"
+                                                               },
+                                                               {
+                                                                   "key":  "groups",
+                                                                   "value":  "{{agentGroup}}"
+                                                               },
+                                                               {
+                                                                   "key":  "issuer",
+                                                                   "value":  "{{issuer}}"
+                                                               },
+                                                               {
+                                                                   "key":  "aud",
+                                                                   "value":  "{{audience}}"
+                                                               }
+                                                           ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "verify token",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                   "var json = pm.response.json();",
+                                                                   "pm.expect(json.ok).to.eql(true);"
+                                                               ]
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "auth":  {
+                                                  "type":  "noauth"
+                                              },
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"access_token\": \"{{token}}\"\n}"
+                                              },
+                                     "url":  {
+                                                 "raw":  "{{cognitoUrl}}/verify",
+                                                 "host":  [
+                                                              "{{cognitoUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "verify"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "agent create client 1",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027status is 201\u0027, function () { pm.response.to.have.status(201); });",
+                                                                   "var json = pm.response.json();",
+                                                                   "pm.expect(json.clientId).to.be.a(\u0027number\u0027);",
+                                                                   "pm.environment.set(\u0027clientId1\u0027, String(json.clientId));"
+                                                               ]
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"firstName\": \"Jane\",\n  \"lastName\": \"Doe\",\n  \"dateOfBirth\": \"1995-02-10\",\n  \"gender\": \"Female\",\n  \"email\": \"jane.doe+1@example.com\",\n  \"phone\": \"+65 91234567\",\n  \"address\": \"1 Market Street\",\n  \"city\": \"Singapore\",\n  \"state\": \"Central\",\n  \"country\": \"Singapore\",\n  \"postalCode\": \"048946\"\n}"
+                                              },
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/clients",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "clients"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "agent create client 2",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027status is 201\u0027, function () { pm.response.to.have.status(201); });",
+                                                                   "var json = pm.response.json();",
+                                                                   "pm.expect(json.clientId).to.be.a(\u0027number\u0027);",
+                                                                   "pm.environment.set(\u0027clientId2\u0027, String(json.clientId));"
+                                                               ]
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"firstName\": \"John\",\n  \"lastName\": \"Smith\",\n  \"dateOfBirth\": \"1992-06-11\",\n  \"gender\": \"Male\",\n  \"email\": \"john.smith+2@example.com\",\n  \"phone\": \"+65 92345678\",\n  \"address\": \"2 Marina Boulevard\",\n  \"city\": \"Singapore\",\n  \"state\": \"Central\",\n  \"country\": \"Singapore\",\n  \"postalCode\": \"018987\"\n}"
+                                              },
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/clients",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "clients"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "get client 1",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });"
+                                                               ]
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/clients/{{clientId1}}",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "clients",
+                                                              "{{clientId1}}"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "update client 1",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });"
+                                                               ]
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "PATCH",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"phone\": \"+6591234568\",\n  \"postalCode\": \"018989\"\n}"
+                                              },
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/clients/{{clientId1}}",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "clients",
+                                                              "{{clientId1}}"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "delete client 1",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                   "var json = pm.response.json();",
+                                                                   "pm.expect(json.deleted).to.eql(true);"
+                                                               ]
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "DELETE",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/clients/{{clientId1}}",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "clients",
+                                                              "{{clientId1}}"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "verification status client 2",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                   "var json = pm.response.json();",
+                                                                   "pm.expect(json.verificationStatus).to.eql(\u0027VERIFIED\u0027);"
+                                                               ]
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "PATCH",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n  \"verificationStatus\": \"VERIFIED\"\n}"
+                                              },
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/clients/{{clientId2}}/verify",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "clients",
+                                                              "{{clientId2}}",
+                                                              "verify"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "get agent 2 token",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                   "var json = pm.response.json();",
+                                                                   "pm.expect(json.access_token).to.be.a(\u0027string\u0027).and.not.empty;",
+                                                                   "pm.collectionVariables.set(\u0027token\u0027, json.access_token);",
+                                                                   "pm.environment.set(\u0027token\u0027, json.access_token);"
+                                                               ],
+                                                      "type":  "text/javascript",
+                                                      "packages":  {
+
+                                                                   },
+                                                      "requests":  {
+
+                                                                   }
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "auth":  {
+                                                  "type":  "noauth"
+                                              },
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{cognitoUrl}}/token?user={{agentUser2}}\u0026groups={{agentGroup}}\u0026issuer={{issuer}}\u0026aud={{audience}}",
+                                                 "host":  [
+                                                              "{{cognitoUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "token"
+                                                          ],
+                                                 "query":  [
+                                                               {
+                                                                   "key":  "user",
+                                                                   "value":  "{{agentUser2}}"
+                                                               },
+                                                               {
+                                                                   "key":  "groups",
+                                                                   "value":  "{{agentGroup}}"
+                                                               },
+                                                               {
+                                                                   "key":  "issuer",
+                                                                   "value":  "{{issuer}}"
+                                                               },
+                                                               {
+                                                                   "key":  "aud",
+                                                                   "value":  "{{audience}}"
+                                                               }
+                                                           ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "get admin token",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                   "var json = pm.response.json();",
+                                                                   "pm.expect(json.access_token).to.be.a(\u0027string\u0027).and.not.empty;",
+                                                                   "pm.environment.set(\u0027adminToken\u0027, json.access_token);"
+                                                               ]
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "auth":  {
+                                                  "type":  "noauth"
+                                              },
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{cognitoUrl}}/token?user={{adminUser}}\u0026groups={{adminGroup}}\u0026issuer={{issuer}}\u0026aud={{audience}}",
+                                                 "host":  [
+                                                              "{{cognitoUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "token"
+                                                          ],
+                                                 "query":  [
+                                                               {
+                                                                   "key":  "user",
+                                                                   "value":  "{{adminUser}}"
+                                                               },
+                                                               {
+                                                                   "key":  "groups",
+                                                                   "value":  "{{adminGroup}}"
+                                                               },
+                                                               {
+                                                                   "key":  "issuer",
+                                                                   "value":  "{{issuer}}"
+                                                               },
+                                                               {
+                                                                   "key":  "aud",
+                                                                   "value":  "{{audience}}"
+                                                               }
+                                                           ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "admin get client 2 forbidden",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027status is 403\u0027, function () { pm.response.to.have.status(403); });",
+                                                                   "var json = pm.response.json();",
+                                                                   "pm.test(\u0027error code is FORBIDDEN\u0027, function () { pm.expect(json.code).to.eql(\u0027FORBIDDEN\u0027); });"
+                                                               ]
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "auth":  {
+                                                  "type":  "bearer",
+                                                  "bearer":  [
+                                                                 {
+                                                                     "key":  "token",
+                                                                     "value":  "{{adminToken}}",
+                                                                     "type":  "string"
+                                                                 }
+                                                             ]
+                                              },
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/clients/{{clientId2}}",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "clients",
+                                                              "{{clientId2}}"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "get client 2 as wrong agent",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027status is 404\u0027, function () {\r",
+                                                                   "  pm.response.to.have.status(404);\r",
+                                                                   "});\r",
+                                                                   "\r",
+                                                                   "var json = pm.response.json();\r",
+                                                                   "pm.test(\u0027error code is NOT_FOUND\u0027, function () {\r",
+                                                                   "  pm.expect(json.code).to.eql(\u0027NOT_FOUND\u0027);\r",
+                                                                   "});\r",
+                                                                   ""
+                                                               ],
+                                                      "type":  "text/javascript",
+                                                      "packages":  {
+
+                                                                   },
+                                                      "requests":  {
+
+                                                                   }
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/clients/{{clientId2}}",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "clients",
+                                                              "{{clientId2}}"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 }
+             ],
+    "auth":  {
+                 "type":  "bearer",
+                 "bearer":  [
+                                {
+                                    "key":  "token",
+                                    "value":  "{{token}}",
+                                    "type":  "string"
+                                }
+                            ]
+             },
+    "event":  [
+                  {
+                      "listen":  "prerequest",
+                      "script":  {
+                                     "type":  "text/javascript",
+                                     "packages":  {
+
+                                                  },
+                                     "requests":  {
+
+                                                  },
+                                     "exec":  [
+                                                  ""
+                                              ]
+                                 }
+                  },
+                  {
+                      "listen":  "test",
+                      "script":  {
+                                     "type":  "text/javascript",
+                                     "packages":  {
+
+                                                  },
+                                     "requests":  {
+
+                                                  },
+                                     "exec":  [
+                                                  ""
+                                              ]
+                                 }
+                  }
+              ],
+    "variable":  [
+                     {
+                         "key":  "baseUrl",
+                         "value":  "http://localhost:8080"
+                     },
+                     {
+                         "key":  "cognitoUrl",
+                         "value":  "http://localhost:9999"
+                     },
+                     {
+                         "key":  "issuer",
+                         "value":  "http://localhost:9999"
+                     },
+                     {
+                         "key":  "audience",
+                         "value":  "client-service"
+                     },
+                     {
+                         "key":  "agentUser",
+                         "value":  "agent-1"
+                     },
+                     {
+                         "key":  "agentGroup",
+                         "value":  "AGENT"
+                     },
+                     {
+                         "key":  "token",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "clientId1",
+                         "value":  "1"
+                     },
+                     {
+                         "key":  "clientId2",
+                         "value":  "2"
+                     },
+                     {
+                         "key":  "agentUser2",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "adminUser",
+                         "value":  "admin-1"
+                     },
+                     {
+                         "key":  "adminGroup",
+                         "value":  "ADMIN"
+                     },
+                     {
+                         "key":  "adminToken",
+                         "value":  ""
+                     }
+                 ]
 }
