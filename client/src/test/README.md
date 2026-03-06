@@ -46,6 +46,15 @@ This document describes the tests grouped by folder.
 |---|---|
 | `buildsActorFromValidJwtClaims` | Valid JWT with correct audience and roles builds `RequestActor`. |
 | `rejectsTokenWithInvalidAudience` | Token with wrong audience throws `UnauthorizedException`. |
+| `acceptsAudienceAsListContainingExpected` | Accepts JWT when `aud` is an array containing expected audience. |
+| `rejectsAudienceListWithoutExpected` | Rejects JWT when `aud` array does not contain expected audience. |
+| `acceptsGroupsAsCommaSeparatedString` | Parses comma-separated `cognito:groups` into roles correctly. |
+| `rejectsWhenMissingGroupsClaim` | Rejects JWT missing `cognito:groups` claim. |
+| `rejectsUnknownRoleInGroups` | Rejects JWT when role value is unsupported (for example `SUPERUSER`). |
+| `rejectsWhenDecoderReturnsNull` | Rejects when decoder returns `null` token result. |
+| `rejectsWhenDecoderThrows` | Rejects when decoder throws runtime exception. |
+| `rejectsWhenSubjectMissing` | Rejects JWT with missing `sub` claim. |
+| `rejectsWhenSubjectBlank` | Rejects JWT with blank `sub` claim. |
 
 ## `service`
 

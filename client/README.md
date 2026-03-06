@@ -193,5 +193,6 @@ Items tracked from codebase TODOs and known gaps:
 - [ ] Add max retries, exponential backoff + jitter, and DLQ handling
 - [ ] Clarify trusted caller model for verification status updates
 - [ ] Add JWKS caching for production
+- [ ] Re-validate real Cognito token claim shape (`aud` vs `client_id`) during AWS integration and update validator/tests (especially `CognitoJwtValidatorTest`) if assumptions are incorrect
 - [ ] Add CI/CD pipeline (build/test/deploy)
 - [ ] Expand security test coverage

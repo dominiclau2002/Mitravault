@@ -81,6 +81,9 @@ public class CognitoJwtValidator {
             }
             // extract subject from the jwt claims
             String subject = jwt.getSubject();
+            if (subject == null || subject.isBlank()) {
+                throw new UnauthorizedException("Missing subject claim");
+            }
 
             // extract roles from the jwt claims
             EnumSet<UserRole> roles = extractRoles(jwt);
