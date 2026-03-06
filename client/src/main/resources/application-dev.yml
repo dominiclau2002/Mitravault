@@ -1,4 +1,4 @@
-# Dev profile: disables Signature and Encrypt so the app starts without keystore/truststore.
+# Dev profile: local-friendly settings for REST service.
 # Cognito: defaults to local cognito-simulator (override COGNITO_* for real Cognito).
 logging:
   level:
@@ -12,7 +12,3 @@ client-service:
       issuer-uri: ${COGNITO_ISSUER_URI:http://localhost:9999}
       audience: ${COGNITO_AUDIENCE:client-service}
       jwks-uri: ${COGNITO_JWKS_URI:http://localhost:9999/.well-known/jwks.json}
-    ws-security:
-      inbound-signature-required: false
-      inbound-timestamp-required: false
-      require-encryption: false

@@ -23,7 +23,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Authentication adapter between Cognito and the internal domain model.
- * Validates JWT tokens and extracts the RequestActor for SOAP auth.
+ * Validates JWT tokens and extracts the RequestActor.
  * Instantiated via SecurityConfig @Bean to avoid constructor resolution issues.
  */
 public class CognitoJwtValidator {

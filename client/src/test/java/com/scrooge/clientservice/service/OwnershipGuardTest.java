@@ -20,9 +20,9 @@ class OwnershipGuardTest {
     }
 
     @Test
-    void adminCanAccessAnyOwner() {
+    void adminIsForbiddenFromClientDomainAccess() {
         RequestActor actor = new RequestActor("admin-sub", EnumSet.of(UserRole.ADMIN));
-        assertDoesNotThrow(() -> guard.requireAdminOrOwner(actor, "agent-sub"));
+        assertThrows(ForbiddenException.class, () -> guard.requireAdminOrOwner(actor, "agent-sub"));
     }
 
     @Test

@@ -11,7 +11,6 @@ import com.scrooge.clientservice.fault.ValidationException;
 import com.scrooge.clientservice.repository.ClientRepository;
 import com.scrooge.clientservice.security.RequestActor;
 import com.scrooge.clientservice.security.UserRole;
-import com.scrooge.clientservice.soap.Messages;
 import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.Objects;
@@ -42,7 +41,7 @@ class ClientApplicationServiceTest {
     @SuppressWarnings("null")
     void createClientSetsAgentFromJwtSubjectForAgentRole() {
         RequestActor actor = new RequestActor("agent-123", EnumSet.of(UserRole.AGENT));
-        Messages.CreateClientRequest request = new Messages.CreateClientRequest();
+        ClientCommand request = new ClientCommand();
         request.setFirstName("Jane");
         request.setLastName("Doe");
         request.setDateOfBirth(LocalDate.now().minusYears(30));
@@ -69,7 +68,7 @@ class ClientApplicationServiceTest {
     @Test
     void updateClientWithoutClientIdFailsValidation() {
         RequestActor actor = new RequestActor("agent-123", EnumSet.of(UserRole.AGENT));
-        Messages.UpdateClientRequest request = new Messages.UpdateClientRequest();
+        ClientCommand request = new ClientCommand();
         request.setFirstName("John");
         request.setLastName("Smith");
 
@@ -98,7 +97,7 @@ class ClientApplicationServiceTest {
         when(clientRepository.findById(5L)).thenReturn(Optional.of(existing));
         when(clientRepository.save(any(ClientEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Messages.UpdateClientRequest request = new Messages.UpdateClientRequest();
+        ClientCommand request = new ClientCommand();
         request.setClientId(5L);
         request.setFirstName("Janet");
 
@@ -118,6 +117,6 @@ class ClientApplicationServiceTest {
         when(clientRepository.findById(10L)).thenReturn(Optional.of(existing));
 
         assertThrows(ValidationException.class,
-                () -> service.updateVerificationStatus(10L, "PENDING", actor));
+                () -> service.updateVerificationStatus(10L, VerificationStatus.PENDING, actor));
     }
 }

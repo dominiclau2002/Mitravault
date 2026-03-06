@@ -1,0 +1,385 @@
+# Client Service API Documentation
+
+Static API reference for the REST Client Service. This document does not require the service to be running.
+
+## Base URL
+
+- Local: `http://localhost:8080`
+- Base path: `/api/v1/clients`
+
+## Authentication and Authorization
+
+- Protected endpoints require `Authorization: Bearer <jwt>`.
+- JWT requirements:
+  - `sub` claim is required.
+  - `cognito:groups` must include a supported role (`AGENT`, `ADMIN`).
+  - `iss` and `aud` must match service configuration (`COGNITO_ISSUER_URI`, `COGNITO_AUDIENCE`).
+- Access rules:
+  - `POST /api/v1/clients`: `AGENT` only.
+  - Read/update/delete/verify endpoints: owner `AGENT` only (`jwt.sub == client.agent_id`).
+- Public endpoints:
+  - `GET /actuator/health`
+  - `GET /actuator/info`
+
+Expected JWT example:
+
+```json
+{
+  "iss": "http://localhost:9999",
+  "sub": "agent-1",
+  "aud": "client-service",
+  "iat": 1772760000,
+  "exp": 1772763600,
+  "cognito:groups": ["AGENT"]
+}
+```
+
+Bearer header format:
+
+```http
+Authorization: Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6InNpbXVsYXRvci0xIiwidHlwIjoiSldUIn0.<payload>.<signature>
+```
+
+## Common Responses
+
+Error body format:
+
+```json
+{
+  "code": "FORBIDDEN",
+  "message": "Ownership violation",
+  "timestamp": "2026-03-06T11:22:33.444Z"
+}
+```
+
+Error codes:
+- `VALIDATION_ERROR` -> `400`
+- `UNAUTHORIZED` -> `401`
+- `FORBIDDEN` -> `403`
+- `NOT_FOUND` -> `404`
+- `INTERNAL_SERVER_ERROR` -> `500`
+
+## Endpoints
+
+## 1) Create Client
+
+- Method: `POST`
+- Path: `/api/v1/clients`
+- Auth: required, `AGENT` only
+- Success:
+  - `201 Created`
+  - body: `IdResponse`
+
+Request model (`ClientWriteRequest`):
+- `firstName`, `lastName`: `2-50` letters/spaces.
+- `dateOfBirth`: past date; age between `18` and `100`.
+- `gender`: `Male`, `Female`, `Non-binary`, `prefer not to say` (case-insensitive input accepted).
+- `email`: valid format, unique (case-insensitive).
+- `phone`: `10-15` digits after normalization, unique.
+  - Normalization strips non-digits (`+`, spaces, `-`, parentheses).
+- `address`: `5-100` characters.
+- `postalCode`:
+  - Singapore/SG: exactly 6 digits.
+  - Other countries: `4-10` chars, alphanumeric/space/hyphen.
+
+Phone normalization examples:
+
+| Input | Normalized value |
+|---|---|
+| `+65 9123 4567` | `6591234567` |
+| `65 9123 4567` | `6591234567` |
+| `+65-9123-4567` | `6591234567` |
+| `(65) 9123 4567` | `6591234567` |
+| `+1 (415) 555-2671` | `14155552671` |
+| `14155552671` | `14155552671` |
+
+Uniqueness note:
+- If `+65 9123 4567` already exists, creating with `6591234567` (or equivalent variant) fails with `400 VALIDATION_ERROR` (`phone must be unique`).
+
+<details>
+  <summary>cURL example</summary>
+
+```bash
+curl -X POST "http://localhost:8080/api/v1/clients" \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "firstName":"Jane",
+    "lastName":"Doe",
+    "dateOfBirth":"1995-02-10",
+    "gender":"Female",
+    "email":"jane.doe@example.com",
+    "phone":"+65 91234567",
+    "address":"1 Market Street",
+    "city":"Singapore",
+    "state":"Central",
+    "country":"Singapore",
+    "postalCode":"048946"
+  }'
+```
+
+</details>
+
+<details>
+  <summary>Request body example</summary>
+
+```json
+{
+  "firstName": "Jane",
+  "lastName": "Doe",
+  "dateOfBirth": "1995-02-10",
+  "gender": "Female",
+  "email": "jane.doe@example.com",
+  "phone": "+65 91234567",
+  "address": "1 Market Street",
+  "city": "Singapore",
+  "state": "Central",
+  "country": "Singapore",
+  "postalCode": "048946"
+}
+```
+
+</details>
+
+## 2) Get Client
+
+- Method: `GET`
+- Path: `/api/v1/clients/{clientId}`
+- Auth: required, owner `AGENT` only
+- Path params:
+  - `clientId` (long)
+- Success:
+  - `200 OK`
+  - body: `ClientResponse`
+- Errors:
+  - `403 FORBIDDEN` for non-owner
+  - `404 NOT_FOUND` if client does not exist
+
+<details>
+  <summary>cURL example</summary>
+
+```bash
+curl -X GET "http://localhost:8080/api/v1/clients/1" \
+  -H "Authorization: Bearer <token>"
+```
+
+</details>
+
+<details>
+  <summary>Path parameter example</summary>
+
+- `clientId=1` -> `GET /api/v1/clients/1`
+
+</details>
+
+## 3) Patch Client (Partial Update)
+
+- Method: `PATCH`
+- Path: `/api/v1/clients/{clientId}`
+- Auth: required, owner `AGENT` only
+- Success:
+  - `200 OK`
+  - body: `IdResponse`
+
+Request model (`ClientWriteRequest`, partial fields allowed):
+- Only provided non-blank fields are updated.
+- Validation rules are the same as Create Client for any field you send.
+- Phone normalization and uniqueness rules are the same as Create Client.
+
+<details>
+  <summary>cURL example</summary>
+
+```bash
+curl -X PATCH "http://localhost:8080/api/v1/clients/1" \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "phone":"91234568",
+    "postalCode":"018989"
+  }'
+```
+
+</details>
+
+<details>
+  <summary>Request body example</summary>
+
+```json
+{
+  "phone": "91234568",
+  "postalCode": "018989"
+}
+```
+
+</details>
+
+## 4) Put Client
+
+- Method: `PUT`
+- Path: `/api/v1/clients/{clientId}`
+- Auth: required, owner `AGENT` only
+- Success:
+  - `200 OK`
+  - body: `IdResponse`
+
+Request model (`ClientWriteRequest`):
+- Same field rules as Create Client.
+- Current implementation uses the same update logic as `PATCH` (partial merge behavior).
+
+<details>
+  <summary>cURL example</summary>
+
+```bash
+curl -X PUT "http://localhost:8080/api/v1/clients/1" \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "firstName":"Jane",
+    "lastName":"Doe",
+    "dateOfBirth":"1995-02-10",
+    "gender":"Female",
+    "email":"jane.doe@example.com",
+    "phone":"+65 91234567",
+    "address":"1 Market Street",
+    "city":"Singapore",
+    "state":"Central",
+    "country":"Singapore",
+    "postalCode":"048946"
+  }'
+```
+
+</details>
+
+<details>
+  <summary>Request body example</summary>
+
+```json
+{
+  "firstName": "Jane",
+  "lastName": "Doe",
+  "dateOfBirth": "1995-02-10",
+  "gender": "Female",
+  "email": "jane.doe@example.com",
+  "phone": "+65 91234567",
+  "address": "1 Market Street",
+  "city": "Singapore",
+  "state": "Central",
+  "country": "Singapore",
+  "postalCode": "048946"
+}
+```
+
+</details>
+
+## 5) Update Verification Status
+
+- Method: `PATCH`
+- Path: `/api/v1/clients/{clientId}/verify`
+- Auth: required, owner `AGENT` only
+- Success:
+  - `200 OK`
+  - body: `ClientResponse` with updated `verificationStatus`
+- Errors:
+  - `400 VALIDATION_ERROR` for invalid transition or missing status
+  - `403 FORBIDDEN` for non-owner
+  - `404 NOT_FOUND` if client does not exist
+
+Request model (`UpdateVerificationStatusRequest`):
+- `verificationStatus`: `VERIFIED` or `REJECTED` for valid transitions from `PENDING`.
+- `PENDING` as target status is rejected.
+
+<details>
+  <summary>cURL example</summary>
+
+```bash
+curl -X PATCH "http://localhost:8080/api/v1/clients/2/verify" \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "verificationStatus":"VERIFIED"
+  }'
+```
+
+</details>
+
+<details>
+  <summary>Request body example</summary>
+
+```json
+{
+  "verificationStatus": "VERIFIED"
+}
+```
+
+</details>
+
+## 6) Delete Client
+
+- Method: `DELETE`
+- Path: `/api/v1/clients/{clientId}`
+- Auth: required, owner `AGENT` only
+- Success:
+  - `200 OK`
+  - body: `DeleteResponse`
+
+<details>
+  <summary>cURL example</summary>
+
+```bash
+curl -X DELETE "http://localhost:8080/api/v1/clients/1" \
+  -H "Authorization: Bearer <token>"
+```
+
+</details>
+
+<details>
+  <summary>Path parameter example</summary>
+
+- `clientId=1` -> `DELETE /api/v1/clients/1`
+
+</details>
+
+## Shared Model Reference
+
+### ClientResponse
+
+```json
+{
+  "clientId": 1,
+  "firstName": "Jane",
+  "lastName": "Doe",
+  "dateOfBirth": "1995-02-10",
+  "gender": "Female",
+  "email": "jane.doe@example.com",
+  "phone": "6591234567",
+  "address": "1 Market Street",
+  "city": "Singapore",
+  "state": "Central",
+  "country": "Singapore",
+  "postalCode": "048946",
+  "verificationStatus": "PENDING"
+}
+```
+
+### IdResponse
+
+```json
+{
+  "clientId": 1
+}
+```
+
+### DeleteResponse
+
+```json
+{
+  "deleted": true
+}
+```
+
+## Quick Error Scenarios
+
+- Missing token on `/api/v1/**` -> `401`
+- Token missing `sub` or `cognito:groups` -> `401`
+- Using different agent token on owned resource -> `403`
+- Invalid payload (for example bad DOB format/range, bad phone, invalid verification transition) -> `400`

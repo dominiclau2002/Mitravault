@@ -16,7 +16,7 @@ Unit tests for the `ClientApplicationService` business logic.
 | `createClientSetsAgentFromJwtSubjectForAgentRole` | AGENT can create a client; `agent_id` is set from JWT subject |
 | `updateClientWithoutClientIdFailsValidation`      | Update without `clientId` throws `ValidationException`        |
 | `updateClientWithPartialFieldsSucceeds`           | Partial update (e.g. only firstName) merges with existing     |
-| `updateVerificationStatusDisallowsRegression`     | Status regression (e.g. VERIFIED → PENDING) is rejected       |
+| `updateVerificationStatusDisallowsRegression`     | Status regression (e.g. VERIFIED ? PENDING) is rejected       |
 
 
 ---

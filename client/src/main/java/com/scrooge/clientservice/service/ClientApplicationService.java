@@ -7,7 +7,6 @@ import com.scrooge.clientservice.fault.NotFoundException;
 import com.scrooge.clientservice.fault.ValidationException;
 import com.scrooge.clientservice.repository.ClientRepository;
 import com.scrooge.clientservice.security.RequestActor;
-import com.scrooge.clientservice.soap.ClientPayload;
 import java.time.LocalDate;
 import java.time.Period;
 import java.util.Locale;
@@ -30,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
  * - Emits audit events for all state-changing operations
  *
  * This service is the authoritative orchestration layer between
- * transport (SOAP), security (RequestActor), persistence (Repository),
+ * transport (REST), security (RequestActor), persistence (Repository),
  * and audit logging (SQS-based pipeline).
  */
 @Slf4j
@@ -41,7 +40,7 @@ public class ClientApplicationService {
     /** Digits only, 10-15 length. Input is normalized (strip +, spaces) before validation. */
     private static final Pattern PHONE_PATTERN = Pattern.compile("^\\d{10,15}$");
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$");
-    private static final Pattern GENERIC_POSTAL_PATTERN = Pattern.compile("^[A-Za-z0-9 -]{3,12}$");
+    private static final Pattern GENERIC_POSTAL_PATTERN = Pattern.compile("^[A-Za-z0-9 -]{4,10}$");
     private static final Pattern SINGAPORE_POSTAL_PATTERN = Pattern.compile("^\\d{6}$");
     private static final Map<String, String> GENDER_NORMALIZED_TO_CANONICAL = Map.of(
             "male", "Male",
@@ -56,7 +55,7 @@ public class ClientApplicationService {
 
 
     @Transactional
-    public Long createClient(ClientPayload payload, RequestActor actor) {
+    public Long createClient(ClientCommand payload, RequestActor actor) {
         validateClientPayload(payload, false, null, false, null);
         String agentId = ownershipGuard.resolveAgentIdForCreate(actor);
 
@@ -84,7 +83,7 @@ public class ClientApplicationService {
     // TODO: MODIFY THIS to be more descriptive, while hiding PII
     // TODO: implement check such that if identical, dont log any change (check with UBS)
     @Transactional
-    public Long updateClient(ClientPayload payload, RequestActor actor) {
+    public Long updateClient(ClientCommand payload, RequestActor actor) {
         if (payload.getClientId() == null) {
             throw new ValidationException("clientId is required");
         }
@@ -116,11 +115,13 @@ public class ClientApplicationService {
     // TODO: this needs the request actor to be passed in, but maybe is automated from the lambda?
         // add lambda auth, add service role, adjust authorisation
     @Transactional
-    public ClientEntity updateVerificationStatus(Long clientId, String newStatus, RequestActor actor) {
+    public ClientEntity updateVerificationStatus(Long clientId, VerificationStatus newStatus, RequestActor actor) {
         if (clientId == null) {
             throw new ValidationException("clientId is required");
         }
-        VerificationStatus requestedStatus = parseStatus(newStatus);
+        if (newStatus == null) {
+            throw new ValidationException("verificationStatus is required");
+        }
 
         ClientEntity client = clientRepository.findById(clientId)
                 .orElseThrow(() -> new NotFoundException("Client not found"));
@@ -130,17 +131,17 @@ public class ClientApplicationService {
         if (current != VerificationStatus.PENDING) {
             throw new ValidationException("State regression is not allowed");
         }
-        if (requestedStatus == VerificationStatus.PENDING) {
+        if (newStatus == VerificationStatus.PENDING) {
             throw new ValidationException("Invalid state transition");
         }
 
-        client.setVerificationStatus(requestedStatus);
+        client.setVerificationStatus(newStatus);
         ClientEntity saved = clientRepository.save(client);
         logService.log(
                 LogCrudType.UPDATE,
                 "verification_status",
                 current.name(),
-                requestedStatus.name(),
+                newStatus.name(),
                 actor.subject(),
                 saved.getClientId());
         return saved;
@@ -169,7 +170,7 @@ public class ClientApplicationService {
      * @param countryForPostal for postal validation; if null and partial, uses payload.country
      */
     private void validateClientPayload(
-            ClientPayload payload,
+            ClientCommand payload,
             boolean requireClientId,
             Long existingClientId,
             boolean partial,
@@ -240,9 +241,9 @@ public class ClientApplicationService {
         }
         if (!partial || !isBlank(payload.getPostalCode())) {
             if (isBlank(payload.getPostalCode()) || !isPostalValidForCountry(payload.getPostalCode(), postalCountry)) {
-                log.warn("Validation failed: postalCode must match country format | postalCode={} country={}",
+                log.warn("Validation failed: postalCode must match country format and be 4-10 characters | postalCode={} country={}",
                         payload.getPostalCode(), postalCountry);
-                throw new ValidationException("postalCode must match country format");
+                throw new ValidationException("postalCode must match country format and be 4-10 characters");
             }
         }
     }
@@ -250,7 +251,7 @@ public class ClientApplicationService {
     /**
      * Copies only non-null/non-blank fields from payload to entity (partial merge).
      */
-    private static void copyClientFieldsForUpdate(ClientPayload payload, ClientEntity entity) {
+    private static void copyClientFieldsForUpdate(ClientCommand payload, ClientEntity entity) {
         if (payload.getFirstName() != null && !payload.getFirstName().isBlank()) {
             entity.setFirstName(payload.getFirstName());
         }
@@ -295,7 +296,7 @@ public class ClientApplicationService {
      * Called at the start of validateClientPayload so validation and persistence
      * both use normalised values.
      */
-    private void normalizeClientPayload(ClientPayload payload) {
+    private void normalizeClientPayload(ClientCommand payload) {
         if (payload == null) return;
         if (payload.getFirstName() != null) payload.setFirstName(payload.getFirstName().trim());
         if (payload.getLastName() != null) payload.setLastName(payload.getLastName().trim());
@@ -323,17 +324,6 @@ public class ClientApplicationService {
         return GENDER_NORMALIZED_TO_CANONICAL.get(normalized);
     }
 
-    private VerificationStatus parseStatus(String rawStatus) {
-        if (isBlank(rawStatus)) {
-            throw new ValidationException("verificationStatus is required");
-        }
-        try {
-            return VerificationStatus.valueOf(rawStatus.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException ex) {
-            throw new ValidationException("verificationStatus must be PENDING, VERIFIED, or REJECTED");
-        }
-    }
-
     private boolean isDuplicateEmail(String email, Long existingClientId) {
         if (existingClientId == null) {
             return clientRepository.existsByEmailIgnoreCase(email);
@@ -359,7 +349,7 @@ public class ClientApplicationService {
         return GENERIC_POSTAL_PATTERN.matcher(postalCode.trim()).matches();
     }
 
-    private static void copyClientFields(ClientPayload payload, ClientEntity entity) {
+    private static void copyClientFields(ClientCommand payload, ClientEntity entity) {
         entity.setFirstName(payload.getFirstName());
         entity.setLastName(payload.getLastName());
         entity.setDateOfBirth(payload.getDateOfBirth());
