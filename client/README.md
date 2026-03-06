@@ -200,6 +200,6 @@ Items tracked from codebase TODOs and known gaps:
   - [ ] Re-validate real Cognito token claim shape (`aud` vs `client_id`) during AWS integration and update validator/tests (especially `CognitoJwtValidatorTest`) if assumptions are incorrect
 - Security
   - [ ] Add CI/CD pipeline (build/test/deploy)
-  - [ ] Expand security test coverage
+  - [x] Expand security test coverage
 - Reassigning clients feature
   - [ ] subscribe to MQ for a message from user service to reassign the clients for a certain agent
