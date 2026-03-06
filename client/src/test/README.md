@@ -30,6 +30,11 @@ This document describes the tests grouped by folder.
 |---|---|
 | `persistsClientWithAgentOwnership` | Client with `agent_id` is persisted successfully. |
 | `rejectsClientWithoutAgentId` | Client without `agent_id` is rejected (NOT NULL constraint). |
+| `findByClientIdAndAgentIdReturnsOwnedClient` | Ownership-aware finder returns record for matching `clientId` and `agentId`. |
+| `findByClientIdAndAgentIdEmptyForDifferentOwner` | Ownership-aware finder returns empty for non-owner agent id. |
+| `existsByEmailIgnoreCaseMatchesRegardlessOfCase` | Case-insensitive email existence checks work as expected. |
+| `existsByEmailIgnoreCaseAndClientIdNotExcludesSameClientId` | Duplicate email checks exclude current client id during updates. |
+| `existsByPhoneAndClientIdNotExcludesSameClientId` | Duplicate phone checks exclude current client id during updates. |
 
 ## `security`
 
@@ -66,6 +71,8 @@ This document describes the tests grouped by folder.
 | `createClientRejectsDuplicateEmail` | Rejects create when email already exists. |
 | `createClientRejectsDuplicatePhoneAfterNormalization` | Rejects duplicate phone after normalization. |
 | `createClientRejectsNonAgentRole` | Rejects create for non-AGENT roles. |
+| `getClientAsWrongOwnerReturnsNotFound` | Wrong-owner AGENT lookup returns not found (ownership-scoped fetch). |
+| `getClientWithNonAgentRoleIsForbidden` | Non-AGENT role is forbidden for client-domain read access. |
 | `updateClientWithoutClientIdFailsValidation` | Update without `clientId` throws `ValidationException`. |
 | `updateClientWithPartialFieldsSucceeds` | Partial update (for example only `firstName`) merges with existing fields. |
 | `updateVerificationStatusDisallowsRegression` | State regression (for example `VERIFIED` -> `PENDING`) is rejected. |
