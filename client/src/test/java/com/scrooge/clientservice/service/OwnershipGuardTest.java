@@ -1,6 +1,7 @@
 package com.scrooge.clientservice.service;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.scrooge.clientservice.fault.ForbiddenException;
@@ -35,5 +36,23 @@ class OwnershipGuardTest {
     void nonOwnerAgentIsForbidden() {
         RequestActor actor = new RequestActor("agent-sub", EnumSet.of(UserRole.AGENT));
         assertThrows(ForbiddenException.class, () -> guard.requireAdminOrOwner(actor, "other-agent"));
+    }
+
+    @Test
+    void resolveAgentIdForCreateReturnsSubjectForAgent() {
+        RequestActor actor = new RequestActor("agent-sub", EnumSet.of(UserRole.AGENT));
+        assertEquals("agent-sub", guard.resolveAgentIdForCreate(actor));
+    }
+
+    @Test
+    void resolveAgentIdForCreateRejectsAdmin() {
+        RequestActor actor = new RequestActor("admin-sub", EnumSet.of(UserRole.ADMIN));
+        assertThrows(ForbiddenException.class, () -> guard.resolveAgentIdForCreate(actor));
+    }
+
+    @Test
+    void resolveAgentIdForCreateRejectsActorWithoutRole() {
+        RequestActor actor = new RequestActor("unknown-sub", EnumSet.noneOf(UserRole.class));
+        assertThrows(ForbiddenException.class, () -> guard.resolveAgentIdForCreate(actor));
     }
 }
