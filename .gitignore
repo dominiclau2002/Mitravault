@@ -4,6 +4,7 @@
 .idea/
 *.iml
 .vscode/
+.codex/
 
 # Maven
 target/
