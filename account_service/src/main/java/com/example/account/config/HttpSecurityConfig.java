@@ -4,6 +4,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
@@ -13,6 +14,7 @@ import org.springframework.security.web.SecurityFilterChain;
 // OAuth2 JWT applies to any non-SOAP endpoints; /ws is permitted and must NOT validate
 // the HTTP Authorization header (SOAP carries its own token in the envelope).
 @Configuration
+@EnableWebSecurity
 public class HttpSecurityConfig {
 
     // TODO: think if this is required after getting this shit to work, im so done

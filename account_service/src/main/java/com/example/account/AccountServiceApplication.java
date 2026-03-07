@@ -5,7 +5,6 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.scheduling.annotation.EnableScheduling;
-import org.apache.xml.security.Init;
 
 import com.example.account.config.SecurityProperties;
 
@@ -16,7 +15,6 @@ import com.example.account.config.SecurityProperties;
 public class AccountServiceApplication {
 
 	public static void main(String[] args) {
-		Init.init();
 		SpringApplication.run(AccountServiceApplication.class, args);
 	}
 

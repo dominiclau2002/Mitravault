@@ -2,21 +2,18 @@ package com.example.account.repository;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
+import com.example.account.dto.AccountResponseDTO;
 import com.example.account.helper.AccountHelpers;
 import com.example.account.helper.DateHelper;
-
-import account.schema.Account;
-import account.schema.AccountStatus;
-import account.schema.AccountType;
-import account.schema.CreateAccountResponse;
-import account.schema.DeleteAccountResponse;
-import account.schema.GetAccountsResponse;
 
 import software.amazon.awssdk.core.waiters.WaiterResponse;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.DynamoDbException;
 import software.amazon.awssdk.services.dynamodb.model.Get;
+import software.amazon.awssdk.services.dynamodb.model.GetItemRequest;
+import software.amazon.awssdk.services.dynamodb.model.GetItemResponse;
 import software.amazon.awssdk.services.dynamodb.model.GlobalSecondaryIndex;
 import software.amazon.awssdk.services.dynamodb.model.KeySchemaElement;
 import software.amazon.awssdk.services.dynamodb.model.KeyType;
@@ -49,7 +46,13 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.UUID;
 
-@Component
+import com.example.account.dto.AccountResponseDTO;
+import com.example.account.enums.AccountStatus;
+import com.example.account.enums.AccountType;
+import com.example.account.enums.Currency;
+import java.lang.StringBuilder;
+
+@Repository
 public class AccountRepository {
     
     private static final String TABLE_NAME = "Account";
@@ -173,9 +176,8 @@ public class AccountRepository {
         return false;
     }
 
-    public CreateAccountResponse createAccount(String clientID, AccountType accountType, 
-        AccountStatus accountStatus, double initialDeposit, String currency, int branchID) {
-
+    public AccountResponseDTO createAccount(String clientID, AccountType accountType, 
+        AccountStatus accountStatus, double initialDeposit, Currency currency, int branchID) {
         HashMap<String, AttributeValue> itemVals = new HashMap<>();
         UUID uuid = UUID.randomUUID();
         itemVals.put("accountID", AttributeValue.builder().s(uuid.toString()).build());
@@ -184,32 +186,49 @@ public class AccountRepository {
         itemVals.put("accountStatus", AttributeValue.builder().s(accountStatus.toString()).build());
         itemVals.put("openingDate", AttributeValue.builder().s(LocalDate.now().toString()).build());
         itemVals.put("initialDeposit", AttributeValue.builder().n(String.valueOf(initialDeposit)).build());
-        itemVals.put("currency", AttributeValue.builder().s(currency).build());
+        itemVals.put("currency", AttributeValue.builder().s(currency.toString()).build());
         itemVals.put("branchID", AttributeValue.builder().n(String.valueOf(branchID)).build());
 
         PutItemRequest req = PutItemRequest.builder()
             .tableName(TABLE_NAME)
             .item(itemVals)
             .build();
-        try {
-            PutItemResponse response = ddb.putItem(req);
-            System.out.println(TABLE_NAME + " was successfully updated. The request id is "
-                    + response.responseMetadata().requestId());
+        PutItemResponse response = ddb.putItem(req);
+        System.out.println(TABLE_NAME + " was successfully updated. The request id is "
+                + response.responseMetadata().requestId());
+                
+        AccountResponseDTO responseDTO = new AccountResponseDTO();
+        responseDTO.setAccountID(uuid.toString());
+        responseDTO.setClientID(clientID);
+        responseDTO.setAccountType(accountType);
+        responseDTO.setAccountStatus(accountStatus);
+        responseDTO.setOpeningDate(LocalDate.now());
+        responseDTO.setInitialDeposit(initialDeposit);
+        responseDTO.setCurrency(currency);
+        responseDTO.setBranchID(branchID);
 
-        } catch (ResourceNotFoundException e) {
-            System.err.format("Error: The Amazon DynamoDB table \"%s\" can't be found.\n", TABLE_NAME);
-            System.err.println("Be sure that it exists and that you've typed its name correctly!");
-            System.exit(1);
+        return responseDTO;        
+    }
+
+    private GetItemResponse getItemByPrimaryKey(String primaryKeyVal) {
+        Map<String, AttributeValue> key = Map.of(
+            PRIMARY_KEY, AttributeValue.builder().s(primaryKeyVal).build()
+        );
+
+        GetItemRequest getItemReq = GetItemRequest.builder()
+            .tableName(TABLE_NAME)
+            .key(key)
+            .build();
+
+        try {
+            return ddb.getItem(getItemReq);
         } catch (DynamoDbException e) {
             System.err.println(e.getMessage());
             System.exit(1);
         }
-        CreateAccountResponse response = new CreateAccountResponse();
-        response.setStatus("Success");
-        response.setMessage("Account with id " + uuid.toString() + " created successfully");
+        return null;
+    }   
 
-        return response;        
-    }
 
     /***
      * Helper method to query the DynamoDB table based on a partition key and its value.
@@ -250,104 +269,84 @@ public class AccountRepository {
         return null;
     }
 
-    public GetAccountsResponse getAccountByClientID(String clientID) {
+    public List<AccountResponseDTO> getAccountByClientID(String clientID) {
         QueryResponse response = queryTable("clientID", clientID, "#clientID");
-        GetAccountsResponse accountResponse = new GetAccountsResponse();
-        List<Account> accounts = new ArrayList<>();
+        List<AccountResponseDTO> accounts = new ArrayList<>();
         if (response.count() > 0) {
-            accountResponse.setStatus("Success");
-            accountResponse.setMessage("Accounts retrieved successfully");
             for (Map<String, AttributeValue> item : response.items()) {
-                Account account = new Account();
+                AccountResponseDTO account = new AccountResponseDTO();
                 account.setAccountID(item.get("accountID").s());
                 account.setClientID(item.get("clientID").s());
                 account.setAccountType(AccountHelpers.getAccountType(item.get("accountType").s()));
                 account.setAccountStatus(AccountHelpers.getAccountStatus(item.get("accountStatus").s()));
-
-                account.setOpeningDate(DateHelper.convertStringToXMLGregorianCalendar(item.get("openingDate").s()));
+                StringBuilder dateStringBuilder = new StringBuilder(item.get("openingDate").s());
+                account.setOpeningDate(LocalDate.parse(dateStringBuilder));
                 account.setInitialDeposit(Double.parseDouble(item.get("initialDeposit").n()));
-                account.setCurrency(item.get("currency").s());
+                account.setCurrency(AccountHelpers.getCurrency(item.get("currency").s()));
                 account.setBranchID(Integer.parseInt(item.get("branchID").n()));
                 accounts.add(account);
             }
-        } else {
-            accountResponse.setStatus("Failure");
-            accountResponse.setMessage("No account found for the given Client ID");
         }
-
-        // Initialize the wrapper if null
-        if (accountResponse.getAccounts() == null) {
-            accountResponse.setAccounts(new GetAccountsResponse.Accounts());
-        }
-
-        // Add your List<Account> into the inner list
-        accountResponse.getAccounts().getAccount().addAll(accounts);
         
-        return accountResponse;
+        return accounts;
     }
 
-    public GetAccountsResponse getAllAccounts() {
+    public List<AccountResponseDTO> getAllAccounts() {
         ScanRequest scanReq = ScanRequest.builder()
                 .tableName(TABLE_NAME)
                 .build();
-        GetAccountsResponse accountResponse = new GetAccountsResponse();
-        List<Account> accounts = new ArrayList<>();
+        List<AccountResponseDTO> accounts = new ArrayList<>();
         ScanResponse response;
-        try {
+        
             response = ddb.scan(scanReq);
             List<Map<String, AttributeValue>> items = response.items();
             if (items.size() >= 0) {
-                accountResponse.setStatus("Success");
-                accountResponse.setMessage("Accounts retrieved successfully");
                 for (Map<String, AttributeValue> item : items) {
-                    Account account = new Account();
+                    AccountResponseDTO account = new AccountResponseDTO();
                     account.setAccountID(item.get("accountID").s());
                     account.setClientID(item.get("clientID").s());
                     account.setAccountType(AccountHelpers.getAccountType(item.get("accountType").s()));
                     account.setAccountStatus(AccountHelpers.getAccountStatus(item.get("accountStatus").s()));
-                    account.setOpeningDate(DateHelper.convertStringToXMLGregorianCalendar(item.get("openingDate").s()));
-                    account.setInitialDeposit(Double.parseDouble(item.get("initialDeposit").n()));
-                    account.setCurrency(item.get("currency").s());
+                    StringBuilder dateStringBuilder = new StringBuilder(item.get("openingDate").s());
+                    account.setOpeningDate(LocalDate.parse(dateStringBuilder));                    account.setInitialDeposit(Double.parseDouble(item.get("initialDeposit").n()));
+                    account.setCurrency(AccountHelpers.getCurrency(item.get("currency").s()));
                     account.setBranchID(Integer.parseInt(item.get("branchID").n()));
                     accounts.add(account);
                 }
-            } 
-        } catch (DynamoDbException e) {
-            accountResponse.setStatus("Failure");
-            accountResponse.setMessage("Error retrieving accounts");
-        } 
-
-        // Initialize the wrapper if null
-        if (accountResponse.getAccounts() == null) {
-            accountResponse.setAccounts(new GetAccountsResponse.Accounts());
-        }
-
-        // Add your List<Account> into the inner list
-        accountResponse.getAccounts().getAccount().addAll(accounts);
+            }   
             
-        return accountResponse;
+        return accounts;
     }
 
-    public DeleteAccountResponse deleteAccount(String accountID) {
+    public AccountResponseDTO getAccountByAccountID(String accountID) {
+        GetItemResponse response = getItemByPrimaryKey(accountID);
+        AccountResponseDTO account = new AccountResponseDTO();
+        if (response.hasItem()) {
+                Map<String, AttributeValue> item = response.item();
+                account.setAccountID(accountID);
+                account.setClientID(item.get("clientID").s());
+                account.setAccountType(AccountHelpers.getAccountType(item.get("accountType").s()));
+                account.setAccountStatus(AccountHelpers.getAccountStatus(item.get("accountStatus").s()));
+                StringBuilder dateStringBuilder = new StringBuilder(item.get("openingDate").s());
+                account.setOpeningDate(LocalDate.parse(dateStringBuilder));
+                account.setInitialDeposit(Double.parseDouble(item.get("initialDeposit").n()));
+                account.setCurrency(AccountHelpers.getCurrency(item.get("currency").s()));
+                account.setBranchID(Integer.parseInt(item.get("branchID").n()));
+            }
+        return account;
+    }
+
+    public AccountResponseDTO deleteAccount(String accountID) {
+        // Query to get the account details
+        AccountResponseDTO deletedAccount = getAccountByAccountID(accountID);
         DeleteItemRequest deleteReq = DeleteItemRequest.builder()
                 .tableName(TABLE_NAME)
                 .key(Map.of(PRIMARY_KEY, AttributeValue.builder().s(accountID).build()))
                 .build();
+        
+        ddb.deleteItem(deleteReq);
 
-        DeleteAccountResponse response = new DeleteAccountResponse();
-        response.setStatus("Success");
-        response.setMessage("Account with ID " + accountID + " deleted successfully");
-        try {
-            ddb.deleteItem(deleteReq);
-        } catch (ResourceNotFoundException e) {
-            response.setStatus("Failure");
-            response.setMessage("No account found for the given accountID " + accountID);
-        } catch (DynamoDbException e) {
-            response.setStatus("Failure");
-            response.setMessage("Error deleting account " + accountID);
-        }
-
-        return response;
+        return deletedAccount;
     }
 
 }

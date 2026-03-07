@@ -1,9 +1,9 @@
 package com.example.account.helper;
 
 
-import account.schema.AccountStatus;
-import account.schema.AccountType;
-
+import com.example.account.enums.AccountStatus;
+import com.example.account.enums.AccountType;
+import com.example.account.enums.Currency;
 public class AccountHelpers {
     public static AccountType getAccountType(String accountType) {
         switch (accountType) {
@@ -14,7 +14,7 @@ public class AccountHelpers {
             case "BUSINESS":
                 return AccountType.BUSINESS;
             default:
-                return AccountType.UNKNOWN;
+                return AccountType.OTHER;
         }
     }
 
@@ -30,4 +30,32 @@ public class AccountHelpers {
                 return AccountStatus.CLOSED;
         }
     }
+
+    public static Currency getCurrency(String currency) {
+        switch (currency) {
+            case "USD":
+                return Currency.USD;
+            case "AUD":
+                return Currency.AUD;
+            case "CAD":
+                return Currency.CAD;
+            case "EUR":
+                return Currency.EUR;
+            case "GBP":
+                return Currency.GBP;
+            case "JPY":
+                return Currency.JPY;
+            case "NZD":
+                return Currency.NZD;
+            case "SEK":
+                return Currency.SEK;
+            case "SGD":
+                return Currency.SGD;
+            case "CHF":
+                return Currency.CHF;
+            default:
+                return Currency.OTHER;
+        }
+    }
+    
 }

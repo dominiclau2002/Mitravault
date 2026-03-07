@@ -9,6 +9,12 @@ services:
    volumes:
      - "./docker/dynamodb:/home/dynamodblocal/data"
    working_dir: /home/dynamodblocal
+
+  cognito-simulator:
+    image: cognito-simulator:latest
+    container_name: cognito-simulator
+    ports:
+      - "9999:9999"
   account-service:
     build: .
     image: account_service:latest
@@ -17,4 +23,5 @@ services:
       - "8080:8080"
     depends_on:
       - dynamodb-local
+      - cognito-simulator
     
