@@ -1,0 +1,34 @@
+spring:
+  application:
+    name: transaction-service
+  profiles:
+    active: local
+
+server:
+  port: 8080
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+
+aws:
+  region: ap-southeast-1
+  dynamodb:
+    endpoint: http://dynamodb-local:8000
+    table-name: transactions
+  access-key: local
+  secret-key: local
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+aws:
+  region: ap-southeast-1
+  dynamodb:
+    endpoint:
+    table-name: transactions

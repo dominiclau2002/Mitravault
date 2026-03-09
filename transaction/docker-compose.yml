@@ -1,0 +1,35 @@
+version: "3.9"
+
+services:
+
+  dynamodb-local:
+    image: amazon/dynamodb-local:2.3.0
+    container_name: dynamodb-local
+    ports:
+      - "8000:8000"
+    command: "-jar DynamoDBLocal.jar -sharedDb -inMemory"
+
+  dynamodb-init:
+    image: amazon/aws-cli:2.15.0
+    container_name: dynamodb-init
+    depends_on:
+      - dynamodb-local
+    environment:
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      AWS_DEFAULT_REGION: ap-southeast-1
+    entrypoint: ["/bin/sh", "-c", "echo 'Waiting for DynamoDB Local...' && sleep 5 && aws dynamodb create-table --table-name transactions --attribute-definitions AttributeName=id,AttributeType=S AttributeName=clientId,AttributeType=S --key-schema AttributeName=id,KeyType=HASH --global-secondary-indexes '[{\"IndexName\":\"clientId-index\",\"KeySchema\":[{\"AttributeName\":\"clientId\",\"KeyType\":\"HASH\"}],\"Projection\":{\"ProjectionType\":\"ALL\"},\"ProvisionedThroughput\":{\"ReadCapacityUnits\":5,\"WriteCapacityUnits\":5}}]' --provisioned-throughput ReadCapacityUnits=5,WriteCapacityUnits=5 --endpoint-url http://dynamodb-local:8000 && echo 'Table created successfully'"]
+    restart: on-failure
+
+  transaction-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: transaction-service
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+    depends_on:
+      - dynamodb-local
+    restart: unless-stopped
