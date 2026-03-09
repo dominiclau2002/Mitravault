@@ -23,7 +23,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Authentication adapter between Cognito and the internal domain model.
- * Validates JWT tokens and extracts the RequestActor for SOAP auth.
+ * Validates JWT tokens and extracts the RequestActor.
  * Instantiated via SecurityConfig @Bean to avoid constructor resolution issues.
  */
 public class CognitoJwtValidator {
@@ -52,7 +52,7 @@ public class CognitoJwtValidator {
     }
 
     // secondary constructor for testing purposes
-    CognitoJwtValidator(JwtDecoder jwtDecoder, String expectedAudience) {
+    public CognitoJwtValidator(JwtDecoder jwtDecoder, String expectedAudience) {
         this.jwtDecoder = jwtDecoder;
         this.expectedAudience = expectedAudience;
         this.expectedIssuer = null;
@@ -81,6 +81,9 @@ public class CognitoJwtValidator {
             }
             // extract subject from the jwt claims
             String subject = jwt.getSubject();
+            if (subject == null || subject.isBlank()) {
+                throw new UnauthorizedException("Missing subject claim");
+            }
 
             // extract roles from the jwt claims
             EnumSet<UserRole> roles = extractRoles(jwt);

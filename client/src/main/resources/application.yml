@@ -29,9 +29,6 @@ management:
         enabled: true
 
 client-service:
-  soap:
-    base-path: /ws
-    namespace: http://scrooge.com/clientservice/schema
   log:
     outbox:
       batch-size: ${LOG_OUTBOX_BATCH_SIZE:50}
@@ -45,23 +42,3 @@ client-service:
       issuer-uri: ${COGNITO_ISSUER_URI:https://example.auth.us-east-1.amazoncognito.com}
       audience: ${COGNITO_AUDIENCE:client-service}
       jwks-uri: ${COGNITO_JWKS_URI:https://example.auth.us-east-1.amazoncognito.com/.well-known/jwks.json}
-    ws-security:
-      require-encryption: ${WSSEC_REQUIRE_ENCRYPTION:true}
-      inbound-signature-required: true
-      inbound-timestamp-required: true
-      securement-username: ${WS_SECURITY_USERNAME:client-service}
-      securement-password: ${WS_SECURITY_PASSWORD}
-      # Keystore: server private key + cert for signing/decryption
-      keystore-location: ${WS_KEYSTORE_PATH:}
-      keystore-password: ${WS_KEYSTORE_PASSWORD:}
-      keystore-type: ${WS_KEYSTORE_TYPE:PKCS12}
-      key-alias: ${WS_KEY_ALIAS:client-service}
-      private-key-password: ${WS_PRIVATE_KEY_PASSWORD:}
-      # Truststore: trusted client certificates for signature verification + encryption targets
-      truststore-location: ${WS_TRUSTSTORE_PATH:}
-      truststore-password: ${WS_TRUSTSTORE_PASSWORD:}
-      truststore-type: ${WS_TRUSTSTORE_TYPE:PKCS12}
-      # Algorithms (SHA-256, AES-256, RSA-OAEP)
-      signature-digest-algorithm: http://www.w3.org/2001/04/xmlenc#sha256
-      encryption-sym-algorithm: http://www.w3.org/2001/04/xmlenc#aes256-cbc
-      encryption-key-transport-algorithm: http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p

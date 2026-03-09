@@ -6,8 +6,8 @@
  *
  * Usage:
  *   npm start
- *   curl "http://localhost:9999/token?sub=agent-1&groups=AGENT"
- *   curl "http://localhost:9999/token?sub=admin&groups=ADMIN,AGENT"
+ *   curl "http://localhost:9999/token?user=agent-1&groups=AGENT"
+ *   curl "http://localhost:9999/token?user=admin&groups=ADMIN,AGENT"
  */
 
 import express from 'express';
@@ -61,10 +61,14 @@ app.get('/.well-known/jwks.json', async (_req, res) => {
 // client-service in Docker sees cognito-simulator:9999, client locally sees localhost:9999.
 // Use ?issuer= param > ISSUER env (set in Docker) > localhost default.
 app.get('/token', async (req, res) => {
-  const sub = req.query.sub || 'dev-user';
+  const requestedUser = firstQuery(req.query.user)
+    || firstQuery(req.query.userId)
+    || firstQuery(req.query.username)
+    || firstQuery(req.query.sub);
+  const sub = (typeof requestedUser === 'string' && requestedUser.trim()) ? requestedUser.trim() : 'dev-user';
   const groupsRaw = req.query.groups || 'AGENT';
   const aud = req.query.aud || req.query.audience || DEFAULT_AUDIENCE;
-  const issuerParam = Array.isArray(req.query.issuer) ? req.query.issuer[0] : req.query.issuer;
+  const issuerParam = firstQuery(req.query.issuer);
   const issuerFromEnv = process.env.ISSUER || process.env.BASE_URL;
   const defaultIssuer = issuerFromEnv || `http://localhost:${PORT}`;
   const issuer = (typeof issuerParam === 'string' && issuerParam.trim())
@@ -77,7 +81,11 @@ app.get('/token', async (req, res) => {
     : String(groupsRaw).split(',').map((g) => g.trim()).filter(Boolean);
 
   const now = Math.floor(Date.now() / 1000);
-  const token = await new jose.SignJWT({ 'cognito:groups': groups })
+  const token = await new jose.SignJWT({
+    'cognito:groups': groups,
+    'cognito:username': sub,
+    username: sub,
+  })
     .setProtectedHeader({ alg: 'RS256', typ: 'JWT', kid: 'simulator-1' })
     .setIssuer(issuer)
     .setSubject(sub)
@@ -90,6 +98,10 @@ app.get('/token', async (req, res) => {
     access_token: token,
     token_type: 'Bearer',
     expires_in: TOKEN_TTL_SEC,
+    subject: sub,
+    groups,
+    audience: aud,
+    issuer,
   });
 });
 
@@ -98,7 +110,7 @@ app.get('/health', (_req, res) => {
 });
 
 // Debug: verify a token using this simulator's keys
-// GET /verify?token=xxx  or  POST /verify with body { "access_token": "..." }
+// GET /verify?token=xxx or POST /verify with body { "access_token": "..." } or { "token": "..." }
 // If this succeeds but Java fails, the Java client is fetching JWKS from a different source.
 async function verifyToken(token) {
   const { payload, protectedHeader } = await jose.jwtVerify(token, publicKey);
@@ -148,9 +160,13 @@ app.listen(PORT, HOST, () => {
   console.log(`  Issuer: ${defaultIssuer()} (matches how client-service sees us — set ISSUER in Docker)`);
   console.log(`  Keys:   private.pem, public.pem (fixed; tokens valid across restarts)`);
   console.log(`  JWKS:   ${BASE_URL}/.well-known/jwks.json`);
-  console.log(`  Token:  ${BASE_URL}/token?sub=agent-1&groups=AGENT`);
+  console.log(`  Token:  ${BASE_URL}/token?user=agent-1&groups=AGENT`);
 });
 
 function defaultIssuer() {
   return process.env.ISSUER || process.env.BASE_URL || `http://localhost:${PORT}`;
+}
+
+function firstQuery(value) {
+  return Array.isArray(value) ? value[0] : value;
 }

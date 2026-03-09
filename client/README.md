@@ -1,112 +1,205 @@
 # CRM Client Service
 
-SOAP-based Spring Boot microservice for Scrooge Global Bank client profile management.
+REST-based Spring Boot microservice for Scrooge Global Bank client profile management.
 
-> **Contributing with AI?** See [guidelines for AI agents and contributors in ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md#guidelines-for-ai-agents-and-contributors) before making changes.
+> **Contributing with AI?** See [guidelines for AI agents and contributors in ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md#guidelines-for-ai-agents-and-contributors) before making changes.
 
 ## Features
-- Contract-first SOAP endpoint (`/ws`) with XSD-based WSDL generation.
-- JWT validation from SOAP `Authorization` header (Cognito-compatible claims).
-- WS-Security interceptor chain (timestamp + signature with optional encryption policy).
-- RBAC + ownership enforcement (`ADMIN` and `AGENT`); only agents can create clients; every client must have a non-null agent.
-- Immutable logging via SQS: service sends messages to SQS, Lambda writes to DynamoDB.
-- Flyway migrations for client profile relational schema only.
+- REST JSON API under `/api/v1/clients`
+- OAuth2 resource server with JWT bearer authentication (Cognito-compatible claims)
+- RBAC + ownership enforcement (`AGENT` only for client-domain operations)
+- Agent disable orchestration support: User Service publishes reassignment events to SQS; Client Service consumes asynchronously
+- Immutable logging pipeline: Client Service -> SQS -> Lambda -> DynamoDB
+- Flyway migrations for client service relational schema
+
+## API endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/api/v1/clients` | Create client (AGENT only) |
+| `GET` | `/api/v1/clients/{clientId}` | Get one client (owner AGENT only) |
+| `PATCH` | `/api/v1/clients/{clientId}` | Partial update (owner AGENT only) |
+| `PUT` | `/api/v1/clients/{clientId}` | Full update semantics through same service validation |
+| `PATCH` | `/api/v1/clients/{clientId}/verify` | Update verification status (`PENDING -> VERIFIED/REJECTED`) |
+| `DELETE` | `/api/v1/clients/{clientId}` | Delete client (owner AGENT only) |
+
+This table is a summary. For full request/response details and examples, see [docs/API.md](docs/API.md).
 
 ## Build and test
 ```bash
 mvn clean test
 ```
 
-For a step-by-step guide to test the service locally (SOAP requests, RBAC, Postman, Cognito simulator), see [TESTING.md](TESTING.md). The guide was tested with the **dev profile** (WS-Security disabled). For testing with WS-Security enabled, see [Testing with WS-Security](TESTING.md#testing-with-ws-security).
+For a step-by-step local verification flow (Docker, tokens, REST calls), see [docs/TESTING.md](docs/TESTING.md).
 
 ## Documentation
 
 | Doc | Purpose |
-|-----|---------|
-| [TESTING.md](TESTING.md) | Local testing, Postman, WS-Security |
-| [PRD.md](PRD.md) | Product requirements |
-| [ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md) | Design decisions |
-| [RUNBOOK.md](RUNBOOK.md) | Deployment, keystore, production |
+|---|---|
+| [docs/API.md](docs/API.md) | Full static endpoint documentation (no live docs required) |
+| [docs/TESTING.md](docs/TESTING.md) | Local testing with REST endpoints |
+| [src/test/README.md](src/test/README.md) | Unit and integration test catalog with test-by-test descriptions |
+| [docs/PRD.md](docs/PRD.md) | Product requirements |
+| [docs/ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md) | Design decisions |
+| [docs/RUNBOOK.md](docs/RUNBOOK.md) | Deployment and production operations |
 
 ## Local setup
 
 All commands below are run from the `client/` directory.
 
-**Recommended: full stack with Docker Compose** (PostgreSQL, LocalStack, Cognito, Adminer, and the app):
+Recommended full stack with Docker Compose (PostgreSQL, LocalStack, Cognito simulator, Adminer, app):
 
 ```bash
 cd client
-cp .env.example .env   # create .env if needed
+cp .env.example .env
 docker compose --profile app up --build
 ```
 
-Service URLs: app `http://localhost:8080`, WSDL `http://localhost:8080/ws/clientService.wsdl`, Cognito `http://localhost:9999`, Adminer `http://localhost:8081`.
+Service URLs:
+- API: `http://localhost:8080`
+- Health: `http://localhost:8080/actuator/health`
+- Cognito simulator: `http://localhost:9999`
+- Adminer: `http://localhost:8081`
 
-For step-by-step testing (Postman, tokens, SOAP requests), see [TESTING.md](TESTING.md).
-
-**Alternative: run the app locally** against Docker infra (Postgres, LocalStack, Cognito):
+Alternative run mode (app local, infra in Docker):
 
 ```bash
+cd client
 docker compose up -d
 cp .env.example .env
 mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
-## Cognito variables (production)
+## Agent disable and reassignment
 
-Once AWS Cognito is configured, set these in `.env`:
+- Admins manage agent lifecycle in User Service, not in Client Service.
+- When an agent is disabled, User Service publishes reassignment events to SQS.
+- Client Service consumes events, reassigns affected clients, and records audit/history.
+- Logs should capture admin initiation context and per-client ownership changes.
 
-| Variable | Where to find it |
-|----------|------------------|
-| `COGNITO_ISSUER_URI` | Cognito console → User pools → your pool → **User pool ID**. Format: `https://cognito-idp.<region>.amazonaws.com/<user-pool-id>` |
-| `COGNITO_AUDIENCE` | Cognito console → User pools → your pool → **App integration** → App clients → **Client id** |
-| `COGNITO_JWKS_URI` | Same base as issuer + `/.well-known/jwks.json`. Example: `https://cognito-idp.us-east-1.amazonaws.com/us-east-1_ABC123xyz/.well-known/jwks.json` |
+## Database tables
 
-**Steps:**
-1. In AWS Console, open **Amazon Cognito** → **User pools** → select your pool.
-2. Copy the **User pool ID** (e.g. `us-east-1_ABC123xyz`) and your **region** (e.g. `us-east-1`).
-3. Build `COGNITO_ISSUER_URI`: `https://cognito-idp.<region>.amazonaws.com/<user-pool-id>`
-4. Build `COGNITO_JWKS_URI`: `<COGNITO_ISSUER_URI>/.well-known/jwks.json`
-5. In **App integration** → **App clients**, create or select an app client; copy the **Client id** → `COGNITO_AUDIENCE`
+This section reflects Flyway migrations in `src/main/resources/db/migration`.
 
-Ensure the app client has `cognito:groups` in the ID token (configure in **Attribute verification and user account confirmation** / token claims) so roles (e.g. `AGENT`, `ADMIN`) are available for RBAC.
+Implemented relational tables:
+1. `client`
+2. `log_outbox`
+3. `client_agent_assignment_history`
+4. `flyway_schema_history` (framework-managed)
+
+### `client`
+
+Purpose: primary client profile and ownership data.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `client_id` | `BIGSERIAL` | No | auto | Primary key |
+| `agent_id` | `VARCHAR(128)` | No | - | Owner identifier from User Service identity (`jwt.sub`) |
+| `verification_status` | `VARCHAR(16)` | No | `'PENDING'` | Values map to enum `PENDING`, `VERIFIED`, `REJECTED` |
+| `first_name` | `VARCHAR(120)` | No | - | Required |
+| `last_name` | `VARCHAR(120)` | No | - | Required |
+| `date_of_birth` | `DATE` | Yes | - | Service validates age rules |
+| `gender` | `VARCHAR(32)` | Yes | - | Canonicalized by service |
+| `email` | `VARCHAR(255)` | Yes | - | Unique |
+| `phone` | `VARCHAR(50)` | Yes | - | Unique |
+| `address` | `VARCHAR(255)` | Yes | - | - |
+| `city` | `VARCHAR(120)` | Yes | - | - |
+| `state` | `VARCHAR(120)` | Yes | - | - |
+| `country` | `VARCHAR(120)` | Yes | - | Used in postal validation |
+| `postal_code` | `VARCHAR(20)` | Yes | - | Service validation enforces country format and 4-10 length rule |
+
+Constraints:
+- PK: `client(client_id)`
+- Unique: `uq_client_email` on `email`
+- Unique: `uq_client_phone` on `phone`
+
+Indexes:
+- `idx_client_agent_id` on `agent_id`
+
+### `log_outbox`
+
+Purpose: transactional outbox for reliable audit publish to SQS.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | `BIGSERIAL` | No | auto | Primary key |
+| `payload` | `TEXT` | No | - | Serialized audit event |
+| `created_at` | `TIMESTAMPTZ` | No | `NOW()` | Event creation timestamp |
+| `retry_count` | `INT` | No | `0` | Publish retry counter |
+| `last_error` | `TEXT` | Yes | - | Last publish failure detail |
+
+Constraints:
+- PK: `log_outbox(id)`
+
+Indexes:
+- `idx_log_outbox_created` on `created_at`
+
+### `client_agent_assignment_history`
+
+Purpose: ownership timeline of each client across agent reassignments.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | `BIGSERIAL` | No | auto | Primary key |
+| `client_id` | `BIGINT` | No | - | FK to local `client(client_id)` |
+| `agent_id` | `VARCHAR(128)` | No | - | External User Service agent identifier (no cross-service FK) |
+| `start_at` | `TIMESTAMPTZ` | No | `NOW()` | Assignment start |
+| `end_at` | `TIMESTAMPTZ` | Yes | `NULL` | `NULL` means active assignment |
+| `change_reason` | `VARCHAR(64)` | No | - | Reason such as `agent_disabled`, `manual_transfer` |
+| `changed_by` | `VARCHAR(255)` | No | - | Initiating actor (`admin`, `system`, `user-service`) |
+| `note` | `TEXT` | Yes | - | Optional notes |
+| `source_event_id` | `VARCHAR(128)` | No | - | Idempotency key for event-driven changes |
+
+Constraints:
+- PK: `client_agent_assignment_history(id)`
+- FK: `client_id -> client(client_id)`
+- Partial unique index: one open assignment per client (`end_at IS NULL`)
+
+Indexes:
+- `uq_assignment_history_open_client` (partial unique on `client_id` where `end_at IS NULL`)
+- `idx_assignment_history_client_start` on (`client_id`, `start_at DESC`)
+- `idx_assignment_history_source_event` on `source_event_id`
+
+### `flyway_schema_history`
+
+Purpose: migration metadata table maintained by Flyway.
+
+Notes:
+- Do not modify manually.
+- Tracks applied migration version, checksum, installer, and success state.
+
+## Audit storage
+
+- Client Service publishes audit events to SQS.
+- Lambda logging service consumes those events and writes to DynamoDB.
+- Client Service does not write directly to DynamoDB.
 
 ## Production deployment
 
-In production, the WS-Security keystore and truststore should be sourced from **AWS Secrets Manager** (or similar secrets store), not local files. For production, configure:
+Set production values for:
+- `COGNITO_ISSUER_URI`, `COGNITO_AUDIENCE`, `COGNITO_JWKS_URI`
+- `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`
+- `LOG_SQS_QUEUE_URL`, `LOG_SQS_ENDPOINT`, `LOG_SQS_ACCESS_KEY`, `LOG_SQS_SECRET_KEY`
 
-- `WS_KEYSTORE_PATH`, `WS_TRUSTSTORE_PATH` — paths or references to secrets (e.g. Secrets Manager ARN or mount point)
-- `WS_KEYSTORE_PASSWORD`, `WS_PRIVATE_KEY_PASSWORD`, `WS_TRUSTSTORE_PASSWORD` — injected from Secrets Manager
-- `COGNITO_*` — production Cognito pool values
-- `DB_*` — production database connection details
-- `LOG_SQS_*` — production SQS queue and credentials
-
-See RUNBOOK.md for keystore/truststore generation and configuration details.
+Use AWS-native secret management for all credentials and connection secrets.
 
 ## Things left to do
 
-Items gathered from codebase TODOs and planned improvements:
+Items tracked from codebase TODOs and known gaps:
 
-**Audit logging**
-- [ ] Make audit log messages more descriptive while hiding PII
-- [ ] Skip logging when no fields changed (compare before/after to avoid noise)
-- [ ] Enforce row locking in log outbox when fetching (multiple instances may publish same rows)
-- [ ] Switch to SQS batch send for outbox publishing
-- [ ] Add max retry limit, exponential backoff + jitter, and dead-letter queue for failed SQS publishes
-
-**WS-Security**
-- [ ] Allow flexible security (encryption only for PII, not entire payload) for performance
-- [ ] Review if `BearerTokenResolver` for `/ws` is still required
-
-**Verification status**
-- [ ] Clarify auth for `UpdateVerificationStatus` (Lambda vs service role; request actor handling)
-
-**Performance**
-- [ ] Add JWKS caching for production (currently no-op cache; consider TTL cache to reduce JWKS fetches)
-- [ ] Add general caching with ElastiCache (Redis/Memcached) for frequently accessed data
-
-**CI/CD**
-- [ ] Add CI/CD pipeline (build, test, deploy)
-
-**Security**
-- [ ] Add more comprehensive security tests
+- Logs
+  - [ ] Make audit log messages more descriptive while still hiding PII, look into techniques to hide PII like hashing
+  - [ ] Log even when update makes no change (any time there is an interaction with an endpoint need to log)
+- SQS
+  - [ ] Use SQS batch send for outbox publisher
+  - [ ] Add max retries, exponential backoff + jitter, and DLQ handling
+  - [ ] Add row locking strategy for outbox polling across multiple instances
+- [ ] Add caching with elasticache
+- Cognito
+  - [ ] Add JWKS caching for production
+  - [ ] Re-validate real Cognito token claim shape (`aud` vs `client_id`) during AWS integration and update validator/tests (especially `CognitoJwtValidatorTest`) if assumptions are incorrect
+- Security
+  - [ ] Add CI/CD pipeline (build/test/deploy)
+  - [x] Expand security test coverage
+- Reassigning clients feature
+  - [ ] subscribe to MQ for a message from user service to reassign the clients for a certain agent

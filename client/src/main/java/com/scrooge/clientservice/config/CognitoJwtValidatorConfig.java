@@ -15,7 +15,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
 /**
  * Provides CognitoJwtValidator and JwtDecoder beans.
- * CognitoJwtValidator is used by SOAP auth; JwtDecoder is required by OAuth2 resource server (HttpSecurityConfig).
+ * JwtDecoder is required by OAuth2 resource server (HttpSecurityConfig).
  */
 @Slf4j
 @Configuration

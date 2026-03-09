@@ -7,20 +7,15 @@ import org.springframework.stereotype.Component;
 
 
 // Centralized ownership enforcement component.
-// Implements ADMIN override and AGENT ownership validation.
+// Implements AGENT ownership validation for client-domain operations.
 @Component
 public class OwnershipGuard {
 
     /**
-     * Ensures that the actor is either:
-     * - ADMIN (full access), or
-     * - AGENT who owns the target client.
+     * Ensures that the actor is AGENT who owns the target client.
      * Throws ForbiddenException if ownership rules are violated.
      */
     public void requireAdminOrOwner(RequestActor actor, String ownerAgentId) {
-        if (actor.hasRole(UserRole.ADMIN)) {
-            return;
-        }
         if (actor.hasRole(UserRole.AGENT) && actor.subject().equals(ownerAgentId)) {
             return;
         }
