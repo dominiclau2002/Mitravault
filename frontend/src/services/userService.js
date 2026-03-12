@@ -6,48 +6,76 @@ import { mockState, sanitizeUser, simulateLatency } from './mockStore';
 const sortByCreatedAtDesc = (items) =>
   [...items].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
+const API_TO_UI_ROLE = {
+  ROOT_ADMIN: ROLES.ROOT,
+  ADMIN: ROLES.ADMIN,
+  AGENT: ROLES.AGENT,
+};
+
+const UI_TO_API_ROLE = {
+  [ROLES.ROOT]: 'ROOT_ADMIN',
+  [ROLES.ADMIN]: 'ADMIN',
+  [ROLES.AGENT]: 'AGENT',
+};
+
+const mapApiUserToUi = (user) => ({
+  id: user.userId,
+  firstName: user.firstName,
+  lastName: user.lastName,
+  email: user.email,
+  role: API_TO_UI_ROLE[user.role] || ROLES.AGENT,
+  isActive: user.status === 'ACTIVE',
+  createdAt: user.createdAt,
+  updatedAt: user.updatedAt,
+  lastLoginAt: null,
+});
+
+const filterUsers = (users, { search = '', status = 'all', role = 'all' } = {}) => {
+  const normalizedSearch = search.trim().toLowerCase();
+
+  return sortByCreatedAtDesc(users).filter((user) => {
+    if (role !== 'all' && user.role !== role) {
+      return false;
+    }
+
+    if (status === 'active' && !user.isActive) {
+      return false;
+    }
+
+    if (status === 'disabled' && user.isActive) {
+      return false;
+    }
+
+    if (
+      normalizedSearch &&
+      ![user.id, user.firstName, user.lastName, user.email]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(normalizedSearch))
+    ) {
+      return false;
+    }
+
+    return true;
+  });
+};
+
 export const listUsers = async ({ search = '', status = 'all', role = 'all' } = {}) => {
   if (USE_MOCK) {
     await simulateLatency();
 
-    const normalizedSearch = search.trim().toLowerCase();
-
-    const filtered = sortByCreatedAtDesc(mockState.users)
-      .filter((user) => {
-        if (role !== 'all' && user.role !== role) {
-          return false;
-        }
-
-        if (status === 'active' && !user.isActive) {
-          return false;
-        }
-
-        if (status === 'disabled' && user.isActive) {
-          return false;
-        }
-
-        if (
-          normalizedSearch &&
-          ![
-            user.id,
-            user.firstName,
-            user.lastName,
-            user.email,
-          ]
-            .filter(Boolean)
-            .some((value) => String(value).toLowerCase().includes(normalizedSearch))
-        ) {
-          return false;
-        }
-
-        return true;
-      })
-      .map((user) => sanitizeUser(user));
+    const filtered = filterUsers(mockState.users.map((user) => sanitizeUser(user)), {
+      search,
+      status,
+      role,
+    });
 
     return { items: filtered, total: filtered.length };
   }
 
-  return apiRequest('/api/users');
+  const data = await apiRequest('/users');
+  const normalizedUsers = Array.isArray(data) ? data.map(mapApiUserToUi) : [];
+  const filtered = filterUsers(normalizedUsers, { search, status, role });
+  return { items: filtered, total: filtered.length };
 };
 
 export const getRecentUserActivities = async ({ limit = 6 } = {}) => {
@@ -94,16 +122,17 @@ export const getUserSummary = async () => {
     };
   }
 
-  const users = await apiRequest('/api/users');
+  const users = await apiRequest('/users');
+  const mappedUsers = Array.isArray(users) ? users.map(mapApiUserToUi) : [];
 
   return {
-    totalUsers: users.length,
-    activeAgents: users.filter((item) => item.role === 'agent' && item.isActive).length,
-    disabledUsers: users.filter((item) => !item.isActive).length,
+    totalUsers: mappedUsers.length,
+    activeAgents: mappedUsers.filter((item) => item.role === ROLES.AGENT && item.isActive).length,
+    disabledUsers: mappedUsers.filter((item) => !item.isActive).length,
   };
 };
 
-export const createUser = async ({ id, firstName, lastName, email, role, password }) => {
+export const createUser = async ({ firstName, lastName, email, role }) => {
   if (USE_MOCK) {
     await simulateLatency();
 
@@ -162,10 +191,17 @@ export const createUser = async ({ id, firstName, lastName, email, role, passwor
     return sanitizeUser(user);
   }
 
-  return apiRequest('/api/users', {
+  const data = await apiRequest('/users', {
     method: 'POST',
-    body: { id, firstName, lastName, email, role, password },
+    body: {
+      firstName,
+      lastName,
+      email,
+      role: UI_TO_API_ROLE[role],
+    },
   });
+
+  return mapApiUserToUi(data);
 };
 
 export const updateUser = async (id, payload) => {
@@ -212,10 +248,32 @@ export const updateUser = async (id, payload) => {
     return sanitizeUser(user);
   }
 
-  return apiRequest(`/api/users/${id}`, {
-    method: 'PUT',
-    body: payload,
-  });
+  const updates = {};
+
+  if (payload.firstName) {
+    updates.firstName = payload.firstName.trim();
+  }
+
+  if (payload.lastName) {
+    updates.lastName = payload.lastName.trim();
+  }
+
+  if (Object.keys(updates).length > 0) {
+    await apiRequest(`/users/${id}`, {
+      method: 'PUT',
+      body: updates,
+    });
+  }
+
+  if (payload.role) {
+    await apiRequest(`/users/${id}/role`, {
+      method: 'PUT',
+      body: { role: UI_TO_API_ROLE[payload.role] },
+    });
+  }
+
+  const updated = await apiRequest(`/users/${id}`);
+  return mapApiUserToUi(updated);
 };
 
 export const disableUser = async (id) => {
@@ -237,9 +295,11 @@ export const disableUser = async (id) => {
     return sanitizeUser(user);
   }
 
-  return apiRequest(`/api/users/${id}/disable`, {
-    method: 'POST',
+  const data = await apiRequest(`/users/${id}/disable`, {
+    method: 'PUT',
   });
+
+  return mapApiUserToUi(data);
 };
 
 export const enableUser = async (id) => {
@@ -257,8 +317,11 @@ export const enableUser = async (id) => {
     return sanitizeUser(user);
   }
 
-  // TODO(admin-api): Replace once /api/users/:id/enable is available in backend.
-  throw createServiceError('Enable user is not implemented yet.', 501);
+  const data = await apiRequest(`/users/${id}/enable`, {
+    method: 'PUT',
+  });
+
+  return mapApiUserToUi(data);
 };
 
 export const resetPassword = async (id, newPassword) => {
@@ -281,8 +344,5 @@ export const resetPassword = async (id, newPassword) => {
     };
   }
 
-  return apiRequest('/api/users/reset-password', {
-    method: 'POST',
-    body: { userId: id, newPassword },
-  });
+  throw createServiceError('Reset password is not implemented by user-service yet.', 501);
 };

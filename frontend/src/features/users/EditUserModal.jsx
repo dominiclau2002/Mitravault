@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import Modal from '../../components/common/Modal';
 import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
-import { isValidEmail } from '../../utils/validators';
+import { isRequired } from '../../utils/validators';
 import { ROLES } from '../../config/roles';
 
 function EditUserModal({ user, isOpen, onClose, onSubmit, loading }) {
-  const [form, setForm] = useState({ email: '', role: ROLES.AGENT });
+  const [form, setForm] = useState({ firstName: '', lastName: '', role: ROLES.AGENT });
   const [errors, setErrors] = useState({});
   const isRootUser = user?.role === ROLES.ROOT;
   const roleOptions = isRootUser
@@ -18,12 +18,15 @@ function EditUserModal({ user, isOpen, onClose, onSubmit, loading }) {
 
   useEffect(() => {
     if (user) {
-      setForm({ email: user.email, role: user.role });
+      setForm({ firstName: user.firstName || '', lastName: user.lastName || '', role: user.role });
       setErrors({});
     }
   }, [user]);
 
-  const isFormValid = useMemo(() => isValidEmail(form.email) && Boolean(form.role), [form]);
+  const isFormValid = useMemo(
+    () => isRequired(form.firstName) && isRequired(form.lastName) && Boolean(form.role),
+    [form]
+  );
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -33,8 +36,12 @@ function EditUserModal({ user, isOpen, onClose, onSubmit, loading }) {
   const validate = () => {
     const nextErrors = {};
 
-    if (!isValidEmail(form.email)) {
-      nextErrors.email = 'Enter a valid email.';
+    if (!isRequired(form.firstName)) {
+      nextErrors.firstName = 'First name is required.';
+    }
+
+    if (!isRequired(form.lastName)) {
+      nextErrors.lastName = 'Last name is required.';
     }
 
     if (!form.role) {
@@ -50,14 +57,18 @@ function EditUserModal({ user, isOpen, onClose, onSubmit, loading }) {
       return;
     }
 
-    await onSubmit({ ...form });
+    await onSubmit({
+      firstName: form.firstName.trim(),
+      lastName: form.lastName.trim(),
+      role: form.role,
+    });
   };
 
   return (
     <Modal
       isOpen={isOpen}
       title="Edit User"
-      description="Update account role or email."
+      description="Update account name or role."
       confirmLabel="Save"
       onCancel={onClose}
       onConfirm={handleConfirm}
@@ -65,14 +76,22 @@ function EditUserModal({ user, isOpen, onClose, onSubmit, loading }) {
     >
       <div className="space-y-3">
         <Input
-          id="edit-user-email"
-          label="Email"
-          name="email"
-          type="email"
-          value={form.email}
+          id="edit-user-first-name"
+          label="First Name"
+          name="firstName"
+          value={form.firstName}
           onChange={handleChange}
-          error={errors.email}
-          aria-label="Edit user email"
+          error={errors.firstName}
+          aria-label="Edit user first name"
+        />
+        <Input
+          id="edit-user-last-name"
+          label="Last Name"
+          name="lastName"
+          value={form.lastName}
+          onChange={handleChange}
+          error={errors.lastName}
+          aria-label="Edit user last name"
         />
         <Select
           id="edit-user-role"

@@ -36,6 +36,12 @@ node_modules/
 
 # Python
 __pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Python
+__pycache__/
 *.py[cod]
 *$py.class
 
