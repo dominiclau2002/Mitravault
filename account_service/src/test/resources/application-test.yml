@@ -1,0 +1,47 @@
+spring.config.import: optional:file:.env[.properties]
+
+spring: 
+  application:
+    name: account-service
+    
+account-service:
+  security:
+    oauth2:
+      client:
+        registratiion:
+          cognito:
+            client-id: sljqgkijnvn5vfqre2cm0k0l6
+            client-secret: <client-secret>
+            scope: 
+                - openid
+                - phone
+                - email
+            # Spring Security by default uses a redirect-uri in the format: {baseUrl}/login/oauth2/code/{registrationId}
+            # For example: http://localhost:8080/login/oauth2/code/cognito
+            # See more: https://docs.spring.io/spring-security/reference/servlet/oauth2/login/core.html#oauth2login-sample-redirect-uri
+            redirect-uri: http://localhost:8080/
+        provider:
+          cognito:
+            issuer-uri: https://cognito-idp.us-east-1.amazonaws.com/us-east-1_8b0d6a3e-b5a9-4d2e-a0f8-f9c4c3b6c5d7
+            user-name-attribute: username
+    cognito:
+      issuer-uri: http://localhost:9999
+      audience: account-service
+      jwks-uri: http://localhost:9999/.well-known/jwks.json
+  log:
+      outbox:
+        batch-size: ${LOG_OUTBOX_BATCH_SIZE:50}
+        interval-ms: ${LOG_OUTBOX_INTERVAL_MS:5000}
+      sqs:
+        queue-url: ${LOG_SQS_QUEUE_URL:}
+        region: ${LOG_SQS_REGION:ap-southeast-1}
+        endpoint: ${LOG_SQS_ENDPOINT:}
+
+  dynamodb:
+    endpoint: http://localhost
+    port: 8000
+    secretAccessKey: dummySecret
+    accessKeyId: dummyID
+  
+  test: 
+    jwt-issue-url: http://localhost:9999/token?sub=agent-1&groups=AGENT&issuer=http://localhost:9999
