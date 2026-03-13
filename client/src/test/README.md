@@ -114,7 +114,10 @@ This document describes tests grouped by folder.
 | `updateClientWithPartialFieldsSucceeds` | Partial update (for example only `firstName`) merges with existing fields. |
 | `updateVerificationStatusDisallowsRegression` | State regression (for example `VERIFIED` -> `PENDING`) is rejected. |
 | `getClientAsWrongOwnerReturnsNotFound` | Wrong-owner AGENT lookup returns not found (ownership-scoped fetch). |
+| `getClientUsesReadCache` | Read path resolves ownership through cache-backed lookup. |
 | `getClientWithNonAgentRoleIsForbidden` | Non-AGENT role is forbidden for client-domain read access. |
+| `updateVerificationStatusEvictsCacheOnSuccess` | Verification status update evicts cached client entry. |
+| `deleteClientEvictsCache` | Delete operation evicts cached owned-client entry. |
 
 ### [`ClientApplicationServiceNameDobValidationTest`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceNameDobValidationTest.java)
 - **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientApplicationServiceNameDobValidationTest.java`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceNameDobValidationTest.java)
@@ -173,6 +176,26 @@ This document describes tests grouped by folder.
 ### [`ClientApplicationServiceTestSupport`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceTestSupport.java)
 - **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientApplicationServiceTestSupport.java`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceTestSupport.java)
 - **Purpose:** Shared test setup/fixtures for `ClientApplicationService` unit test classes.
+
+### [`ClientReadCacheCachingTest`](java/com/scrooge/clientservice/unit/service/ClientReadCacheCachingTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientReadCacheCachingTest.java`](java/com/scrooge/clientservice/unit/service/ClientReadCacheCachingTest.java)
+- **Purpose:** Validates cache hit behavior, cache eviction, and owner-scoped cache key isolation.
+
+| Test | Description |
+|---|---|
+| `repeatedReadUsesCacheAndHitsRepositoryOnce` | Repeated owned-client reads hit repository once and serve subsequent reads from cache. |
+| `evictForcesReloadFromRepository` | Explicit cache eviction causes next read to reload from repository. |
+| `ownerIsPartOfCacheKey` | Cache key includes owner context so one agent cannot reuse another agent's cache entry. |
+
+### [`LogOutboxPublisherTest`](java/com/scrooge/clientservice/unit/service/LogOutboxPublisherTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/LogOutboxPublisherTest.java`](java/com/scrooge/clientservice/unit/service/LogOutboxPublisherTest.java)
+- **Purpose:** Verifies outbox publisher batching, retry scheduling, and DLQ handoff behavior.
+
+| Test | Description |
+|---|---|
+| `publishesInSqsBatchesOfTenAndDeletesSuccessfulRows` | Publishes outbox rows in SQS batch calls (max 10 entries) and deletes successful rows. |
+| `failedRowsAreRetriedAndSaved` | Failed entries increment retry count, persist error, and schedule next attempt. |
+| `maxRetriesMovesMessageToDlqAndDeletesOutboxRow` | On retry exhaustion, message is sent to DLQ and removed from outbox. |
 
 ### [`OwnershipGuardTest`](java/com/scrooge/clientservice/unit/service/OwnershipGuardTest.java)
 - **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/OwnershipGuardTest.java`](java/com/scrooge/clientservice/unit/service/OwnershipGuardTest.java)

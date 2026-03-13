@@ -1,6 +1,8 @@
 package com.scrooge.clientservice.unit.service;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -21,6 +23,8 @@ import software.amazon.awssdk.services.sqs.model.BatchResultErrorEntry;
 import software.amazon.awssdk.services.sqs.model.SendMessageBatchRequest;
 import software.amazon.awssdk.services.sqs.model.SendMessageBatchResponse;
 import software.amazon.awssdk.services.sqs.model.SendMessageBatchResultEntry;
+import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
+import software.amazon.awssdk.services.sqs.model.SendMessageResponse;
 
 @ExtendWith(MockitoExtension.class)
 class LogOutboxPublisherTest {
@@ -41,7 +45,12 @@ class LogOutboxPublisherTest {
     void setUp() {
         logProperties = new LogProperties();
         logProperties.getSqs().setQueueUrl("http://localstack:4566/000000000000/client-audit-log");
+        logProperties.getSqs().setDlqQueueUrl("http://localstack:4566/000000000000/client-audit-log-dlq");
         logProperties.getOutbox().setBatchSize(25);
+        logProperties.getOutbox().setMaxRetries(3);
+        logProperties.getOutbox().setBackoffBaseMs(10);
+        logProperties.getOutbox().setBackoffMaxMs(50);
+        logProperties.getOutbox().setBackoffJitterRatio(0.0);
         publisher = new LogOutboxPublisher(outboxRepository, sqsClientProvider, logProperties);
         when(sqsClientProvider.getIfAvailable()).thenReturn(sqsClient);
     }
@@ -82,7 +91,37 @@ class LogOutboxPublisherTest {
         publisher.publishPending();
 
         verify(outboxRepository).delete(ok);
-        verify(outboxRepository).save(failed);
+        verify(outboxRepository).save(argThat(entity ->
+            entity.getId().equals(22L)
+                && entity.getRetryCount() == 1
+                && entity.getNextAttemptAt() != null
+                && entity.getLastError() != null
+                && entity.getLastError().contains("temporary sqs error")));
+    }
+
+    @Test
+    void maxRetriesMovesMessageToDlqAndDeletesOutboxRow() {
+        LogOutboxEntity failed = entity(31L);
+        failed.setRetryCount(2); // next failure reaches maxRetries=3
+        when(outboxRepository.findNextPendingBatch(25)).thenReturn(List.of(failed));
+        BatchResultErrorEntry failedEntry = BatchResultErrorEntry.builder()
+            .id("31")
+            .message("permanent failure")
+            .build();
+        SendMessageBatchResponse response = SendMessageBatchResponse.builder()
+            .failed(failedEntry)
+            .build();
+        when(sqsClient.sendMessageBatch(any(SendMessageBatchRequest.class))).thenReturn(response);
+        doReturn(SendMessageResponse.builder().messageId("m-1").build())
+            .when(sqsClient)
+            .sendMessage(any(SendMessageRequest.class));
+
+        publisher.publishPending();
+
+        verify(sqsClient).sendMessage(argThat((SendMessageRequest req) ->
+            req.queueUrl().equals("http://localstack:4566/000000000000/client-audit-log-dlq")
+                && req.messageBody() != null));
+        verify(outboxRepository).delete(failed);
     }
 
     private static SendMessageBatchResponse successResponse(Long... ids) {
