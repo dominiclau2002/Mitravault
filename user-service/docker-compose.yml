@@ -4,6 +4,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.dev
+    command: ["sh", "start.sh"]
     ports:
       - "8000:8000"
     volumes:
@@ -13,7 +14,8 @@ services:
       COGNITO_ENDPOINT: http://moto-server:5000
       COGNITO_JWKS_URI: http://cognito-simulator:9999/.well-known/jwks.json
       COGNITO_ISSUER_URI: http://cognito-simulator:9999
-      COGNITO_USER_POOL_ID: local_pool
+      # COGNITO_USER_POOL_ID is NOT set here — start.sh creates the pool in
+      # moto-server, captures the generated ID, and exports it before uvicorn starts.
       COGNITO_AUDIENCE: user-service
       COGNITO_SIMULATOR_URL: http://cognito-simulator:9999
       CORS_ORIGINS: http://localhost:5173,http://localhost:3000
@@ -46,3 +48,8 @@ services:
       dockerfile: Dockerfile
     ports:
       - "9999:9999"
+    environment:
+      # ISSUER must match COGNITO_ISSUER_URI in the app so tokens issued
+      # by this simulator pass the app's JWT issuer validation.
+      ISSUER: http://cognito-simulator:9999
+      AUDIENCE: user-service

@@ -1,6 +1,12 @@
+import os
 import uuid
 from datetime import datetime, timezone, timedelta
+from typing import Any
+
+import boto3
+from botocore.exceptions import ClientError
 from fastapi import HTTPException
+
 from src.models.user_entity import User, UserRole, UserStatus
 from src.models.user_schemas import (
     CreateUserRequest,
@@ -10,29 +16,26 @@ from src.models.user_schemas import (
     TokenClaims,
 )
 from src.repository import user_repo
-"""
-file imports from models and repository to perform the business logic
-"""
+from src import config
 
 # GDPR Article 5: retain user profiles for 2 years
 _RETENTION_YEARS = 2
 
-# reutrns current UTC time as ISO 8601 string eg. "2025-03-12T10:30:00+00:00"
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
-# returns time to live(expiry date) that is 2 years from now as an integer. This gets stored in db's ttl field
-# dynamo will auto delete this itme when that timestamp passes(gdpr art 5)
+
 def _ttl() -> int:
     expiry = datetime.now(timezone.utc) + timedelta(days=365 * _RETENTION_YEARS)
     return int(expiry.timestamp())
 
-# checks if caller has the required role. raises exception if doesn't
+
 def _require_roles(caller: TokenClaims, *allowed: UserRole) -> None:
     if caller.role not in allowed:
         raise HTTPException(status_code=403, detail="Insufficient permissions")
 
-# fetches a user if found else raise 404. logic used everywhere so abstract out for reusability
+
 def _get_or_404(user_id: str) -> User:
     user = user_repo.get_by_id(user_id)
     if not user:
@@ -41,24 +44,86 @@ def _get_or_404(user_id: str) -> User:
 
 
 def _guard_root_admin(target: User, action: str) -> None:
-    """Prevent any mutation on the ROOT_ADMIN account such as changing its role etc"""
+    """Prevent any mutation on the ROOT_ADMIN account."""
     if target.role == UserRole.ROOT_ADMIN:
         raise HTTPException(status_code=403, detail=f"Cannot {action} ROOT_ADMIN")
 
 
+# ── Cognito helpers ───────────────────────────────────────────────────────────
+
+def _get_cognito() -> Any:
+    """
+    Returns a boto3 cognito-idp client.
+    - In Docker (local dev): points to moto-server via COGNITO_ENDPOINT env var.
+    - In Lambda (production): COGNITO_ENDPOINT is unset; boto3 uses the real AWS
+      endpoint and resolves credentials from the Lambda execution role.
+    """
+    endpoint = os.environ.get("COGNITO_ENDPOINT", "")
+    kwargs: dict = {
+        "region_name": os.environ.get("AWS_REGION", config.AWS_REGION),
+    }
+    if endpoint:
+        # Local dev — moto-server requires explicit fake credentials
+        kwargs["endpoint_url"] = endpoint
+        kwargs["aws_access_key_id"] = "test"
+        kwargs["aws_secret_access_key"] = "test"
+    return boto3.client("cognito-idp", **kwargs)
+
+
+def _get_pool_id() -> str:
+    """
+    Read pool ID at call time (not at import time) so the unit test fixture
+    can override COGNITO_USER_POOL_ID after moto creates the pool, and
+    start.sh can export it before uvicorn starts.
+    """
+    return os.environ.get("COGNITO_USER_POOL_ID", config.COGNITO_USER_POOL_ID)
+
+
+# ── Service functions ─────────────────────────────────────────────────────────
+
 def create_user(body: CreateUserRequest, caller: TokenClaims) -> UserResponse:
     _require_roles(caller, UserRole.ROOT_ADMIN, UserRole.ADMIN)
 
-    # ADMIN can only create AGENTs — only ROOT_ADMIN can create ADMINs or ROOT_ADMINs
+    # ADMIN can only create AGENTs — only ROOT_ADMIN can create ADMINs
     if caller.role == UserRole.ADMIN and body.role != UserRole.AGENT:
         raise HTTPException(status_code=403, detail="Admins can only create agents")
 
     if user_repo.get_by_email(body.email):
         raise HTTPException(status_code=409, detail="Email already in use")
 
+    # ── Cognito: create identity + assign role group ──────────────────────────
+    cognito = _get_cognito()
+    pool_id = _get_pool_id()
+    try:
+        cog_response = cognito.admin_create_user(
+            UserPoolId=pool_id,
+            Username=body.email,
+            UserAttributes=[
+                {"Name": "email", "Value": body.email},
+                {"Name": "email_verified", "Value": "true"},
+            ],
+            MessageAction="SUPPRESS",  # no welcome email in dev
+        )
+    except ClientError as e:
+        code = e.response["Error"]["Code"]
+        if code == "UsernameExistsException":
+            raise HTTPException(status_code=409, detail="Email already in use")
+        raise HTTPException(status_code=500, detail=f"Cognito error: {code}")
+
+    # Use the Cognito-generated sub as userId so DynamoDB and Cognito stay in sync
+    attrs = {a["Name"]: a["Value"] for a in cog_response["User"]["Attributes"]}
+    user_id: str = attrs.get("sub", str(uuid.uuid4()))
+
+    cognito.admin_add_user_to_group(
+        UserPoolId=pool_id,
+        Username=body.email,
+        GroupName=body.role.value,
+    )
+
+    # ── DynamoDB: store profile ───────────────────────────────────────────────
     now = _now_iso()
     user = User(
-        userId=str(uuid.uuid4()),
+        userId=user_id,
         email=body.email,
         firstName=body.firstName,
         lastName=body.lastName,
@@ -76,10 +141,8 @@ def get_user(user_id: str, caller: TokenClaims) -> UserResponse:
     user = _get_or_404(user_id)
 
     if caller.role == UserRole.AGENT and caller.userId != user_id:
-        # Agents can only view their own profile
         raise HTTPException(status_code=403, detail="Agents can only view their own profile")
     if caller.role == UserRole.ADMIN and user.role == UserRole.ROOT_ADMIN:
-        # Admins cannot view ROOT_ADMIN profile
         raise HTTPException(status_code=403, detail="Insufficient permissions")
 
     return UserResponse.from_user(user)
@@ -88,7 +151,7 @@ def get_user(user_id: str, caller: TokenClaims) -> UserResponse:
 def list_users(caller: TokenClaims) -> list[UserResponse]:
     _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
     users = user_repo.get_all()
-    return [UserResponse.from_user(u) for u in users] # change the dynamodb obj to python obj for each user
+    return [UserResponse.from_user(u) for u in users]
 
 
 def update_user(user_id: str, body: UpdateUserRequest, caller: TokenClaims) -> UserResponse:
@@ -112,6 +175,20 @@ def change_role(user_id: str, body: ChangeRoleRequest, caller: TokenClaims) -> U
     target = _get_or_404(user_id)
     _guard_root_admin(target, "change the role of")
 
+    # ── Cognito: move user between groups ─────────────────────────────────────
+    cognito = _get_cognito()
+    pool_id = _get_pool_id()
+    cognito.admin_remove_user_from_group(
+        UserPoolId=pool_id,
+        Username=target.email,
+        GroupName=target.role.value,
+    )
+    cognito.admin_add_user_to_group(
+        UserPoolId=pool_id,
+        Username=target.email,
+        GroupName=body.role.value,
+    )
+
     updates = {"role": body.role.value, "updatedAt": _now_iso()}
     updated = user_repo.update(user_id, updates)
     if not updated:
@@ -124,6 +201,10 @@ def disable_user(user_id: str, caller: TokenClaims) -> UserResponse:
     target = _get_or_404(user_id)
     _guard_root_admin(target, "disable")
 
+    # ── Cognito: invalidate sessions + block new logins ───────────────────────
+    cognito = _get_cognito()
+    cognito.admin_disable_user(UserPoolId=_get_pool_id(), Username=target.email)
+
     updates = {"status": UserStatus.DISABLED.value, "updatedAt": _now_iso()}
     updated = user_repo.update(user_id, updates)
     if not updated:
@@ -133,7 +214,11 @@ def disable_user(user_id: str, caller: TokenClaims) -> UserResponse:
 
 def enable_user(user_id: str, caller: TokenClaims) -> UserResponse:
     _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
-    _get_or_404(user_id)
+    target = _get_or_404(user_id)
+
+    # ── Cognito: re-allow logins ──────────────────────────────────────────────
+    cognito = _get_cognito()
+    cognito.admin_enable_user(UserPoolId=_get_pool_id(), Username=target.email)
 
     updates = {"status": UserStatus.ACTIVE.value, "updatedAt": _now_iso()}
     updated = user_repo.update(user_id, updates)
@@ -146,6 +231,10 @@ def delete_user(user_id: str, caller: TokenClaims) -> None:
     _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
     target = _get_or_404(user_id)
     _guard_root_admin(target, "delete")
+
+    # ── Cognito: permanently remove identity ──────────────────────────────────
+    cognito = _get_cognito()
+    cognito.admin_delete_user(UserPoolId=_get_pool_id(), Username=target.email)
 
     deleted = user_repo.delete(user_id)
     if not deleted:

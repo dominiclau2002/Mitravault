@@ -1,25 +1,21 @@
 """
 Shared fixtures for unit tests.
 
-IMPORTANT: DYNAMODB_ENDPOINT must be cleared before tests run.
-Inside Docker, docker-compose sets DYNAMODB_ENDPOINT=http://dynamodb-local:8000.
+IMPORTANT: DYNAMODB_ENDPOINT and COGNITO_ENDPOINT must be cleared before tests run.
+Inside Docker, docker-compose sets these to real container URLs.
 moto cannot intercept boto3 calls sent to a real URL — it only intercepts calls
-to AWS standard endpoints. Clearing it forces boto3 to use AWS endpoint
+to AWS standard endpoints. Clearing them forces boto3 to use AWS endpoint
 resolution, which moto then intercepts in-process.
-
-user_repo._get_table() reads DYNAMODB_ENDPOINT from os.environ at call time
-(not from the cached config module) so this override takes effect immediately.
 """
 import os
 import pytest
 import boto3
 from moto import mock_aws
 
-# Force clear — docker-compose sets this; setdefault would not override it
+# Force clear — docker-compose sets these; setdefault would not override them
 os.environ["DYNAMODB_ENDPOINT"] = ""
 os.environ["COGNITO_ENDPOINT"] = ""
 os.environ.setdefault("COGNITO_JWKS_URI", "http://localhost:9999/.well-known/jwks.json")
-os.environ.setdefault("COGNITO_USER_POOL_ID", "us-east-1_testpool")
 os.environ.setdefault("COGNITO_AUDIENCE", "user-service")
 os.environ.setdefault("COGNITO_ISSUER_URI", "http://localhost:9999")
 os.environ.setdefault("AWS_REGION", "us-east-1")
@@ -31,10 +27,18 @@ os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
 
 @pytest.fixture
 def dynamodb_table():
-    """Creates the users table in moto and tears it down after each test."""
+    """
+    Creates the users table and a Cognito user pool + role groups in moto,
+    then tears everything down after each test.
+
+    Both DynamoDB and Cognito are mocked via mock_aws() so user_service.py's
+    boto3 calls (admin_create_user, admin_add_user_to_group, etc.) are
+    intercepted in-process — no Docker or real AWS needed.
+    """
     with mock_aws():
-        client = boto3.client("dynamodb", region_name="us-east-1")
-        client.create_table(
+        # ── DynamoDB ──────────────────────────────────────────────────────────
+        ddb_client = boto3.client("dynamodb", region_name="us-east-1")
+        ddb_client.create_table(
             TableName="users",
             KeySchema=[{"AttributeName": "userId", "KeyType": "HASH"}],
             AttributeDefinitions=[
@@ -50,8 +54,24 @@ def dynamodb_table():
                 }
             ],
         )
-        client.update_time_to_live(
+        ddb_client.update_time_to_live(
             TableName="users",
             TimeToLiveSpecification={"Enabled": True, "AttributeName": "ttl"},
         )
+
+        # ── Cognito ───────────────────────────────────────────────────────────
+        # Create a user pool in moto; moto generates the pool ID.
+        # Override COGNITO_USER_POOL_ID so user_service._get_pool_id() reads
+        # the correct ID at call time (not from the stale config module value).
+        cognito_client = boto3.client("cognito-idp", region_name="us-east-1")
+        pool_response = cognito_client.create_user_pool(PoolName="test-pool")
+        pool_id: str = pool_response["UserPool"]["Id"]
+        os.environ["COGNITO_USER_POOL_ID"] = pool_id
+
+        for group in ["AGENT", "ADMIN", "ROOT_ADMIN"]:
+            cognito_client.create_group(GroupName=group, UserPoolId=pool_id)
+
         yield
+
+        # Restore env so the override does not leak between test sessions
+        os.environ.pop("COGNITO_USER_POOL_ID", None)
