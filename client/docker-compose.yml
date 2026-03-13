@@ -31,6 +31,8 @@ services:
     container_name: scrooge-localstack
     ports:
       - "4566:4566"
+    volumes:
+      - ./localstack/init:/etc/localstack/init/ready.d
     environment:
       SERVICES: sqs
       AWS_DEFAULT_REGION: ap-southeast-1
@@ -53,20 +55,6 @@ services:
       timeout: 3s
       retries: 5
 
-  localstack-init:
-    image: public.ecr.aws/aws-cli/aws-cli:latest
-    container_name: scrooge-localstack-init
-    environment:
-      AWS_DEFAULT_REGION: ap-southeast-1
-    depends_on:
-      localstack:
-        condition: service_healthy
-    entrypoint: >
-      sh -c "
-        aws --endpoint-url=http://localstack:4566 sqs create-queue --queue-name client-audit-log
-        echo 'SQS queue created: http://localstack:4566/000000000000/client-audit-log'
-      "
-
   cognito-simulator:
     build: ../cognito-simulator
     container_name: scrooge-cognito-simulator
@@ -87,8 +75,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      localstack-init:
-        condition: service_completed_successfully
+      localstack:
+        condition: service_healthy
       cognito-simulator:
         condition: service_started
       redis:
@@ -101,6 +89,7 @@ services:
       DB_USERNAME: ${DB_USERNAME:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
       LOG_SQS_QUEUE_URL: http://localstack:4566/000000000000/client-audit-log
+      LOG_SQS_DLQ_QUEUE_URL: http://localstack:4566/000000000000/client-audit-log-dlq
       LOG_SQS_ENDPOINT: http://localstack:4566
       COGNITO_ISSUER_URI: http://cognito-simulator:9999
       COGNITO_JWKS_URI: http://cognito-simulator:9999/.well-known/jwks.json

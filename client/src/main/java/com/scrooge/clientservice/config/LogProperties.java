@@ -19,8 +19,12 @@ public class LogProperties {
 
     @Data
     public static class Outbox {
-        private int batchSize = 50;
-        private long intervalMs = 5000;
+        private int batchSize = 200;
+        private long intervalMs = 1000;
+        private int maxRetries = 8;
+        private long backoffBaseMs = 500;
+        private long backoffMaxMs = 60000;
+        private double backoffJitterRatio = 0.2;
     }
 
     /**
@@ -32,6 +36,8 @@ public class LogProperties {
     public static class Sqs {
         /** SQS queue URL. When empty, logging is disabled (no-op). */
         private String queueUrl = "";
+        /** Optional SQS DLQ URL for permanently failed messages. */
+        private String dlqQueueUrl = "";
         private String region = "ap-southeast-1";
         /** Endpoint override for LocalStack or custom SQS endpoint. */
         private String endpoint = "";

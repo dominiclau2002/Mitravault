@@ -13,10 +13,11 @@ End-to-end local test guide for the Client Service using REST endpoints and JWT 
 From the `client/` directory:
 
 ```bash
-docker compose up -d postgres adminer localstack localstack-init cognito-simulator redis
+docker compose up -d postgres adminer localstack cognito-simulator redis
 ```
 
 This starts PostgreSQL, LocalStack (SQS), Adminer, and the Cognito simulator.
+LocalStack startup hooks auto-create `client-audit-log` and `client-audit-log-dlq` queues.
 
 ## Step 2: Prepare environment
 
@@ -30,6 +31,7 @@ Ensure these are set for local usage:
 - `COGNITO_JWKS_URI=http://localhost:9999/.well-known/jwks.json`
 - `COGNITO_AUDIENCE=client-service`
 - `LOG_SQS_QUEUE_URL=http://localhost:4566/000000000000/client-audit-log`
+- `LOG_SQS_DLQ_QUEUE_URL=http://localhost:4566/000000000000/client-audit-log-dlq`
 - `LOG_SQS_ENDPOINT=http://localhost:4566`
 
 ## Step 3: Start the service

@@ -3,10 +3,12 @@ package com.scrooge.clientservice.service;
 import com.scrooge.clientservice.config.LogProperties;
 import com.scrooge.clientservice.entity.LogOutboxEntity;
 import com.scrooge.clientservice.repository.LogOutboxRepository;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -17,6 +19,7 @@ import software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.sqs.model.SendMessageBatchRequest;
 import software.amazon.awssdk.services.sqs.model.SendMessageBatchRequestEntry;
 import software.amazon.awssdk.services.sqs.model.SendMessageBatchResponse;
+import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 
 /**
  * Scheduled publisher for the transactional log outbox.
@@ -60,14 +63,14 @@ public class LogOutboxPublisher {
             return;
         }
 
-        // TODO: add max retry limit, exponential backoff + jitter, and deadletter queue
+        String dlqQueueUrl = logProperties.getSqs().getDlqQueueUrl();
         for (int offset = 0; offset < batch.size(); offset += SQS_BATCH_MAX) {
             List<LogOutboxEntity> slice = batch.subList(offset, Math.min(offset + SQS_BATCH_MAX, batch.size()));
-            publishSlice(queueUrl, sqsClient, slice);
+            publishSlice(queueUrl, dlqQueueUrl, sqsClient, slice);
         }
     }
 
-    private void publishSlice(String queueUrl, SqsClient sqsClient, List<LogOutboxEntity> slice) {
+    private void publishSlice(String queueUrl, String dlqQueueUrl, SqsClient sqsClient, List<LogOutboxEntity> slice) {
         Map<String, LogOutboxEntity> byEntryId = new HashMap<>();
         List<SendMessageBatchRequestEntry> entries = new ArrayList<>(slice.size());
         for (LogOutboxEntity entity : slice) {
@@ -93,24 +96,90 @@ public class LogOutboxPublisher {
                 response.failed().forEach(fail -> {
                     LogOutboxEntity entity = byEntryId.get(fail.id());
                     if (entity != null) {
-                        markFailed(entity, fail.message());
+                        markFailed(entity, fail.message(), dlqQueueUrl, sqsClient);
                     }
                 });
             }
         } catch (Exception e) {
             String message = e.getMessage();
             for (LogOutboxEntity entity : slice) {
-                markFailed(entity, message);
+                markFailed(entity, message, dlqQueueUrl, sqsClient);
             }
         }
     }
 
-    private void markFailed(LogOutboxEntity entity, String errorMessage) {
+    private void markFailed(LogOutboxEntity entity, String errorMessage, String dlqQueueUrl, SqsClient sqsClient) {
         int nextRetry = entity.getRetryCount() + 1;
         entity.setRetryCount(nextRetry);
-        String errMsg = errorMessage;
-        entity.setLastError(errMsg != null && errMsg.length() > 4096 ? errMsg.substring(0, 4096) : errMsg);
+
+        int maxRetries = Math.max(1, logProperties.getOutbox().getMaxRetries());
+        if (nextRetry >= maxRetries) {
+            if (dlqQueueUrl != null && !dlqQueueUrl.isBlank()) {
+                try {
+                    sqsClient.sendMessage(SendMessageRequest.builder()
+                        .queueUrl(dlqQueueUrl)
+                        .messageBody(entity.getPayload())
+                        .build());
+                    outboxRepository.delete(entity);
+                    log.error("Log outbox id={} reached max retries ({}), moved to DLQ", entity.getId(), nextRetry);
+                    return;
+                } catch (Exception dlqEx) {
+                    String combined = "max retries reached; DLQ publish failed: " + dlqEx.getMessage();
+                    entity.setLastError(trimError(combined));
+                }
+            } else {
+                entity.setLastError(trimError("max retries reached and DLQ queue URL is not configured"));
+            }
+        } else {
+            entity.setLastError(trimError(errorMessage));
+        }
+
+        long delayMs = computeBackoffWithJitterMs(nextRetry);
+        entity.setNextAttemptAt(Instant.now().plusMillis(delayMs));
         outboxRepository.save(entity);
-        log.warn("Failed to publish log outbox id={}, retry={}: {}", entity.getId(), nextRetry, errorMessage);
+        log.warn("Failed to publish log outbox id={}, retry={}, nextAttemptInMs={}: {}",
+            entity.getId(), nextRetry, delayMs, errorMessage);
+    }
+
+    private long computeBackoffWithJitterMs(int retryCount) {
+        long baseMs = Math.max(1L, logProperties.getOutbox().getBackoffBaseMs());
+        long maxMs = Math.max(baseMs, logProperties.getOutbox().getBackoffMaxMs());
+
+        int exponent = Math.max(0, retryCount - 1);
+        if (exponent > 30) {
+            exponent = 30;
+        }
+        long multiplier = 1L << exponent;
+
+        long exponentialDelay;
+        try {
+            exponentialDelay = Math.multiplyExact(baseMs, multiplier);
+        } catch (ArithmeticException overflow) {
+            exponentialDelay = Long.MAX_VALUE;
+        }
+        long boundedDelay = Math.min(maxMs, exponentialDelay);
+
+        double jitterRatio = logProperties.getOutbox().getBackoffJitterRatio();
+        if (jitterRatio < 0.0) {
+            jitterRatio = 0.0;
+        } else if (jitterRatio > 1.0) {
+            jitterRatio = 1.0;
+        }
+
+        long jitterRange = (long) (boundedDelay * jitterRatio);
+        if (jitterRange <= 0L) {
+            return boundedDelay;
+        }
+
+        long jitter = ThreadLocalRandom.current().nextLong(-jitterRange, jitterRange + 1);
+        long withJitter = boundedDelay + jitter;
+        return Math.max(0L, withJitter);
+    }
+
+    private String trimError(String errorMessage) {
+        if (errorMessage == null) {
+            return null;
+        }
+        return errorMessage.length() > 4096 ? errorMessage.substring(0, 4096) : errorMessage;
     }
 }
