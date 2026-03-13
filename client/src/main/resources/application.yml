@@ -44,8 +44,8 @@ client-service:
     client-ttl: ${CLIENT_CACHE_TTL:300s}
   log:
     outbox:
-      batch-size: ${LOG_OUTBOX_BATCH_SIZE:50}
-      interval-ms: ${LOG_OUTBOX_INTERVAL_MS:5000}
+      batch-size: ${LOG_OUTBOX_BATCH_SIZE:200}
+      interval-ms: ${LOG_OUTBOX_INTERVAL_MS:1000}
     sqs:
       queue-url: ${LOG_SQS_QUEUE_URL:}
       region: ${LOG_SQS_REGION:ap-southeast-1}
