@@ -211,3 +211,7 @@ Items tracked from codebase TODOs and known gaps:
   - [x] Expand security test coverage
 - Reassigning clients feature
   - [ ] subscribe to MQ for a message from user service to reassign the clients for a certain agent
+- Docs
+  - [ ] add in MQ stuff into docs
+  - [ ] determine if runbook and testing md files should be changed to be more concise / focused. They seem a little weird
+  - [ ] modify the section on AI help, put the exact rule I use
