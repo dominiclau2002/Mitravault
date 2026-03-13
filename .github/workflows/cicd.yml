@@ -7,15 +7,15 @@ on:
     branches: [ main, testing ]
 
 env:
-  AWS_REGION: ap-southeast-1        # change to your region
-  ECR_REPOSITORY: account-service   # change to your ECR repo name
+  AWS_REGION: ap-southeast-1        
+  ECR_REPOSITORY: account_service   
 
 jobs:
   test-account-service:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ./account-service # change to your service name
+        working-directory: ./account_service 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -32,7 +32,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('account-service/**/*.gradle*') }}
+          key: ${{ runner.os }}-gradle-${{ hashFiles('account_service/**/*.gradle*') }}
           restore-keys: ${{ runner.os }}-gradle-
 
       - name: Grant execute permission for Gradle
@@ -46,10 +46,13 @@ jobs:
         if: always()
         with:
           name: test-reports
-          path: account-service/build/reports/tests/test
+          path: account_service/build/reports/tests/test
 
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./account_service 
     needs: test-account-service
 
     steps:
