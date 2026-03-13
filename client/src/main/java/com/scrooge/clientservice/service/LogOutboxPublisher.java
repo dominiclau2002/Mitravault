@@ -6,7 +6,7 @@ import com.scrooge.clientservice.repository.LogOutboxRepository;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,10 +29,9 @@ import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@ConditionalOnBean(SqsClient.class)
 public class LogOutboxPublisher {
     private final LogOutboxRepository outboxRepository;
-    private final SqsClient sqsClient;
+    private final ObjectProvider<SqsClient> sqsClientProvider;
     private final LogProperties logProperties;
 
     @Scheduled(fixedDelayString = "${client-service.log.outbox.interval-ms:5000}")
@@ -40,6 +39,10 @@ public class LogOutboxPublisher {
     public void publishPending() {
         String queueUrl = logProperties.getSqs().getQueueUrl();
         if (queueUrl == null || queueUrl.isBlank()) {
+            return;
+        }
+        SqsClient sqsClient = sqsClientProvider.getIfAvailable();
+        if (sqsClient == null) {
             return;
         }
 
