@@ -115,6 +115,20 @@ Use this as the source of truth for ongoing implementation details and updated s
 - **Implication:**
   - Errors map to standard HTTP statuses.
 
+### DEC-019: Audit publish reliability uses transactional outbox with scheduled retries and DLQ fallback
+- **Date:** 2026-03-14
+- **Status:** active
+- **Decision:** Audit events are persisted to `log_outbox` in the same DB transaction as business writes, then asynchronously published to SQS with:
+  - batch send (`SendMessageBatch`)
+  - exponential backoff + jitter
+  - max retry cap
+  - DLQ forwarding on retry exhaustion
+  - due-time polling with `FOR UPDATE SKIP LOCKED` for multi-instance safety
+- **Implication:**
+  - Avoids data loss from DB commit/SQS publish partial failures.
+  - Prevents duplicate concurrent processing across service replicas.
+  - Requires monitoring for outbox backlog and DLQ volume.
+
 ## PRD alignment note
 
 Current architecture aligns with PRD on:

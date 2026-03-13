@@ -26,6 +26,7 @@ COGNITO_JWKS_URI=http://localhost:9999/.well-known/jwks.json
 COGNITO_AUDIENCE=client-service
 
 LOG_SQS_QUEUE_URL=http://localhost:4566/000000000000/client-audit-log
+LOG_SQS_DLQ_QUEUE_URL=http://localhost:4566/000000000000/client-audit-log-dlq
 LOG_SQS_ENDPOINT=http://localhost:4566
 LOG_SQS_REGION=ap-southeast-1
 
@@ -37,6 +38,14 @@ REDIS_PASSWORD=
 REDIS_TIMEOUT=2000ms
 REDIS_SSL=false
 CLIENT_CACHE_TTL=300s
+
+# Outbox publisher tuning
+LOG_OUTBOX_BATCH_SIZE=200
+LOG_OUTBOX_INTERVAL_MS=1000
+LOG_OUTBOX_MAX_RETRIES=8
+LOG_OUTBOX_BACKOFF_BASE_MS=500
+LOG_OUTBOX_BACKOFF_MAX_MS=60000
+LOG_OUTBOX_BACKOFF_JITTER_RATIO=0.2
 ```
 
 ## Start local dependencies and app
@@ -52,7 +61,7 @@ This starts local PostgreSQL, LocalStack (SQS), Cognito simulator, Redis, Admine
 From `client/`:
 
 ```powershell
-docker compose up -d postgres adminer localstack localstack-init cognito-simulator redis
+docker compose up -d postgres adminer localstack cognito-simulator redis
 mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
@@ -72,20 +81,22 @@ mvn test
 ## 2) AWS deployment and real service integration
 
 ## Architecture prerequisites
-- App runtime (ECS/Fargate, EKS, or EC2)
-- PostgreSQL (typically Amazon RDS for PostgreSQL)
+- App runtime (ECS)
+- PostgreSQL (Amaxon RDS)
+  - RDS port `5432`
 - Amazon Cognito User Pool
 - Amazon SQS queue for audit events
 - AWS Lambda consumer (for SQS to DynamoDB logging flow)
 - Amazon ElastiCache for Redis
+  - ElastiCache Redis port `6379`
 - CloudWatch logging and alarms
 
 ## Network and security prerequisites
 - Place app, RDS, and ElastiCache in private subnets.
 - Put ALB/API gateway in public subnet if internet-facing.
 - Allow app security group to reach:
-- RDS port `5432`
-- ElastiCache Redis port `6379`
+
+
 - SQS through IAM (no inbound SG rule needed)
 - Enforce TLS at ingress and for Redis in transit.
 
@@ -112,11 +123,16 @@ mvn test
 - `sqs:GetQueueUrl`
 4. Set service env vars:
 - `LOG_SQS_QUEUE_URL=https://sqs.<region>.amazonaws.com/<account_id>/<queue_name>`
+- `LOG_SQS_DLQ_QUEUE_URL=https://sqs.<region>.amazonaws.com/<account_id>/<dlq_name>`
 - `LOG_SQS_REGION=<region>`
 - Leave `LOG_SQS_ENDPOINT` empty in AWS.
 5. Optional publisher tuning:
-- `LOG_OUTBOX_BATCH_SIZE` (default `50`)
-- `LOG_OUTBOX_INTERVAL_MS` (default `5000`)
+- `LOG_OUTBOX_BATCH_SIZE` (default `200`)
+- `LOG_OUTBOX_INTERVAL_MS` (default `1000`)
+- `LOG_OUTBOX_MAX_RETRIES` (default `8`)
+- `LOG_OUTBOX_BACKOFF_BASE_MS` (default `500`)
+- `LOG_OUTBOX_BACKOFF_MAX_MS` (default `60000`)
+- `LOG_OUTBOX_BACKOFF_JITTER_RATIO` (default `0.2`)
 
 ## C) Integrate real ElastiCache (Redis)
 
