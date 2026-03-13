@@ -10,10 +10,10 @@ services:
      - "./docker/dynamodb:/home/dynamodblocal/data"
    working_dir: /home/dynamodblocal
 
-  cognito-simulator:
-    image: cognito-simulator:latest
-    container_name: cognito-simulator
-    ports:
-      - "9999:9999"
+  # cognito-simulator:
+  #   image: cognito-simulator:latest
+  #   container_name: cognito-simulator
+  #   ports:
+  #     - "9999:9999"
 
     

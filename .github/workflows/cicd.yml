@@ -38,6 +38,17 @@ jobs:
       - name: Grant execute permission for Gradle
         run: chmod +x gradlew
 
+      - name: set up cognito simulator
+        working-directory: ./cognito-simulator
+        run: |
+          npm ci # Install dependencies first
+          npm start & # Run in the background
+          npx wait-on http://localhost:9999 
+        
+      
+      - name: set up dynamodb local
+        run: docker-compose -f docker-compose.test.yml up --build -d
+
       - name: Run tests
         run: ./gradlew test
 
