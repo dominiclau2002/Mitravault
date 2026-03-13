@@ -52,6 +52,7 @@ public class ClientApplicationService {
     private final ClientRepository clientRepository;
     private final OwnershipGuard ownershipGuard;
     private final LogService logService;
+    private final ClientReadCache clientReadCache;
 
 
     @Transactional
@@ -73,7 +74,8 @@ public class ClientApplicationService {
         if (clientId == null) {
             throw new ValidationException("clientId is required");
         }
-        return loadOwnedClient(clientId, actor);
+        String agentId = requireAgent(actor);
+        return clientReadCache.getOwnedClient(agentId, clientId);
     }
 
     // only logs name change
@@ -85,7 +87,8 @@ public class ClientApplicationService {
             throw new ValidationException("clientId is required");
         }
         Long clientId = payload.getClientId();
-        ClientEntity client = loadOwnedClient(clientId, actor);
+        String agentId = requireAgent(actor);
+        ClientEntity client = loadOwnedClientFromDb(clientId, agentId);
 
         try {
             validateClientPayload(payload, true, clientId, true,
@@ -100,6 +103,7 @@ public class ClientApplicationService {
         String before = client.getFirstName() + " " + client.getLastName();
         copyClientFieldsForUpdate(payload, client);
         ClientEntity saved = clientRepository.save(client);
+        clientReadCache.evictOwnedClient(agentId, saved.getClientId());
         String after = saved.getFirstName() + " " + saved.getLastName();
         logService.log(LogCrudType.UPDATE, "name", before, after, actor.subject(), saved.getClientId());
         return saved.getClientId();
@@ -118,7 +122,8 @@ public class ClientApplicationService {
             throw new ValidationException("verificationStatus is required");
         }
 
-        ClientEntity client = loadOwnedClient(clientId, actor);
+        String agentId = requireAgent(actor);
+        ClientEntity client = loadOwnedClientFromDb(clientId, agentId);
 
         VerificationStatus current = client.getVerificationStatus();
         if (current != VerificationStatus.PENDING) {
@@ -130,6 +135,7 @@ public class ClientApplicationService {
 
         client.setVerificationStatus(newStatus);
         ClientEntity saved = clientRepository.save(client);
+        clientReadCache.evictOwnedClient(agentId, saved.getClientId());
         logService.log(
                 LogCrudType.UPDATE,
                 "verification_status",
@@ -145,18 +151,24 @@ public class ClientApplicationService {
         if (clientId == null) {
             throw new ValidationException("clientId is required");
         }
-        ClientEntity client = loadOwnedClient(clientId, actor);
+        String agentId = requireAgent(actor);
+        ClientEntity client = loadOwnedClientFromDb(clientId, agentId);
         clientRepository.delete(client);
+        clientReadCache.evictOwnedClient(agentId, clientId);
         logService.log(LogCrudType.DELETE, "client", "existing", null, actor.subject(), clientId);
         return true;
     }
 
     // Reason why return 404 instead of 403 is so that we dont leak existence of clientIds that dont belong to the actor
-    private ClientEntity loadOwnedClient(Long clientId, RequestActor actor) {
+    private String requireAgent(RequestActor actor) {
         if (actor == null || !actor.hasRole(UserRole.AGENT)) {
             throw new ForbiddenException("Role not permitted");
         }
-        return clientRepository.findByClientIdAndAgentId(clientId, actor.subject())
+        return actor.subject();
+    }
+
+    private ClientEntity loadOwnedClientFromDb(Long clientId, String agentId) {
+        return clientRepository.findByClientIdAndAgentId(clientId, agentId)
                 .orElseThrow(() -> new NotFoundException("Client not found"));
     }
 

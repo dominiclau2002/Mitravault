@@ -4,6 +4,17 @@ server:
 spring:
   application:
     name: client-service
+  cache:
+    type: ${CACHE_TYPE:redis}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      username: ${REDIS_USERNAME:}
+      password: ${REDIS_PASSWORD:}
+      timeout: ${REDIS_TIMEOUT:2000ms}
+      ssl:
+        enabled: ${REDIS_SSL:false}
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/scrooge_bank}
     username: ${DB_USERNAME:postgres}
@@ -29,6 +40,8 @@ management:
         enabled: true
 
 client-service:
+  cache:
+    client-ttl: ${CLIENT_CACHE_TTL:300s}
   log:
     outbox:
       batch-size: ${LOG_OUTBOX_BATCH_SIZE:50}

@@ -1,48 +1,169 @@
 # Client Service Runbook
 
-## Production checklist
-- Configure HTTPS termination at ingress/load balancer.
-- Provide PostgreSQL connection settings and verify connection pooling.
-- Provide SQS queue and IAM permissions for audit event publishing.
-- Ensure Lambda logging service is deployed to consume SQS and write to DynamoDB.
-- Set Cognito `issuer`, `audience`, and `jwks-uri`.
-- Enable centralized log aggregation and alerting.
+This runbook has two sections:
+1. Local run and validation.
+2. AWS deployment run and integration with real AWS services.
 
-## Health and readiness
-- Liveness: `GET /actuator/health/liveness`
-- Readiness: `GET /actuator/health/readiness`
-- General health: `GET /actuator/health`
+## 1) Local run and validation
 
-## Deployment notes
-- Service is stateless and can be horizontally scaled.
-- Run at least two instances across separate AZs.
-- Flyway migrations run on startup.
-- Audit flow: DB transaction writes business data + outbox record -> publisher sends to SQS -> Lambda writes to DynamoDB.
+## Prerequisites
+- Java 17+
+- Maven
+- Docker Desktop
+- `curl` or Postman
 
-## Audit logging (outbox pattern)
-- Every state-changing operation writes to `log_outbox` in the same DB transaction.
-- A scheduled publisher sends queued messages to SQS.
-- On publish failures, `retry_count` and `last_error` are updated for retry handling.
-- If `LOG_SQS_QUEUE_URL` is missing, publisher is disabled and events remain in outbox.
+## Configure `.env` for local
+Use local defaults in `.env`:
 
-## Dev setup for logging
-- Ensure queue exists in LocalStack.
-- Configure:
-- `LOG_SQS_QUEUE_URL`
-- `LOG_SQS_ENDPOINT=http://localhost:4566`
-- `LOG_SQS_ACCESS_KEY`
-- `LOG_SQS_SECRET_KEY`
-- Optional tuning:
-- `LOG_OUTBOX_BATCH_SIZE` (default 50)
-- `LOG_OUTBOX_INTERVAL_MS` (default 5000)
+```dotenv
+SPRING_PROFILES_ACTIVE=dev
+DB_URL=jdbc:postgresql://localhost:5432/scrooge_bank
+DB_USERNAME=postgres
+DB_PASSWORD=postgres
 
-## Security operations
-- Rotate Cognito app client credentials and signing keys per policy.
-- Enforce JWT validation on all `/api/v1/**` endpoints.
-- Monitor 401/403 rates and unusual token issuer/audience failures.
-- Keep audit payloads free of sensitive plaintext data.
+COGNITO_ISSUER_URI=http://localhost:9999
+COGNITO_JWKS_URI=http://localhost:9999/.well-known/jwks.json
+COGNITO_AUDIENCE=client-service
 
-## Business rules (operational guardrails)
+LOG_SQS_QUEUE_URL=http://localhost:4566/000000000000/client-audit-log
+LOG_SQS_ENDPOINT=http://localhost:4566
+LOG_SQS_REGION=ap-southeast-1
+
+CACHE_TYPE=redis
+REDIS_HOST=localhost
+REDIS_PORT=6379
+REDIS_USERNAME=
+REDIS_PASSWORD=
+REDIS_TIMEOUT=2000ms
+REDIS_SSL=false
+CLIENT_CACHE_TTL=300s
+```
+
+## Start local dependencies and app
+Run from `client/`:
+
+```powershell
+docker compose up --build
+```
+
+This starts local PostgreSQL, LocalStack (SQS), Cognito simulator, Redis, Adminer, and Client Service.
+
+## Optional: run app locally (infra only in Docker)
+From `client/`:
+
+```powershell
+docker compose up -d postgres adminer localstack localstack-init cognito-simulator redis
+mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
+```
+
+## Validate health
+- `GET http://localhost:8080/actuator/health`
+- `GET http://localhost:8080/actuator/health/liveness`
+- `GET http://localhost:8080/actuator/health/readiness`
+
+## Validate functional behavior
+- Follow endpoint checks in `docs/TESTING.md`.
+- Run tests:
+
+```powershell
+mvn test
+```
+
+## 2) AWS deployment and real service integration
+
+## Architecture prerequisites
+- App runtime (ECS/Fargate, EKS, or EC2)
+- PostgreSQL (typically Amazon RDS for PostgreSQL)
+- Amazon Cognito User Pool
+- Amazon SQS queue for audit events
+- AWS Lambda consumer (for SQS to DynamoDB logging flow)
+- Amazon ElastiCache for Redis
+- CloudWatch logging and alarms
+
+## Network and security prerequisites
+- Place app, RDS, and ElastiCache in private subnets.
+- Put ALB/API gateway in public subnet if internet-facing.
+- Allow app security group to reach:
+- RDS port `5432`
+- ElastiCache Redis port `6379`
+- SQS through IAM (no inbound SG rule needed)
+- Enforce TLS at ingress and for Redis in transit.
+
+## A) Integrate real Cognito
+
+1. Create/identify Cognito User Pool.
+2. Create App Client for the frontend or API caller.
+3. Ensure tokens include:
+- valid `iss` (pool issuer)
+- valid audience/client id value expected by this service
+- group/role claims containing `AGENT` for client-domain API access
+4. Set service env vars:
+- `COGNITO_ISSUER_URI=https://cognito-idp.<region>.amazonaws.com/<user_pool_id>`
+- `COGNITO_JWKS_URI=https://cognito-idp.<region>.amazonaws.com/<user_pool_id>/.well-known/jwks.json`
+- `COGNITO_AUDIENCE=<expected-client-id-or-audience>`
+
+## B) Integrate real SQS
+
+1. Create queue for audit events (example: `client-audit-log`).
+2. Create DLQ and redrive policy.
+3. Grant app IAM role permissions:
+- `sqs:SendMessage`
+- `sqs:GetQueueAttributes`
+- `sqs:GetQueueUrl`
+4. Set service env vars:
+- `LOG_SQS_QUEUE_URL=https://sqs.<region>.amazonaws.com/<account_id>/<queue_name>`
+- `LOG_SQS_REGION=<region>`
+- Leave `LOG_SQS_ENDPOINT` empty in AWS.
+5. Optional publisher tuning:
+- `LOG_OUTBOX_BATCH_SIZE` (default `50`)
+- `LOG_OUTBOX_INTERVAL_MS` (default `5000`)
+
+## C) Integrate real ElastiCache (Redis)
+
+1. Create ElastiCache for Redis cluster/replication group.
+2. Enable in-transit encryption and at-rest encryption.
+3. Configure auth token and ACL user if your Redis setup uses them.
+4. Allow app security group to connect to Redis endpoint on `6379`.
+5. Set service env vars:
+- `CACHE_TYPE=redis`
+- `REDIS_HOST=<elasticache-primary-endpoint>`
+- `REDIS_PORT=6379`
+- `REDIS_SSL=true`
+- `REDIS_USERNAME=<acl-username-if-used>`
+- `REDIS_PASSWORD=<auth-token-or-password-if-used>`
+- `REDIS_TIMEOUT=2000ms`
+- `CLIENT_CACHE_TTL=300s` (tune as needed)
+
+## D) Database and migration setup
+
+Set DB env vars:
+- `DB_URL=jdbc:postgresql://<rds-endpoint>:5432/<db_name>`
+- `DB_USERNAME=<db_user>`
+- `DB_PASSWORD=<db_password>`
+
+Flyway migrations run on startup. Ensure deployment role/user has required DDL/DML permissions.
+
+## E) Runtime deployment checklist
+
+- Deploy at least two service instances across AZs.
+- Configure autoscaling based on CPU/memory and request rate.
+- Use AWS Secrets Manager or SSM Parameter Store for secrets.
+- Enable centralized logs and metrics in CloudWatch.
+- Set alarms for:
+- API 5xx spikes
+- high p95/p99 latency
+- SQS publish failures/retry growth
+- Redis connection errors/timeouts
+
+## F) Post-deploy verification
+
+1. Health checks return UP on deployed endpoint.
+2. JWT-protected API calls succeed with valid AGENT token.
+3. Invalid/missing tokens are rejected (`401/403` behavior).
+4. Audit events appear in SQS and are consumed by Lambda.
+5. Cache-enabled reads show expected latency improvement and stable error rate.
+
+## Operational guardrails
 - Client-domain operations are AGENT ownership constrained.
-- Human ADMIN users are not permitted to call client-domain CRUD/verify APIs.
-- Disabled-agent reassignment is triggered asynchronously by User Service via SQS.
+- ADMIN role is not allowed for client CRUD/verify operations in this service.
+- Keep audit payloads free of sensitive plaintext fields.

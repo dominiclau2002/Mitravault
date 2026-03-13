@@ -13,8 +13,7 @@ End-to-end local test guide for the Client Service using REST endpoints and JWT 
 From the `client/` directory:
 
 ```bash
-cd client
-docker compose up -d
+docker compose up -d postgres adminer localstack localstack-init cognito-simulator redis
 ```
 
 This starts PostgreSQL, LocalStack (SQS), Adminer, and the Cognito simulator.

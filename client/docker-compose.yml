@@ -42,6 +42,17 @@ services:
       retries: 5
       start_period: 10s
 
+  redis:
+    image: redis:7-alpine
+    container_name: scrooge-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
   localstack-init:
     image: public.ecr.aws/aws-cli/aws-cli:latest
     container_name: scrooge-localstack-init
@@ -80,6 +91,8 @@ services:
         condition: service_completed_successfully
       cognito-simulator:
         condition: service_started
+      redis:
+        condition: service_healthy
     ports:
       - "8080:8080"
     environment:
@@ -97,5 +110,8 @@ services:
       AWS_SECRET_ACCESS_KEY: test
       AWS_REGION: ap-southeast-1
       SPRING_PROFILES_ACTIVE: dev
-    profiles:
-      - app
+      CACHE_TYPE: ${CACHE_TYPE:-none}
+      CLIENT_CACHE_TTL: ${CLIENT_CACHE_TTL:-300s}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_SSL: ${REDIS_SSL:-false}

@@ -60,7 +60,7 @@ Recommended full stack with Docker Compose (PostgreSQL, LocalStack, Cognito simu
 ```bash
 cd client
 cp .env.example .env
-docker compose --profile app up --build
+docker compose up --build
 ```
 
 Service URLs:
@@ -73,7 +73,7 @@ Alternative run mode (app local, infra in Docker):
 
 ```bash
 cd client
-docker compose up -d
+docker compose up -d postgres adminer localstack localstack-init cognito-simulator redis
 cp .env.example .env
 mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
@@ -188,6 +188,7 @@ Set production values for:
 - `COGNITO_ISSUER_URI`, `COGNITO_AUDIENCE`, `COGNITO_JWKS_URI`
 - `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`
 - `LOG_SQS_QUEUE_URL`, `LOG_SQS_ENDPOINT`, `LOG_SQS_ACCESS_KEY`, `LOG_SQS_SECRET_KEY`
+- Cache (ElastiCache Redis): `CACHE_TYPE=redis`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD`, `REDIS_SSL=true`, `CLIENT_CACHE_TTL`
 
 Use AWS-native secret management for all credentials and connection secrets.
 
@@ -202,7 +203,7 @@ Items tracked from codebase TODOs and known gaps:
   - [ ] Use SQS batch send for outbox publisher
   - [ ] Add max retries, exponential backoff + jitter, and DLQ handling
   - [ ] Add row locking strategy for outbox polling across multiple instances
-- [ ] Add caching with elasticache
+- [x] Add caching
 - Cognito
   - [ ] Add JWKS caching for production
   - [ ] Re-validate real Cognito token claim shape (`aud` vs `client_id`) during AWS integration and update validator/tests (especially `CognitoJwtValidatorTest`) if assumptions are incorrect

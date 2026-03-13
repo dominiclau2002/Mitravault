@@ -1,13 +1,18 @@
 package com.scrooge.clientservice.unit.service;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import com.scrooge.clientservice.entity.ClientEntity;
+import com.scrooge.clientservice.fault.NotFoundException;
 import com.scrooge.clientservice.repository.ClientRepository;
 import com.scrooge.clientservice.security.RequestActor;
 import com.scrooge.clientservice.security.UserRole;
 import com.scrooge.clientservice.service.ClientApplicationService;
+import com.scrooge.clientservice.service.ClientReadCache;
 import com.scrooge.clientservice.service.ClientCommand;
 import com.scrooge.clientservice.service.LogService;
 import com.scrooge.clientservice.service.OwnershipGuard;
@@ -25,11 +30,20 @@ abstract class ClientApplicationServiceTestSupport {
     @Mock
     protected LogService logService;
 
+    @Mock
+    protected ClientReadCache clientReadCache;
+
     protected ClientApplicationService service;
 
     @BeforeEach
     void setUpService() {
-        service = new ClientApplicationService(clientRepository, new OwnershipGuard(), logService);
+        service = new ClientApplicationService(clientRepository, new OwnershipGuard(), logService, clientReadCache);
+        lenient().when(clientReadCache.getOwnedClient(anyString(), anyLong())).thenAnswer(invocation -> {
+            String agentId = invocation.getArgument(0, String.class);
+            Long clientId = invocation.getArgument(1, Long.class);
+            return clientRepository.findByClientIdAndAgentId(clientId, agentId)
+                    .orElseThrow(() -> new NotFoundException("Client not found"));
+        });
     }
 
     protected RequestActor agentActor() {

@@ -97,6 +97,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         assertEquals(5L, id);
         assertEquals("Janet", existing.getFirstName());
         assertEquals("Doe", existing.getLastName());
+        verify(clientReadCache).evictOwnedClient("agent-123", 5L);
     }
 
     @Test
@@ -118,11 +119,57 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         when(clientRepository.findByClientIdAndAgentId(11L, "agent-456")).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class, () -> service.getClient(11L, actor));
+        verify(clientReadCache).getOwnedClient("agent-456", 11L);
+    }
+
+    @Test
+    void getClientUsesReadCache() {
+        RequestActor actor = new RequestActor("agent-123", EnumSet.of(UserRole.AGENT));
+        ClientEntity existing = new ClientEntity();
+        existing.setClientId(12L);
+        existing.setAgentId("agent-123");
+        when(clientRepository.findByClientIdAndAgentId(12L, "agent-123")).thenReturn(Optional.of(existing));
+
+        ClientEntity result = service.getClient(12L, actor);
+
+        assertEquals(12L, result.getClientId());
+        verify(clientReadCache).getOwnedClient("agent-123", 12L);
+        verify(clientRepository).findByClientIdAndAgentId(12L, "agent-123");
     }
 
     @Test
     void getClientWithNonAgentRoleIsForbidden() {
         RequestActor admin = new RequestActor("admin-1", EnumSet.of(UserRole.ADMIN));
         assertThrows(ForbiddenException.class, () -> service.getClient(11L, admin));
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    void updateVerificationStatusEvictsCacheOnSuccess() {
+        RequestActor actor = new RequestActor("agent-123", EnumSet.of(UserRole.AGENT));
+        ClientEntity existing = new ClientEntity();
+        existing.setClientId(13L);
+        existing.setAgentId("agent-123");
+        existing.setVerificationStatus(VerificationStatus.PENDING);
+        when(clientRepository.findByClientIdAndAgentId(13L, "agent-123")).thenReturn(Optional.of(existing));
+        when(clientRepository.save(any(ClientEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.updateVerificationStatus(13L, VerificationStatus.VERIFIED, actor);
+
+        verify(clientReadCache).evictOwnedClient("agent-123", 13L);
+    }
+
+    @Test
+    void deleteClientEvictsCache() {
+        RequestActor actor = new RequestActor("agent-123", EnumSet.of(UserRole.AGENT));
+        ClientEntity existing = new ClientEntity();
+        existing.setClientId(14L);
+        existing.setAgentId("agent-123");
+        when(clientRepository.findByClientIdAndAgentId(14L, "agent-123")).thenReturn(Optional.of(existing));
+
+        boolean deleted = service.deleteClient(14L, actor);
+
+        assertEquals(true, deleted);
+        verify(clientReadCache).evictOwnedClient("agent-123", 14L);
     }
 }
