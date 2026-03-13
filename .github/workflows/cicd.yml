@@ -2,9 +2,9 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [ main, testing ]
   pull_request:
-    branches: [ main, develop ]
+    branches: [ main, testing ]
 
 env:
   AWS_REGION: ap-southeast-1        # change to your region
