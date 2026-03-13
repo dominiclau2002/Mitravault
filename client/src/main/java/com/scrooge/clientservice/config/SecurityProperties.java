@@ -1,5 +1,6 @@
 package com.scrooge.clientservice.config;
 
+import java.time.Duration;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -13,6 +14,7 @@ public class SecurityProperties {
         private String issuerUri;
         private String audience;
         private String jwksUri;
+        private Duration jwksCacheTtl = Duration.ofMinutes(5);
     }
 
 }

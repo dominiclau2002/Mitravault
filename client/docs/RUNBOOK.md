@@ -24,6 +24,7 @@ DB_PASSWORD=postgres
 COGNITO_ISSUER_URI=http://localhost:9999
 COGNITO_JWKS_URI=http://localhost:9999/.well-known/jwks.json
 COGNITO_AUDIENCE=client-service
+COGNITO_JWKS_CACHE_TTL=300s
 
 LOG_SQS_QUEUE_URL=http://localhost:4566/000000000000/client-audit-log
 LOG_SQS_DLQ_QUEUE_URL=http://localhost:4566/000000000000/client-audit-log-dlq
@@ -112,6 +113,7 @@ mvn test
 - `COGNITO_ISSUER_URI=https://cognito-idp.<region>.amazonaws.com/<user_pool_id>`
 - `COGNITO_JWKS_URI=https://cognito-idp.<region>.amazonaws.com/<user_pool_id>/.well-known/jwks.json`
 - `COGNITO_AUDIENCE=<expected-client-id-or-audience>`
+- `COGNITO_JWKS_CACHE_TTL=300s` (tune based on key-rotation policy and latency goals)
 
 ## B) Integrate real SQS
 

@@ -209,7 +209,7 @@ Flow:
 ## Production deployment
 
 Set production values for:
-- `COGNITO_ISSUER_URI`, `COGNITO_AUDIENCE`, `COGNITO_JWKS_URI`
+- `COGNITO_ISSUER_URI`, `COGNITO_AUDIENCE`, `COGNITO_JWKS_URI`, `COGNITO_JWKS_CACHE_TTL`
 - `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`
 - `LOG_SQS_QUEUE_URL`, `LOG_SQS_DLQ_QUEUE_URL`, `LOG_SQS_ENDPOINT`, `LOG_SQS_ACCESS_KEY`, `LOG_SQS_SECRET_KEY`
 - Cache (ElastiCache Redis): `CACHE_TYPE=redis`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD`, `REDIS_SSL=true`, `CLIENT_CACHE_TTL`
@@ -229,7 +229,7 @@ Items tracked from codebase TODOs and known gaps:
   - [x] Add row locking strategy for outbox polling across multiple instances
 - [x] Add caching
 - Cognito
-  - [ ] Add JWKS caching for production
+  - [x] Add JWKS caching for production
   - [ ] Re-validate real Cognito token claim shape (`aud` vs `client_id`) during AWS integration and update validator/tests (especially `CognitoJwtValidatorTest`) if assumptions are incorrect
 - Security
   - [x] Add CI/CD pipeline (build/test/deploy)

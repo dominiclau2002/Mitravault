@@ -61,6 +61,14 @@ This document describes tests grouped by folder.
 | `validTokenCanAccessProtectedEndpoint` | Valid token can access protected endpoint (`200`). |
 | `validTokenCreateEndpointRespondsCreated` | Valid token can call create endpoint (`201`). |
 
+### [`CognitoJwtValidatorJwksCacheIntegrationTest`](java/com/scrooge/clientservice/integration/security/CognitoJwtValidatorJwksCacheIntegrationTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/integration/security/CognitoJwtValidatorJwksCacheIntegrationTest.java`](java/com/scrooge/clientservice/integration/security/CognitoJwtValidatorJwksCacheIntegrationTest.java)
+- **Purpose:** Validates real JWKS endpoint fetch behavior with cache TTL using a local in-process HTTP JWKS server.
+
+| Test | Description |
+|---|---|
+| `jwksIsFetchedOnceWithinTtlAndRefetchedAfterExpiry` | Two validations within TTL fetch JWKS once; after TTL expiry, JWKS is fetched again. |
+
 ## Unit
 
 ### `unit/security`
@@ -98,6 +106,16 @@ This document describes tests grouped by folder.
 | `fromJwtRejectsUnsupportedGroupsType` | Rejects JWT when `cognito:groups` has unsupported type. |
 | `fromJwtAcceptsCommaSeparatedGroupsWithWhitespaceAndBlankEntries` | Parses comma-separated groups with whitespace/blank entries correctly. |
 | `fromJwtAcceptsCollectionGroups` | Parses collection-based groups claim correctly. |
+
+### [`JwksTtlCacheTest`](java/com/scrooge/clientservice/unit/security/JwksTtlCacheTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/security/JwksTtlCacheTest.java`](java/com/scrooge/clientservice/unit/security/JwksTtlCacheTest.java)
+- **Purpose:** Verifies JWKS TTL cache behavior used by `NimbusJwtDecoder`.
+
+| Test | Description |
+|---|---|
+| `getWithLoaderUsesCachedValueWithinTtl` | Loader executes once and cached JWKS value is reused before TTL expiry. |
+| `getWithLoaderReloadsAfterTtlExpiry` | Expired entry is reloaded on next request. |
+| `zeroTtlBehavesAsNoCache` | Zero TTL disables storage and forces loader execution every read. |
 
 ### `unit/service`
 

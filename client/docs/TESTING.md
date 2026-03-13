@@ -30,6 +30,7 @@ Ensure these are set for local usage:
 - `COGNITO_ISSUER_URI=http://localhost:9999`
 - `COGNITO_JWKS_URI=http://localhost:9999/.well-known/jwks.json`
 - `COGNITO_AUDIENCE=client-service`
+- `COGNITO_JWKS_CACHE_TTL=300s`
 - `LOG_SQS_QUEUE_URL=http://localhost:4566/000000000000/client-audit-log`
 - `LOG_SQS_DLQ_QUEUE_URL=http://localhost:4566/000000000000/client-audit-log-dlq`
 - `LOG_SQS_ENDPOINT=http://localhost:4566`

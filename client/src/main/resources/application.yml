@@ -60,3 +60,4 @@ client-service:
       issuer-uri: ${COGNITO_ISSUER_URI:https://example.auth.us-east-1.amazoncognito.com}
       audience: ${COGNITO_AUDIENCE:client-service}
       jwks-uri: ${COGNITO_JWKS_URI:https://example.auth.us-east-1.amazoncognito.com/.well-known/jwks.json}
+      jwks-cache-ttl: ${COGNITO_JWKS_CACHE_TTL:300s}

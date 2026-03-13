@@ -9,6 +9,11 @@
       "name": "client-service.log.outbox",
       "type": "com.scrooge.clientservice.config.LogProperties$Outbox",
       "sourceType": "com.scrooge.clientservice.config.LogProperties"
+    },
+    {
+      "name": "client-service.security.cognito",
+      "type": "com.scrooge.clientservice.config.SecurityProperties$Cognito",
+      "sourceType": "com.scrooge.clientservice.config.SecurityProperties"
     }
   ],
   "properties": [
@@ -61,6 +66,11 @@
       "name": "client-service.log.outbox.backoff-jitter-ratio",
       "type": "java.lang.Double",
       "description": "Jitter ratio [0..1] applied to retry backoff delay."
+    },
+    {
+      "name": "client-service.security.cognito.jwks-cache-ttl",
+      "type": "java.time.Duration",
+      "description": "TTL for in-memory JWKS cache used by JWT signature validation."
     }
   ]
 }

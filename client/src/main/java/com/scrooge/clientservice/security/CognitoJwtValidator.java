@@ -5,15 +5,12 @@ import com.scrooge.clientservice.fault.UnauthorizedException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Collection;
-import java.util.concurrent.Callable;
 import java.util.EnumSet;
 import java.util.Objects;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
-import org.springframework.cache.Cache;
 import org.springframework.lang.NonNull;
-import org.springframework.lang.Nullable;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
@@ -38,9 +35,9 @@ public class CognitoJwtValidator {
         this.jwksUri = cognito.getJwksUri();
         this.expectedIssuer = cognito.getIssuerUri();
         log.info("CognitoJwtValidator using JWKS: {} | issuer: {}", jwksUri, expectedIssuer);
-        // Use no-op cache in dev so each request fetches fresh JWKS (avoids stale cache after key changes)
+        // Use TTL cache to reduce repeated JWKS fetches and outbound calls.
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwksUri)
-                .cache(noOpJwksCache())
+                .cache(new JwksTtlCache(cognito.getJwksCacheTtl()))
                 .build();
         OAuth2TokenValidator<Jwt> withIssuer = JwtValidators.createDefaultWithIssuer(expectedIssuer);
         OAuth2TokenValidator<Jwt> withAudience = audienceValidator(cognito.getAudience());
@@ -137,57 +134,6 @@ public class CognitoJwtValidator {
         if (value != null) {
             roles.add(UserRole.fromGroup(String.valueOf(value)));
         }
-    }
-
-    /** No-op cache so JWKS is fetched on every decode; avoids stale keys after cognito restart. */
-    private static Cache noOpJwksCache() {
-        return new Cache() {
-            @Override
-            @NonNull
-            public String getName() {
-                return "jwk-no-cache";
-            }
-
-            @Override
-            @NonNull
-            public Object getNativeCache() {
-                return this;
-            }
-
-            @Override
-            @Nullable
-            public Cache.ValueWrapper get(@NonNull Object key) {
-                return null;
-            }
-
-            @Override
-            @Nullable
-            public <T> T get(@NonNull Object key, @Nullable Class<T> type) {
-                return null;
-            }
-
-            @Override
-            public <T> T get(@NonNull Object key, @NonNull Callable<T> valueLoader) {
-                try {
-                    return valueLoader.call();
-                } catch (Exception e) {
-                    throw new org.springframework.cache.Cache.ValueRetrievalException(key, valueLoader, e);
-                }
-            }
-
-            @Override
-            public void put(@NonNull Object key, @Nullable Object value) {
-                // no-op: never store
-            }
-
-            @Override
-            public void evict(@NonNull Object key) {
-            }
-
-            @Override
-            public void clear() {
-            }
-        };
     }
 
     /** Parses iss claim from JWT payload (unverified) for diagnostic logging. */
