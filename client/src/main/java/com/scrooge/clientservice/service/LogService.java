@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scrooge.clientservice.entity.LogCrudType;
 import com.scrooge.clientservice.entity.LogOutboxEntity;
 import com.scrooge.clientservice.repository.LogOutboxRepository;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -23,9 +24,9 @@ public class LogService {
      * Persists an audit event to the outbox. Runs in the caller's transaction;
      * commits or rolls back with the business operation.
      */
-    public void log(LogCrudType type, String attribute, String beforeValue, String afterValue,
+    public void log(LogCrudType type, List<LogMessage.Change> changes,
                     String agentId, Long clientId) {
-        LogMessage message = LogMessage.of(type, attribute, beforeValue, afterValue, agentId, clientId);
+        LogMessage message = LogMessage.of(type, changes, agentId, clientId);
         try {
             String payload = objectMapper.writeValueAsString(message);
             outboxRepository.save(new LogOutboxEntity(payload));

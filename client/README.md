@@ -240,3 +240,4 @@ Items tracked from codebase TODOs and known gaps:
   - [ ] add in MQ stuff into docs
   - [ ] determine if runbook and testing md files should be changed to be more concise / focused. They seem a little weird
   - [ ] modify the section on AI help, put the exact rule I use
+  - [ ] ask about how the verification status is being updated

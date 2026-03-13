@@ -136,6 +136,8 @@ This document describes tests grouped by folder.
 | `getClientWithNonAgentRoleIsForbidden` | Non-AGENT role is forbidden for client-domain read access. |
 | `updateVerificationStatusEvictsCacheOnSuccess` | Verification status update evicts cached client entry. |
 | `deleteClientEvictsCache` | Delete operation evicts cached owned-client entry. |
+| `updateClientLogsInteractionEvenWhenNoFieldsChange` | Update interaction is logged even when payload causes no state change. |
+| `updateClientMasksPiiInLoggedChanges` | Update logs include changed fields with field-aware masking for PII values. |
 
 ### [`ClientApplicationServiceNameDobValidationTest`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceNameDobValidationTest.java)
 - **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientApplicationServiceNameDobValidationTest.java`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceNameDobValidationTest.java)
@@ -194,6 +196,20 @@ This document describes tests grouped by folder.
 ### [`ClientApplicationServiceTestSupport`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceTestSupport.java)
 - **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientApplicationServiceTestSupport.java`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceTestSupport.java)
 - **Purpose:** Shared test setup/fixtures for `ClientApplicationService` unit test classes.
+
+### [`PiiMaskerTest`](java/com/scrooge/clientservice/unit/service/PiiMaskerTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/PiiMaskerTest.java`](java/com/scrooge/clientservice/unit/service/PiiMaskerTest.java)
+- **Purpose:** Verifies field-based masking policy for audit-log payload values.
+
+| Test | Description |
+|---|---|
+| `masksNameKeepingFirstCharacter` | Name fields keep first character and mask remaining characters. |
+| `masksEmailWithFirstCharacterPerSectionAndFixedStars` | Email masking keeps first character of local/domain labels and masks remainder. |
+| `masksPhoneKeepingLastFourDigits` | Phone masking keeps last four digits and masks remaining digits. |
+| `fullyRedactsAddress` | Address fields are fully redacted. |
+| `masksDateOfBirthKeepingYearOnly` | Date of birth keeps year and redacts month/day. |
+| `leavesAllowedNonPiiFieldsRaw` | Allowed non-PII fields remain unmasked. |
+| `masksPostalCodeKeepingFirstTwoCharacters` | Postal code keeps first two characters and masks the rest. |
 
 ### [`ClientReadCacheCachingTest`](java/com/scrooge/clientservice/unit/service/ClientReadCacheCachingTest.java)
 - **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientReadCacheCachingTest.java`](java/com/scrooge/clientservice/unit/service/ClientReadCacheCachingTest.java)

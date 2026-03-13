@@ -11,8 +11,11 @@ import com.scrooge.clientservice.security.RequestActor;
 import com.scrooge.clientservice.security.UserRole;
 import java.time.LocalDate;
 import java.time.Period;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -65,7 +68,8 @@ public class ClientApplicationService {
         entity.setVerificationStatus(VerificationStatus.PENDING);
         copyClientFields(payload, entity);
         ClientEntity saved = clientRepository.saveAndFlush(entity);
-        logService.log(LogCrudType.CREATE, "client", null, "created", actor.subject(), saved.getClientId());
+        logService.log(LogCrudType.CREATE, List.of(),
+                actor.subject(), saved.getClientId());
         return saved.getClientId();
     }
 
@@ -75,12 +79,12 @@ public class ClientApplicationService {
             throw new ValidationException("clientId is required");
         }
         String agentId = requireAgent(actor);
-        return clientReadCache.getOwnedClient(agentId, clientId);
+        ClientEntity client = clientReadCache.getOwnedClient(agentId, clientId);
+        logService.log(LogCrudType.READ, List.of(),
+                actor.subject(), clientId);
+        return client;
     }
 
-    // only logs name change
-    // TODO: MODIFY THIS to be more descriptive, while hiding PII
-    // TODO: implement check such that if identical, dont log any change (check with UBS)
     @Transactional
     public Long updateClient(ClientCommand payload, RequestActor actor) {
         if (payload.getClientId() == null) {
@@ -100,12 +104,13 @@ public class ClientApplicationService {
                     payload.getPhone(), payload.getPostalCode(), payload.getCountry());
             throw e;
         }
-        String before = client.getFirstName() + " " + client.getLastName();
+        ClientEntity beforeSnapshot = cloneForAudit(client);
         copyClientFieldsForUpdate(payload, client);
         ClientEntity saved = clientRepository.save(client);
         clientReadCache.evictOwnedClient(agentId, saved.getClientId());
-        String after = saved.getFirstName() + " " + saved.getLastName();
-        logService.log(LogCrudType.UPDATE, "name", before, after, actor.subject(), saved.getClientId());
+        List<LogMessage.Change> changes = buildMaskedChanges(beforeSnapshot, saved);
+        logService.log(LogCrudType.UPDATE, changes,
+                actor.subject(), saved.getClientId());
         return saved.getClientId();
     }
 
@@ -138,9 +143,7 @@ public class ClientApplicationService {
         clientReadCache.evictOwnedClient(agentId, saved.getClientId());
         logService.log(
                 LogCrudType.UPDATE,
-                "verification_status",
-                current.name(),
-                newStatus.name(),
+                List.of(new LogMessage.Change(LogField.VERIFICATION_STATUS, current.name(), newStatus.name())),
                 actor.subject(),
                 saved.getClientId());
         return saved;
@@ -155,7 +158,8 @@ public class ClientApplicationService {
         ClientEntity client = loadOwnedClientFromDb(clientId, agentId);
         clientRepository.delete(client);
         clientReadCache.evictOwnedClient(agentId, clientId);
-        logService.log(LogCrudType.DELETE, "client", "existing", null, actor.subject(), clientId);
+        logService.log(LogCrudType.DELETE, List.of(),
+                actor.subject(), clientId);
         return true;
     }
 
@@ -322,6 +326,53 @@ public class ClientApplicationService {
 
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
+    }
+
+    private static ClientEntity cloneForAudit(ClientEntity source) {
+        ClientEntity copy = new ClientEntity();
+        copy.setClientId(source.getClientId());
+        copy.setAgentId(source.getAgentId());
+        copy.setVerificationStatus(source.getVerificationStatus());
+        copy.setFirstName(source.getFirstName());
+        copy.setLastName(source.getLastName());
+        copy.setDateOfBirth(source.getDateOfBirth());
+        copy.setGender(source.getGender());
+        copy.setEmail(source.getEmail());
+        copy.setPhone(source.getPhone());
+        copy.setAddress(source.getAddress());
+        copy.setCity(source.getCity());
+        copy.setState(source.getState());
+        copy.setCountry(source.getCountry());
+        copy.setPostalCode(source.getPostalCode());
+        return copy;
+    }
+
+    private static List<LogMessage.Change> buildMaskedChanges(ClientEntity before, ClientEntity after) {
+        List<LogMessage.Change> changes = new ArrayList<>();
+
+        addChange(changes, LogField.FIRST_NAME, before.getFirstName(), after.getFirstName());
+        addChange(changes, LogField.LAST_NAME, before.getLastName(), after.getLastName());
+        addChange(changes, LogField.DATE_OF_BIRTH, before.getDateOfBirth(), after.getDateOfBirth());
+        addChange(changes, LogField.GENDER, before.getGender(), after.getGender());
+        addChange(changes, LogField.EMAIL, before.getEmail(), after.getEmail());
+        addChange(changes, LogField.PHONE, before.getPhone(), after.getPhone());
+        addChange(changes, LogField.ADDRESS, before.getAddress(), after.getAddress());
+        addChange(changes, LogField.CITY, before.getCity(), after.getCity());
+        addChange(changes, LogField.STATE, before.getState(), after.getState());
+        addChange(changes, LogField.COUNTRY, before.getCountry(), after.getCountry());
+        addChange(changes, LogField.POSTAL_CODE, before.getPostalCode(), after.getPostalCode());
+
+        return changes;
+    }
+
+    private static void addChange(List<LogMessage.Change> changes, LogField field, Object before, Object after) {
+        if (Objects.equals(before, after)) {
+            return;
+        }
+        changes.add(new LogMessage.Change(
+                field,
+                PiiMasker.mask(field, before),
+                PiiMasker.mask(field, after)));
     }
 
     /**

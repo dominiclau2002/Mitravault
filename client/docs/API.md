@@ -1,6 +1,6 @@
 # Client Service API Documentation
 
-Static API reference for the REST Client Service. This document does not require the service to be running.
+Message queue schema for audit logging is documented at [Message Queue Schema](#message-queue-schema).
 
 ## Base URL
 
@@ -428,6 +428,136 @@ curl -X DELETE "http://localhost:8080/api/v1/clients/1" \
   "deleted": true
 }
 ```
+
+## Message Queue Schema
+
+Audit logs are published to SQS by Client Service via the outbox publisher.
+
+Current message shape:
+
+```json
+{
+  "id": "uuid",
+  "crudType": "CREATE|READ|UPDATE|DELETE",
+  "changes": [
+    {
+      "field": "firstName",
+      "before": "L**",
+      "after": "T**"
+    }
+  ],
+  "agentId": "agent-123",
+  "clientId": 42,
+  "eventTimestamp": "2026-03-14T10:11:12.123Z"
+}
+```
+
+Rules:
+- `CREATE`, `READ`, `DELETE`: `changes` is an empty array (`[]`).
+- `UPDATE`: changed attributes only; values are masked based on field policy.
+- Multiple changed fields are separate objects in `changes`, in deterministic order.
+- `eventTimestamp` is in ISO-8601 UTC format
+
+### Masking Strategy
+
+- Raw allowed (non-PII): `verificationStatus`, `agentId`, `clientId`, `gender`, `country`, `state`, `city`
+- Name fields (`firstName`, `lastName`): keep first letter, mask the rest
+  - `Lee` -> `L**`
+- Email: keep first letter of local/domain labels, fixed stars for the rest of each label
+  - `John.Tan@Gmail.COM` -> `J***@G***.COM`
+- Phone: keep last 4 digits, mask the rest with matching length
+  - `6591234567` -> `******4567`
+- Address: fully redacted
+  - `123 Main Street` -> `[REDACTED]`
+- Date of birth: keep year only
+  - `1999-04-21` -> `1999-**-**`
+- Postal code: keep first 2 characters, mask the rest
+  - `123456` -> `12****`
+
+Unknown fields default to full redaction (`[REDACTED]`).
+
+### Example Messages
+
+<details>
+  <summary>Create (no field-level changes)</summary>
+
+```json
+{
+  "id": "d3155d8e-3648-4be9-80f4-ebd9bc590b35",
+  "crudType": "CREATE",
+  "changes": [],
+  "agentId": "agent-1",
+  "clientId": 101,
+  "eventTimestamp": "2026-03-14T12:00:00Z"
+}
+```
+</details>
+
+<details>
+  <summary>Read (no field-level changes)</summary>
+
+```json
+{
+  "id": "1b44e6b6-f5aa-41ad-a6a7-2ec3b90af51c",
+  "crudType": "READ",
+  "changes": [],
+  "agentId": "agent-1",
+  "clientId": 101,
+  "eventTimestamp": "2026-03-14T12:01:00Z"
+}
+```
+</details>
+
+<details>
+  <summary>Update (multiple attributes, masked)</summary>
+
+```json
+{
+  "id": "c91fd465-a6e8-4ace-9520-07f46ca5be1a",
+  "crudType": "UPDATE",
+  "changes": [
+    {
+      "field": "firstName",
+      "before": "L**",
+      "after": "T**"
+    },
+    {
+      "field": "email",
+      "before": "j***@g***.com",
+      "after": "a***@g***.com"
+    },
+    {
+      "field": "phone",
+      "before": "******4567",
+      "after": "******9999"
+    },
+    {
+      "field": "address",
+      "before": "[REDACTED]",
+      "after": "[REDACTED]"
+    }
+  ],
+  "agentId": "agent-1",
+  "clientId": 101,
+  "eventTimestamp": "2026-03-14T12:02:00Z"
+}
+```
+</details>
+
+<details>
+  <summary>Delete (no field-level changes)</summary>
+
+```json
+{
+  "id": "e3858bc9-a9d9-4ca4-a374-931f41dbc523",
+  "crudType": "DELETE",
+  "changes": [],
+  "agentId": "agent-1",
+  "clientId": 101,
+  "eventTimestamp": "2026-03-14T12:03:00Z"
+}
+```
+</details>
 
 ## Quick Error Scenarios
 

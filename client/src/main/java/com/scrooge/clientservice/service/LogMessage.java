@@ -2,6 +2,7 @@ package com.scrooge.clientservice.service;
 
 import com.scrooge.clientservice.entity.LogCrudType;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * Payload sent to SQS for logging. The Lambda logging service consumes
@@ -10,25 +11,28 @@ import java.time.Instant;
 public record LogMessage(
         String id,
         String crudType,
-        String attributeName,
-        String beforeValue,
-        String afterValue,
+        List<Change> changes,
         String agentId,
         Long clientId,
         String eventTimestamp
 ) {
-    public static LogMessage of(LogCrudType type, String attribute, String beforeValue, String afterValue,
+    public static LogMessage of(LogCrudType type, List<Change> changes,
                                 String agentId, Long clientId) {
         Instant now = Instant.now();
         return new LogMessage(
                 java.util.UUID.randomUUID().toString(),
                 type.name(),
-                attribute,
-                beforeValue,
-                afterValue,
+                changes,
                 agentId,
                 clientId,
                 now.toString()
         );
+    }
+
+    public record Change(
+            LogField field,
+            String before,
+            String after
+    ) {
     }
 }
