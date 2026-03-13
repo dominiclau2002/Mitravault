@@ -43,6 +43,14 @@ For a step-by-step local verification flow (Docker, tokens, REST calls), see [do
 | [docs/ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md) | Design decisions |
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | Deployment and production operations |
 
+## Postman
+
+Postman assets are available in `client/postman/`.
+
+Import both files into Postman:
+- Collection: [postman/client-service.postman_collection.json](postman/client-service.postman_collection.json)
+- Environment: [postman/client-service.local.postman_environment.json](postman/client-service.local.postman_environment.json)
+
 ## Local setup
 
 All commands below are run from the `client/` directory.
@@ -199,7 +207,11 @@ Items tracked from codebase TODOs and known gaps:
   - [ ] Add JWKS caching for production
   - [ ] Re-validate real Cognito token claim shape (`aud` vs `client_id`) during AWS integration and update validator/tests (especially `CognitoJwtValidatorTest`) if assumptions are incorrect
 - Security
-  - [ ] Add CI/CD pipeline (build/test/deploy)
+  - [x] Add CI/CD pipeline (build/test/deploy)
   - [x] Expand security test coverage
 - Reassigning clients feature
   - [ ] subscribe to MQ for a message from user service to reassign the clients for a certain agent
+- Docs
+  - [ ] add in MQ stuff into docs
+  - [ ] determine if runbook and testing md files should be changed to be more concise / focused. They seem a little weird
+  - [ ] modify the section on AI help, put the exact rule I use

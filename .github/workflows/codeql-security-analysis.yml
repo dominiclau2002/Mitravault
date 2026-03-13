@@ -1,0 +1,48 @@
+name: CodeQL Security Analysis
+
+on:
+  # Analyze code changes for common security vulnerabilities.
+  pull_request:
+    paths:
+      - "client/**"
+      - "cognito-simulator/**"
+      - ".github/workflows/codeql-security-analysis.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "client/**"
+      - "cognito-simulator/**"
+      - ".github/workflows/codeql-security-analysis.yml"
+  # Allow manual run from Actions tab.
+  workflow_dispatch:
+
+permissions:
+  # Code scanning upload requires security-events write.
+  contents: read
+  security-events: write
+
+jobs:
+  analyze:
+    # Run CodeQL on Java (client service) and JavaScript (cognito simulator).
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [ "java-kotlin", "javascript-typescript" ]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+
+      # Auto-build works for this repository layout and keeps setup simple.
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v3
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
