@@ -25,9 +25,9 @@ account-service:
             issuer-uri: https://cognito-idp.us-east-1.amazonaws.com/us-east-1_8b0d6a3e-b5a9-4d2e-a0f8-f9c4c3b6c5d7
             user-name-attribute: username
     cognito:
-      issuer-uri: ${COGNITO_ISSUER_URI:https://example.auth.us-east-1.amazoncognito.com}
-      audience: ${COGNITO_AUDIENCE:account-service}
-      jwks-uri: ${COGNITO_JWKS_URI:https://example.auth.us-east-1.amazoncognito.com/.well-known/jwks.json}
+      issuer-uri: http://cognito-simulator:9999
+      audience: account-service
+      jwks-uri: http://cognito-simulator:9999/.well-known/jwks.json
   log:
       outbox:
         batch-size: ${LOG_OUTBOX_BATCH_SIZE:50}
@@ -42,3 +42,4 @@ account-service:
     port: 8000
     secretAccessKey: dummySecret
     accessKeyId: dummyID
+    testing: true

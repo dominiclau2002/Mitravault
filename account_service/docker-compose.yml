@@ -1,20 +1,21 @@
 services:
   dynamodb-local:
-   command: "-jar DynamoDBLocal.jar -sharedDb -dbPath ./data"
-   image: "amazon/dynamodb-local:latest"
-   container_name: dynamodb-local-account
-   user: root 
-   ports:
-     - "8000:8000"
-   volumes:
-     - "./docker/dynamodb:/home/dynamodblocal/data"
-   working_dir: /home/dynamodblocal
+    command: "-jar DynamoDBLocal.jar -sharedDb -dbPath ./data"
+    image: "amazon/dynamodb-local:latest"
+    container_name: dynamodb-local-account
+    user: root 
+    ports:
+      - "8000:8000"
+    volumes:
+      - "./docker/dynamodb:/home/dynamodblocal/data"
+    working_dir: /home/dynamodblocal
 
   cognito-simulator:
     image: cognito-simulator:latest
     container_name: cognito-simulator
     ports:
       - "9999:9999"
+
   account-service:
     build: .
     image: account_service:latest
@@ -24,4 +25,5 @@ services:
     depends_on:
       - dynamodb-local
       - cognito-simulator
-    
+    profiles:
+      - "app" # Assign to the app profile

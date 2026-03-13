@@ -11,6 +11,7 @@ public class DynamoDbProperties{
     private String accessKeyId;
     private String secretAccessKey;
     public int port;
+    boolean testing;
 
     public String getEndpoint() { return endpoint; }
     public void setEndpoint(String endpoint) { this.endpoint = endpoint; }
@@ -23,4 +24,7 @@ public class DynamoDbProperties{
 
     public int getPort() { return port;}
     public void setPort(int port) { this.port = port; }
+
+    public boolean isTesting() { return testing; }
+    public void setTesting(boolean testing) { this.testing = testing; }
 }
