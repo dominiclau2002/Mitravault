@@ -10,6 +10,8 @@ import com.scrooge.clientservice.security.RequestActor;
 import com.scrooge.clientservice.security.RequestActorResolver;
 import com.scrooge.clientservice.service.ClientApplicationService;
 import com.scrooge.clientservice.service.ClientCommand;
+import java.util.List;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -48,6 +50,14 @@ public class ClientController {
         RequestActor actor = actorFrom(authentication);
         ClientEntity entity = applicationService.getClient(clientId, actor);
         return toResponse(entity);
+    }
+
+    @GetMapping
+    public List<ClientResponse> getClients(JwtAuthenticationToken authentication) {
+        RequestActor actor = actorFrom(authentication);
+        return applicationService.getClients(actor).stream()
+                .map(ClientController::toResponse)
+                .toList();
     }
 
     @PatchMapping("/{clientId}")
@@ -119,7 +129,9 @@ public class ClientController {
         response.setLastName(entity.getLastName());
         response.setDateOfBirth(entity.getDateOfBirth());
         response.setGender(entity.getGender());
-        response.setEmail(entity.getEmail());
+        response.setEmail(entity.getEmail() == null
+                ? null
+                : entity.getEmail().toLowerCase(Locale.ROOT));
         response.setPhone(entity.getPhone());
         response.setAddress(entity.getAddress());
         response.setCity(entity.getCity());

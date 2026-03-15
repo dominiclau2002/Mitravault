@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.scrooge.clientservice.entity.ClientEntity;
 import com.scrooge.clientservice.repository.ClientRepository;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -93,6 +94,21 @@ class RepositoryIntegrationTest {
         assertFalse(clientRepository.existsByPhone("0000000000"));
         assertFalse(clientRepository.existsByPhoneAndClientIdNot("6591234567", saved.getClientId()));
         assertTrue(clientRepository.existsByPhoneAndClientIdNot("6591234567", saved.getClientId() + 1));
+    }
+
+    @Test
+    void findByAgentIdOrderByClientIdAscReturnsOnlyOwnedClientsInAscendingOrder() {
+        ClientEntity agentOneSecond = clientRepository.saveAndFlush(newClient("agent-1", "Beta", "Owner"));
+        ClientEntity agentTwo = clientRepository.saveAndFlush(newClient("agent-2", "Other", "Owner"));
+        ClientEntity agentOneFirst = clientRepository.saveAndFlush(newClient("agent-1", "Alpha", "Owner"));
+
+        List<ClientEntity> owned = clientRepository.findByAgentIdOrderByClientIdAsc("agent-1");
+
+        assertEquals(2, owned.size());
+        assertEquals(agentOneSecond.getAgentId(), owned.get(0).getAgentId());
+        assertEquals(agentOneFirst.getAgentId(), owned.get(1).getAgentId());
+        assertTrue(owned.get(0).getClientId() < owned.get(1).getClientId());
+        assertTrue(owned.stream().noneMatch(client -> client.getClientId().equals(agentTwo.getClientId())));
     }
 
     private static ClientEntity newClient(String agentId, String firstName, String lastName) {

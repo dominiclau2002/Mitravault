@@ -27,6 +27,7 @@ REST-based Spring Boot microservice for Scrooge Global Bank client profile manag
 | Method | Endpoint | Purpose |
 |---|---|---|
 | `POST` | `/api/v1/clients` | Create client (AGENT only) |
+| `GET` | `/api/v1/clients` | List all clients owned by authenticated AGENT |
 | `GET` | `/api/v1/clients/{clientId}` | Get one client (owner AGENT only) |
 | `PATCH` | `/api/v1/clients/{clientId}` | Partial update (owner AGENT only) |
 | `PUT` | `/api/v1/clients/{clientId}` | Full update semantics through same service validation |
@@ -133,11 +134,11 @@ Purpose: primary client profile and ownership data.
 
 Constraints:
 - PK: `client(client_id)`
-- Unique: `uq_client_email` on `email`
+- Unique: `uq_client_email_ci` on `LOWER(email)` (case-insensitive uniqueness)
 - Unique: `uq_client_phone` on `phone`
 
 Indexes:
-- `idx_client_agent_id` on `agent_id`
+- `idx_client_agent_id_client_id` on (`agent_id`, `client_id`)
 
 ### `log_outbox`
 
@@ -272,8 +273,24 @@ Use AWS-native secret management for all credentials and connection secrets.
 
 Items tracked from codebase TODOs and known gaps:
   - [ ] ask about how the verification status is being updated
-  - [ ] endpoint for fetching all clients that belong to this agent
+  - [x] endpoint for fetching all clients that belong to this agent
   - [ ] call the notification lambda to let clients know when things changed (created, updated, deleted, reassigned)
     - the lambda will then communicate with SES
+  - [ ] monitor index usage and prune unused indexes periodically
+    <details>
+    <summary>Implementation steps</summary>
+
+    1. Reset statistics at the start of an observation window:
+       - `SELECT pg_stat_reset();`
+    2. Run representative workload (normal traffic + batch jobs) for a fixed period.
+    3. Inspect index usage and size:
+       - Query `pg_stat_user_indexes` ordered by `idx_scan ASC`.
+    4. Identify candidates:
+       - zero-scan, non-PK, non-unique indexes after a representative window.
+    5. Validate before removal:
+       - check `EXPLAIN ANALYZE` for affected queries.
+    6. Drop only confirmed-unused indexes, one change at a time, then re-measure.
+
+    </details>
   - [x] implement lambda to check on all the DLQs across the different services
     - [x] each service to expose a metrics endpoint for the monitoring

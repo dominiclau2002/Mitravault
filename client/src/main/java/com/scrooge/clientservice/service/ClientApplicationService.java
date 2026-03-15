@@ -85,6 +85,16 @@ public class ClientApplicationService {
         return client;
     }
 
+    @Transactional(readOnly = true)
+    public List<ClientEntity> getClients(RequestActor actor) {
+        String agentId = requireAgent(actor);
+        List<ClientEntity> clients = clientRepository.findByAgentIdOrderByClientIdAsc(agentId);
+        for (ClientEntity client : clients) {
+            logService.log(LogCrudType.READ, List.of(), actor.subject(), client.getClientId());
+        }
+        return clients;
+    }
+
     @Transactional
     public Long updateClient(ClientCommand payload, RequestActor actor) {
         if (payload.getClientId() == null) {

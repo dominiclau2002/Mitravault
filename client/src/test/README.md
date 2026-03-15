@@ -13,6 +13,7 @@ This document describes tests grouped by folder.
 | Test | Description |
 |---|---|
 | `createClientReturnsCreatedIdResponse` | Create endpoint returns `201 Created` with `IdResponse`. |
+| `getClientsReturnsMappedOwnedClientResponses` | List endpoint returns mapped `ClientResponse` array for owned clients. |
 | `getClientReturnsMappedClientResponse` | Get endpoint maps `ClientEntity` to `ClientResponse` correctly. |
 | `patchClientReturnsUpdatedIdAndUsesPathClientId` | Patch endpoint returns updated id and uses path `clientId` in command mapping. |
 | `putClientReturnsUpdatedIdAndUsesPathClientId` | Put endpoint returns updated id and uses path `clientId` in command mapping. |
@@ -23,6 +24,9 @@ This document describes tests grouped by folder.
 | `createClientWithoutAuthenticationThrowsUnauthorized` | Missing authentication token is rejected as unauthorized. |
 | `getClientWithoutSubjectClaimThrowsUnauthorized` | Missing JWT `sub` claim is rejected for get endpoint mapping. |
 | `getClientWithoutRoleClaimThrowsUnauthorized` | Missing JWT `cognito:groups` claim is rejected for get endpoint mapping. |
+| `getClientsWithoutSubjectClaimThrowsUnauthorized` | Missing JWT `sub` claim is rejected for list endpoint mapping. |
+| `getClientsWithoutRoleClaimThrowsUnauthorized` | Missing JWT `cognito:groups` claim is rejected for list endpoint mapping. |
+| `getClientsWithoutAuthenticationThrowsUnauthorized` | Missing authentication is rejected for list endpoint mapping. |
 | `patchClientWithoutRoleClaimThrowsUnauthorized` | Missing JWT `cognito:groups` claim is rejected for patch endpoint mapping. |
 | `putClientWithoutSubjectClaimThrowsUnauthorized` | Missing JWT `sub` claim is rejected for put endpoint mapping. |
 | `deleteClientWithoutRoleClaimThrowsUnauthorized` | Missing JWT `cognito:groups` claim is rejected for delete endpoint mapping. |
@@ -40,6 +44,7 @@ This document describes tests grouped by folder.
 | `rejectsClientWithoutAgentId` | Client without `agent_id` is rejected (NOT NULL constraint). |
 | `findByClientIdAndAgentIdReturnsOwnedClient` | Ownership-aware finder returns record for matching `clientId` and `agentId`. |
 | `findByClientIdAndAgentIdEmptyForDifferentOwner` | Ownership-aware finder returns empty for non-owner agent id. |
+| `findByAgentIdOrderByClientIdAscReturnsOnlyOwnedClientsInAscendingOrder` | Owner list query returns only the requested agent's clients in ascending `clientId` order. |
 | `existsByEmailIgnoreCaseMatchesRegardlessOfCase` | Case-insensitive email existence checks work as expected. |
 | `existsByEmailIgnoreCaseAndClientIdNotExcludesSameClientId` | Duplicate email checks exclude current client id during updates. |
 | `existsByPhoneAndClientIdNotExcludesSameClientId` | Duplicate phone checks exclude current client id during updates. |
@@ -53,12 +58,15 @@ This document describes tests grouped by folder.
 | Test | Description |
 |---|---|
 | `apiEndpointWithoutTokenReturnsUnauthorized` | Protected API endpoint rejects requests without bearer token (`401`). |
+| `listEndpointWithoutTokenReturnsUnauthorized` | Owned-clients list endpoint rejects unauthenticated requests (`401`). |
 | `apiEndpointWithInvalidBearerTokenReturnsUnauthorized` | Invalid bearer token is rejected by resource server (`401`). |
 | `endpointWithMissingGroupsClaimReturnsUnauthorized` | Token missing `cognito:groups` is rejected as unauthorized. |
 | `endpointWithMissingSubjectClaimReturnsUnauthorized` | Token missing `sub` is rejected as unauthorized. |
 | `forbiddenFromServiceIsMappedTo403` | `ForbiddenException` from service maps to HTTP `403`. |
 | `notFoundFromServiceIsMappedTo404` | `NotFoundException` from service maps to HTTP `404`. |
 | `validTokenCanAccessProtectedEndpoint` | Valid token can access protected endpoint (`200`). |
+| `validTokenCanAccessOwnedListEndpoint` | Valid token can access owner-scoped list endpoint (`200`). |
+| `listForbiddenFromServiceIsMappedTo403` | `ForbiddenException` from service maps to HTTP `403` for list endpoint. |
 | `validTokenCreateEndpointRespondsCreated` | Valid token can call create endpoint (`201`). |
 
 ### [`CognitoJwtValidatorJwksCacheIntegrationTest`](java/com/scrooge/clientservice/integration/security/CognitoJwtValidatorJwksCacheIntegrationTest.java)
@@ -149,7 +157,11 @@ This document describes tests grouped by folder.
 | `updateVerificationStatusDisallowsRegression` | State regression (for example `VERIFIED` -> `PENDING`) is rejected. |
 | `getClientAsWrongOwnerReturnsNotFound` | Wrong-owner AGENT lookup returns not found (ownership-scoped fetch). |
 | `getClientUsesReadCache` | Read path resolves ownership through cache-backed lookup. |
+| `getClientsReturnsOwnedClientsInRepositoryOrderAndLogsEachRead` | List read returns owner-scoped clients and emits one read log per returned client. |
+| `getClientsWithNoOwnedClientsReturnsEmptyWithoutLogging` | Empty owner list returns an empty array and does not emit read logs. |
 | `getClientWithNonAgentRoleIsForbidden` | Non-AGENT role is forbidden for client-domain read access. |
+| `getClientsWithNonAgentRoleIsForbidden` | Non-AGENT role is forbidden for owner-scoped list reads. |
+| `getClientsWithNullActorIsForbidden` | Null actor context is rejected for owner-scoped list reads. |
 | `updateVerificationStatusEvictsCacheOnSuccess` | Verification status update evicts cached client entry. |
 | `deleteClientEvictsCache` | Delete operation evicts cached owned-client entry. |
 | `updateClientLogsInteractionEvenWhenNoFieldsChange` | Update interaction is logged even when payload causes no state change. |

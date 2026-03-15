@@ -17,6 +17,7 @@ Message queue schemas are documented at [Message Queue Schemas](#message-queue-s
   - `iss` must match service configuration (`COGNITO_ISSUER_URI`).
 - Access rules:
   - `POST /api/v1/clients`: `AGENT` only.
+  - `GET /api/v1/clients`: owner `AGENT` only (returns clients where `jwt.sub == client.agent_id`).
   - Read/update/delete/verify endpoints: owner `AGENT` only (`jwt.sub == client.agent_id`).
 - Public endpoints:
   - `GET /actuator/health`
@@ -204,7 +205,56 @@ curl -X POST "http://localhost:8080/api/v1/clients" \
 
 </details>
 
-## 2) Get Client
+## 2) List My Clients
+
+- Method: `GET`
+- Path: `/api/v1/clients`
+- Auth: required, owner `AGENT` only
+- Success:
+  - `200 OK`
+  - body: `ClientResponse[]` (ordered by `clientId` ascending)
+
+Possible errors:
+- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`, missing `sub`/`cognito:groups`.
+- `403 FORBIDDEN`: authenticated role not permitted for client-domain read (for example non-AGENT).
+- `500 INTERNAL_SERVER_ERROR`: unexpected server failure.
+
+<details>
+  <summary>cURL example</summary>
+
+```bash
+curl -X GET "http://localhost:8080/api/v1/clients" \
+  -H "Authorization: Bearer <token>"
+```
+
+</details>
+
+<details>
+  <summary>Response body example</summary>
+
+```json
+[
+  {
+    "clientId": 1,
+    "firstName": "Jane",
+    "lastName": "Doe",
+    "dateOfBirth": "1995-02-10",
+    "gender": "Female",
+    "email": "jane.doe@example.com",
+    "phone": "6591234567",
+    "address": "1 Market Street",
+    "city": "Singapore",
+    "state": "Central",
+    "country": "Singapore",
+    "postalCode": "048946",
+    "verificationStatus": "PENDING"
+  }
+]
+```
+
+</details>
+
+## 3) Get Client
 
 - Method: `GET`
 - Path: `/api/v1/clients/{clientId}`
@@ -239,7 +289,7 @@ curl -X GET "http://localhost:8080/api/v1/clients/1" \
 
 </details>
 
-## 3) Patch Client (Partial Update)
+## 4) Patch Client (Partial Update)
 
 - Method: `PATCH`
 - Path: `/api/v1/clients/{clientId}`
@@ -287,7 +337,7 @@ curl -X PATCH "http://localhost:8080/api/v1/clients/1" \
 
 </details>
 
-## 4) Put Client
+## 5) Put Client
 
 - Method: `PUT`
 - Path: `/api/v1/clients/{clientId}`
@@ -352,7 +402,7 @@ curl -X PUT "http://localhost:8080/api/v1/clients/1" \
 
 </details>
 
-## 5) Update Verification Status
+## 6) Update Verification Status
 
 - Method: `PATCH`
 - Path: `/api/v1/clients/{clientId}/verify`
@@ -397,7 +447,7 @@ curl -X PATCH "http://localhost:8080/api/v1/clients/2/verify" \
 
 </details>
 
-## 6) Delete Client
+## 7) Delete Client
 
 - Method: `DELETE`
 - Path: `/api/v1/clients/{clientId}`

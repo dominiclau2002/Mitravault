@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.scrooge.clientservice.entity.ClientEntity;
@@ -153,9 +154,51 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
     }
 
     @Test
+    void getClientsReturnsOwnedClientsInRepositoryOrderAndLogsEachRead() {
+        RequestActor actor = new RequestActor("agent-123", EnumSet.of(UserRole.AGENT));
+        ClientEntity first = new ClientEntity();
+        first.setClientId(2L);
+        first.setAgentId("agent-123");
+        ClientEntity second = new ClientEntity();
+        second.setClientId(7L);
+        second.setAgentId("agent-123");
+        when(clientRepository.findByAgentIdOrderByClientIdAsc("agent-123")).thenReturn(List.of(first, second));
+
+        List<ClientEntity> result = service.getClients(actor);
+
+        assertEquals(2, result.size());
+        assertEquals(2L, result.get(0).getClientId());
+        assertEquals(7L, result.get(1).getClientId());
+        verify(logService).log(LogCrudType.READ, List.of(), "agent-123", 2L);
+        verify(logService).log(LogCrudType.READ, List.of(), "agent-123", 7L);
+    }
+
+    @Test
+    void getClientsWithNoOwnedClientsReturnsEmptyWithoutLogging() {
+        RequestActor actor = new RequestActor("agent-123", EnumSet.of(UserRole.AGENT));
+        when(clientRepository.findByAgentIdOrderByClientIdAsc("agent-123")).thenReturn(List.of());
+
+        List<ClientEntity> result = service.getClients(actor);
+
+        assertEquals(0, result.size());
+        verifyNoInteractions(logService);
+    }
+
+    @Test
     void getClientWithNonAgentRoleIsForbidden() {
         RequestActor admin = new RequestActor("admin-1", EnumSet.of(UserRole.ADMIN));
         assertThrows(ForbiddenException.class, () -> service.getClient(11L, admin));
+    }
+
+    @Test
+    void getClientsWithNonAgentRoleIsForbidden() {
+        RequestActor admin = new RequestActor("admin-1", EnumSet.of(UserRole.ADMIN));
+        assertThrows(ForbiddenException.class, () -> service.getClients(admin));
+    }
+
+    @Test
+    void getClientsWithNullActorIsForbidden() {
+        assertThrows(ForbiddenException.class, () -> service.getClients(null));
     }
 
     @Test

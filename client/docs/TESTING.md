@@ -60,7 +60,16 @@ Expected: `201 Created` with JSON:
 
 Save `clientId`.
 
-## Step 3: Get the client
+## Step 3: List my clients
+
+```bash
+curl -X GET "http://localhost:8080/api/v1/clients" \
+  -H "Authorization: Bearer $AGENT_TOKEN"
+```
+
+Expected: `200 OK` with an array response that includes the created `clientId`.
+
+## Step 4: Get the client
 
 ```bash
 curl -X GET "http://localhost:8080/api/v1/clients/1" \
@@ -69,7 +78,7 @@ curl -X GET "http://localhost:8080/api/v1/clients/1" \
 
 Expected: `200 OK` with client JSON and `verificationStatus = PENDING`.
 
-## Step 4: Partial update (PATCH)
+## Step 5: Partial update (PATCH)
 
 ```bash
 curl -X PATCH "http://localhost:8080/api/v1/clients/1" \
@@ -87,7 +96,7 @@ Expected: `200 OK` with JSON:
 {"id": 1}
 ```
 
-## Step 5: Verification status update (`/verify`)
+## Step 6: Verification status update (`/verify`)
 
 ```bash
 curl -X PATCH "http://localhost:8080/api/v1/clients/1/verify" \
@@ -100,7 +109,7 @@ curl -X PATCH "http://localhost:8080/api/v1/clients/1/verify" \
 
 Expected: `200 OK` and response JSON with `verificationStatus = VERIFIED`.
 
-## Step 6: Delete client
+## Step 7: Delete client
 
 ```bash
 curl -X DELETE "http://localhost:8080/api/v1/clients/1" \
@@ -136,6 +145,7 @@ Use the reassignment validation flow in [RUNBOOK.md](./RUNBOOK.md), section `Val
 | Endpoint | URL |
 |---|---|
 | Create client | `POST http://localhost:8080/api/v1/clients` |
+| List my clients | `GET http://localhost:8080/api/v1/clients` |
 | Get client | `GET http://localhost:8080/api/v1/clients/{clientId}` |
 | Patch client | `PATCH http://localhost:8080/api/v1/clients/{clientId}` |
 | Put client | `PUT http://localhost:8080/api/v1/clients/{clientId}` |

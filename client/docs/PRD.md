@@ -212,6 +212,7 @@ State regression is not allowed.
 | Operation    | Description                 | Ownership Enforcement                         |
 | ------------ | --------------------------- | --------------------------------------------- |
 | CreateClient | Create a new client profile | **AGENT only** -> agent_id set to jwt.sub |
+| ListMyClients | Retrieve all clients owned by caller | AGENT -> only clients where `client.agent_id == jwt.sub` |
 | GetClient    | Retrieve client details     | AGENT -> only if owns client |
 | UpdateClient | Modify client details       | AGENT -> only if owns client |
 | DeleteClient | Delete client profile       | AGENT -> only if owns client |
@@ -228,7 +229,7 @@ For role = AGENT:
 if operation == CreateClient:
     set client.agent_id = jwt.sub  (always; agent_id cannot be null)
 
-if operation in (GetClient, UpdateClient, DeleteClient):
+if operation in (ListMyClients, GetClient, UpdateClient, DeleteClient):
     allow only if client.agent_id == jwt.sub
     otherwise return HTTP 403 Forbidden
 ```

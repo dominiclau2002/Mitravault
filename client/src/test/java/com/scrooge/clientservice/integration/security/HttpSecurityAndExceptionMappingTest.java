@@ -53,6 +53,12 @@ class HttpSecurityAndExceptionMappingTest {
     }
 
     @Test
+    void listEndpointWithoutTokenReturnsUnauthorized() throws Exception {
+        mockMvc.perform(get("/api/v1/clients"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void apiEndpointWithInvalidBearerTokenReturnsUnauthorized() throws Exception {
         when(jwtDecoder.decode("bad-token")).thenThrow(new BadJwtException("bad token"));
 
@@ -92,6 +98,16 @@ class HttpSecurityAndExceptionMappingTest {
     }
 
     @Test
+    void listForbiddenFromServiceIsMappedTo403() throws Exception {
+        when(jwtDecoder.decode("agent-token")).thenReturn(agentJwt());
+        when(service.getClients(any())).thenThrow(new ForbiddenException("Role not permitted"));
+
+        mockMvc.perform(get("/api/v1/clients")
+                        .header("Authorization", "Bearer agent-token"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void notFoundFromServiceIsMappedTo404() throws Exception {
         when(jwtDecoder.decode("agent-token")).thenReturn(agentJwt());
         when(service.getClient(eq(1L), any())).thenThrow(new NotFoundException("Client not found"));
@@ -107,6 +123,16 @@ class HttpSecurityAndExceptionMappingTest {
         when(service.getClient(eq(1L), any())).thenReturn(sampleEntity(1L));
 
         mockMvc.perform(get("/api/v1/clients/1")
+                        .header("Authorization", "Bearer agent-token"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void validTokenCanAccessOwnedListEndpoint() throws Exception {
+        when(jwtDecoder.decode("agent-token")).thenReturn(agentJwt());
+        when(service.getClients(any())).thenReturn(List.of(sampleEntity(1L), sampleEntity(2L)));
+
+        mockMvc.perform(get("/api/v1/clients")
                         .header("Authorization", "Bearer agent-token"))
                 .andExpect(status().isOk());
     }
