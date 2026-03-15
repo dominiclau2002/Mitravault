@@ -19,7 +19,11 @@ on:
 
 permissions:
   contents: read
+  actions: read
   security-events: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
   analyze-client:

@@ -9,6 +9,7 @@ on:
 env:
   AWS_REGION: ap-southeast-1        
   ECR_REPOSITORY: account_service   
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
   test-account-service:

@@ -24,6 +24,9 @@ permissions:
   # Default least-privilege permission for all jobs.
   contents: read
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
 jobs:
   unit-tests:
     # Continuous Integration: run unit tests only.
