@@ -3,17 +3,9 @@ package com.scrooge.clientservice.security;
 import com.scrooge.clientservice.config.SecurityProperties;
 import com.scrooge.clientservice.fault.UnauthorizedException;
 import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.Collection;
-import java.util.concurrent.Callable;
 import java.util.EnumSet;
-import java.util.Objects;
-import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
-import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
-import org.springframework.cache.Cache;
-import org.springframework.lang.NonNull;
-import org.springframework.lang.Nullable;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
@@ -29,7 +21,6 @@ import org.slf4j.LoggerFactory;
 public class CognitoJwtValidator {
     private static final Logger log = LoggerFactory.getLogger(CognitoJwtValidator.class);
     private final JwtDecoder jwtDecoder;
-    private final String expectedAudience;
     private final String expectedIssuer;
     private final String jwksUri;
 
@@ -38,23 +29,18 @@ public class CognitoJwtValidator {
         this.jwksUri = cognito.getJwksUri();
         this.expectedIssuer = cognito.getIssuerUri();
         log.info("CognitoJwtValidator using JWKS: {} | issuer: {}", jwksUri, expectedIssuer);
-        // Use no-op cache in dev so each request fetches fresh JWKS (avoids stale cache after key changes)
+        // Use TTL cache to reduce repeated JWKS fetches and outbound calls.
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwksUri)
-                .cache(noOpJwksCache())
+                .cache(new JwksTtlCache(cognito.getJwksCacheTtl()))
                 .build();
         OAuth2TokenValidator<Jwt> withIssuer = JwtValidators.createDefaultWithIssuer(expectedIssuer);
-        OAuth2TokenValidator<Jwt> withAudience = audienceValidator(cognito.getAudience());
-        decoder.setJwtValidator(token -> withIssuer.validate(token).hasErrors()
-                ? withIssuer.validate(token)
-                : withAudience.validate(token));
+        decoder.setJwtValidator(withIssuer);
         this.jwtDecoder = decoder;
-        this.expectedAudience = cognito.getAudience();
     }
 
     // secondary constructor for testing purposes
-    public CognitoJwtValidator(JwtDecoder jwtDecoder, String expectedAudience) {
+    public CognitoJwtValidator(JwtDecoder jwtDecoder) {
         this.jwtDecoder = jwtDecoder;
-        this.expectedAudience = expectedAudience;
         this.expectedIssuer = null;
         this.jwksUri = null;
     }
@@ -75,9 +61,6 @@ public class CognitoJwtValidator {
             }
             if (log.isDebugEnabled()) {
                 log.debug("[CHECKPOINT 4] CognitoJwtValidator: decode succeeded, sub={}", jwt.getSubject());
-            }
-            if (audienceValidator(expectedAudience).validate(jwt).hasErrors()) {
-                throw new UnauthorizedException("Invalid token audience");
             }
             // extract subject from the jwt claims
             String subject = jwt.getSubject();
@@ -139,57 +122,6 @@ public class CognitoJwtValidator {
         }
     }
 
-    /** No-op cache so JWKS is fetched on every decode; avoids stale keys after cognito restart. */
-    private static Cache noOpJwksCache() {
-        return new Cache() {
-            @Override
-            @NonNull
-            public String getName() {
-                return "jwk-no-cache";
-            }
-
-            @Override
-            @NonNull
-            public Object getNativeCache() {
-                return this;
-            }
-
-            @Override
-            @Nullable
-            public Cache.ValueWrapper get(@NonNull Object key) {
-                return null;
-            }
-
-            @Override
-            @Nullable
-            public <T> T get(@NonNull Object key, @Nullable Class<T> type) {
-                return null;
-            }
-
-            @Override
-            public <T> T get(@NonNull Object key, @NonNull Callable<T> valueLoader) {
-                try {
-                    return valueLoader.call();
-                } catch (Exception e) {
-                    throw new org.springframework.cache.Cache.ValueRetrievalException(key, valueLoader, e);
-                }
-            }
-
-            @Override
-            public void put(@NonNull Object key, @Nullable Object value) {
-                // no-op: never store
-            }
-
-            @Override
-            public void evict(@NonNull Object key) {
-            }
-
-            @Override
-            public void clear() {
-            }
-        };
-    }
-
     /** Parses iss claim from JWT payload (unverified) for diagnostic logging. */
     private static String parseIssFromToken(String token) {
         if (token == null || !token.contains(".")) {
@@ -202,7 +134,7 @@ public class CognitoJwtValidator {
                 return "(no payload)";
             }
             String payloadB64 = token.substring(dot + 1, dot2);
-            String payloadJson = new String(Base64.getUrlDecoder().decode(payloadB64), StandardCharsets.UTF_8);
+            String payloadJson = new String(java.util.Base64.getUrlDecoder().decode(payloadB64), StandardCharsets.UTF_8);
             int idx = payloadJson.indexOf("\"iss\"");
             if (idx < 0) {
                 return "(no iss)";
@@ -222,7 +154,7 @@ public class CognitoJwtValidator {
         }
         try {
             String headerB64 = token.substring(0, token.indexOf('.'));
-            String headerJson = new String(Base64.getUrlDecoder().decode(headerB64), StandardCharsets.UTF_8);
+            String headerJson = new String(java.util.Base64.getUrlDecoder().decode(headerB64), StandardCharsets.UTF_8);
             int idx = headerJson.indexOf("\"kid\"");
             if (idx < 0) {
                 return "(no kid)";
@@ -255,21 +187,4 @@ public class CognitoJwtValidator {
         }
     }
 
-    /**
-     * Validates that JWT audience claim matches expected audience.
-     * Supports both single string and array audiences.
-     */
-    private static OAuth2TokenValidator<Jwt> audienceValidator(String audience) {
-            return jwt -> {
-                Object aud = jwt.getClaims().get("aud");
-                if (aud instanceof String audValue && Objects.equals(audValue, audience)) {
-                    return OAuth2TokenValidatorResult.success();
-                }
-                if (aud instanceof Collection<?> values && values.contains(audience)) {
-                    return OAuth2TokenValidatorResult.success();
-                }
-                return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Invalid audience", null));
-            };
-        }
-    
 }

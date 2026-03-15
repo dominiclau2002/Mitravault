@@ -3,10 +3,13 @@ package com.scrooge.clientservice.unit.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.scrooge.clientservice.entity.ClientEntity;
+import com.scrooge.clientservice.entity.LogCrudType;
 import com.scrooge.clientservice.entity.VerificationStatus;
 import com.scrooge.clientservice.fault.ForbiddenException;
 import com.scrooge.clientservice.fault.NotFoundException;
@@ -14,8 +17,11 @@ import com.scrooge.clientservice.fault.ValidationException;
 import com.scrooge.clientservice.security.RequestActor;
 import com.scrooge.clientservice.security.UserRole;
 import com.scrooge.clientservice.service.ClientCommand;
+import com.scrooge.clientservice.service.LogField;
+import com.scrooge.clientservice.service.LogMessage;
 import java.time.LocalDate;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,6 +45,11 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         ClientEntity saved = captor.getValue();
         assertEquals("agent-123", saved.getAgentId());
         assertEquals(VerificationStatus.PENDING, saved.getVerificationStatus());
+        verify(logService).log(
+                LogCrudType.CREATE,
+                List.of(),
+                "agent-123",
+                42L);
     }
 
     @Test
@@ -97,6 +108,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         assertEquals(5L, id);
         assertEquals("Janet", existing.getFirstName());
         assertEquals("Doe", existing.getLastName());
+        verify(clientReadCache).evictOwnedClient("agent-123", 5L);
     }
 
     @Test
@@ -118,11 +130,187 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         when(clientRepository.findByClientIdAndAgentId(11L, "agent-456")).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class, () -> service.getClient(11L, actor));
+        verify(clientReadCache).getOwnedClient("agent-456", 11L);
+    }
+
+    @Test
+    void getClientUsesReadCache() {
+        RequestActor actor = new RequestActor("agent-123", EnumSet.of(UserRole.AGENT));
+        ClientEntity existing = new ClientEntity();
+        existing.setClientId(12L);
+        existing.setAgentId("agent-123");
+        when(clientRepository.findByClientIdAndAgentId(12L, "agent-123")).thenReturn(Optional.of(existing));
+
+        ClientEntity result = service.getClient(12L, actor);
+
+        assertEquals(12L, result.getClientId());
+        verify(clientReadCache).getOwnedClient("agent-123", 12L);
+        verify(clientRepository).findByClientIdAndAgentId(12L, "agent-123");
+        verify(logService).log(
+                LogCrudType.READ,
+                List.of(),
+                "agent-123",
+                12L);
+    }
+
+    @Test
+    void getClientsReturnsOwnedClientsInRepositoryOrderAndLogsEachRead() {
+        RequestActor actor = new RequestActor("agent-123", EnumSet.of(UserRole.AGENT));
+        ClientEntity first = new ClientEntity();
+        first.setClientId(2L);
+        first.setAgentId("agent-123");
+        ClientEntity second = new ClientEntity();
+        second.setClientId(7L);
+        second.setAgentId("agent-123");
+        when(clientRepository.findByAgentIdOrderByClientIdAsc("agent-123")).thenReturn(List.of(first, second));
+
+        List<ClientEntity> result = service.getClients(actor);
+
+        assertEquals(2, result.size());
+        assertEquals(2L, result.get(0).getClientId());
+        assertEquals(7L, result.get(1).getClientId());
+        verify(logService).log(LogCrudType.READ, List.of(), "agent-123", 2L);
+        verify(logService).log(LogCrudType.READ, List.of(), "agent-123", 7L);
+    }
+
+    @Test
+    void getClientsWithNoOwnedClientsReturnsEmptyWithoutLogging() {
+        RequestActor actor = new RequestActor("agent-123", EnumSet.of(UserRole.AGENT));
+        when(clientRepository.findByAgentIdOrderByClientIdAsc("agent-123")).thenReturn(List.of());
+
+        List<ClientEntity> result = service.getClients(actor);
+
+        assertEquals(0, result.size());
+        verifyNoInteractions(logService);
     }
 
     @Test
     void getClientWithNonAgentRoleIsForbidden() {
         RequestActor admin = new RequestActor("admin-1", EnumSet.of(UserRole.ADMIN));
         assertThrows(ForbiddenException.class, () -> service.getClient(11L, admin));
+    }
+
+    @Test
+    void getClientsWithNonAgentRoleIsForbidden() {
+        RequestActor admin = new RequestActor("admin-1", EnumSet.of(UserRole.ADMIN));
+        assertThrows(ForbiddenException.class, () -> service.getClients(admin));
+    }
+
+    @Test
+    void getClientsWithNullActorIsForbidden() {
+        assertThrows(ForbiddenException.class, () -> service.getClients(null));
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    void updateVerificationStatusEvictsCacheOnSuccess() {
+        RequestActor actor = new RequestActor("agent-123", EnumSet.of(UserRole.AGENT));
+        ClientEntity existing = new ClientEntity();
+        existing.setClientId(13L);
+        existing.setAgentId("agent-123");
+        existing.setVerificationStatus(VerificationStatus.PENDING);
+        when(clientRepository.findByClientIdAndAgentId(13L, "agent-123")).thenReturn(Optional.of(existing));
+        when(clientRepository.save(any(ClientEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.updateVerificationStatus(13L, VerificationStatus.VERIFIED, actor);
+
+        verify(clientReadCache).evictOwnedClient("agent-123", 13L);
+    }
+
+    @Test
+    void deleteClientEvictsCache() {
+        RequestActor actor = new RequestActor("agent-123", EnumSet.of(UserRole.AGENT));
+        ClientEntity existing = new ClientEntity();
+        existing.setClientId(14L);
+        existing.setAgentId("agent-123");
+        when(clientRepository.findByClientIdAndAgentId(14L, "agent-123")).thenReturn(Optional.of(existing));
+
+        boolean deleted = service.deleteClient(14L, actor);
+
+        assertEquals(true, deleted);
+        verify(clientReadCache).evictOwnedClient("agent-123", 14L);
+        verify(logService).log(
+                LogCrudType.DELETE,
+                List.of(),
+                "agent-123",
+                14L);
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    void updateClientLogsInteractionEvenWhenNoFieldsChange() {
+        RequestActor actor = new RequestActor("agent-123", EnumSet.of(UserRole.AGENT));
+        ClientEntity existing = new ClientEntity();
+        existing.setClientId(15L);
+        existing.setAgentId("agent-123");
+        existing.setFirstName("Jane");
+        existing.setLastName("Doe");
+        existing.setDateOfBirth(LocalDate.now().minusYears(30));
+        existing.setGender("Female");
+        existing.setEmail("jane.doe@example.com");
+        existing.setPhone("6591234567");
+        existing.setAddress("123 Main Street");
+        existing.setCity("Singapore");
+        existing.setState("SG");
+        existing.setCountry("Singapore");
+        existing.setPostalCode("123456");
+
+        when(clientRepository.findByClientIdAndAgentId(15L, "agent-123")).thenReturn(Optional.of(existing));
+        when(clientRepository.save(any(ClientEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ClientCommand request = new ClientCommand();
+        request.setClientId(15L);
+
+        service.updateClient(request, actor);
+
+        verify(logService).log(
+                eq(LogCrudType.UPDATE),
+                eq(List.of()),
+                eq("agent-123"),
+                eq(15L));
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    void updateClientMasksPiiInLoggedChanges() {
+        RequestActor actor = new RequestActor("agent-123", EnumSet.of(UserRole.AGENT));
+        ClientEntity existing = new ClientEntity();
+        existing.setClientId(16L);
+        existing.setAgentId("agent-123");
+        existing.setFirstName("Lee");
+        existing.setLastName("Doe");
+        existing.setDateOfBirth(LocalDate.of(1999, 4, 21));
+        existing.setGender("Female");
+        existing.setEmail("john.tan@gmail.com");
+        existing.setPhone("6591234567");
+        existing.setAddress("123 Main Street");
+        existing.setCity("Singapore");
+        existing.setState("SG");
+        existing.setCountry("Singapore");
+        existing.setPostalCode("123456");
+
+        when(clientRepository.findByClientIdAndAgentId(16L, "agent-123")).thenReturn(Optional.of(existing));
+        when(clientRepository.save(any(ClientEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ClientCommand request = new ClientCommand();
+        request.setClientId(16L);
+        request.setFirstName("Tan");
+        request.setEmail("alice.ong@gmail.com");
+        request.setPhone("6599999999");
+        request.setAddress("999 New Street");
+        request.setDateOfBirth(LocalDate.of(2000, 1, 2));
+
+        service.updateClient(request, actor);
+
+        verify(logService).log(
+                eq(LogCrudType.UPDATE),
+                eq(List.of(
+                        new LogMessage.Change(LogField.FIRST_NAME, "L**", "T**"),
+                        new LogMessage.Change(LogField.DATE_OF_BIRTH, "1999-**-**", "2000-**-**"),
+                        new LogMessage.Change(LogField.EMAIL, "j***@g***.com", "a***@g***.com"),
+                        new LogMessage.Change(LogField.PHONE, "******4567", "******9999"),
+                        new LogMessage.Change(LogField.ADDRESS, "[REDACTED]", "[REDACTED]"))),
+                eq("agent-123"),
+                eq(16L));
     }
 }

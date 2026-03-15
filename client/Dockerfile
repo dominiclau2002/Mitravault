@@ -1,11 +1,18 @@
-FROM maven:3.9.9-eclipse-temurin-17 AS build
+## syntax=docker/dockerfile:1.7
+
+FROM maven:3.9.9-eclipse-temurin-17 AS deps
 WORKDIR /app
-# Copy pom first and download deps in separate layer (cached until pom changes)
 COPY pom.xml .
-RUN mvn -q -B dependency:resolve
-# Copy source and build (only this layer re-runs when code changes)
+# Resolve and cache dependencies first. Re-runs only when pom.xml changes.
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -q -B -DskipTests dependency:go-offline
+
+FROM deps AS build
+WORKDIR /app
 COPY src ./src
-RUN mvn -q -B -DskipTests package
+# Reuse Maven cache from deps stage for faster incremental builds.
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -q -B -DskipTests package
 
 FROM eclipse-temurin:17-jre
 WORKDIR /app

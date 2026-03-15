@@ -4,6 +4,17 @@ server:
 spring:
   application:
     name: client-service
+  cache:
+    type: ${CACHE_TYPE:redis}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      username: ${REDIS_USERNAME:}
+      password: ${REDIS_PASSWORD:}
+      timeout: ${REDIS_TIMEOUT:2000ms}
+      ssl:
+        enabled: ${REDIS_SSL:false}
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/scrooge_bank}
     username: ${DB_USERNAME:postgres}
@@ -29,16 +40,37 @@ management:
         enabled: true
 
 client-service:
+  cache:
+    client-ttl: ${CLIENT_CACHE_TTL:300s}
   log:
     outbox:
-      batch-size: ${LOG_OUTBOX_BATCH_SIZE:50}
-      interval-ms: ${LOG_OUTBOX_INTERVAL_MS:5000}
+      batch-size: ${LOG_OUTBOX_BATCH_SIZE:200}
+      interval-ms: ${LOG_OUTBOX_INTERVAL_MS:1000}
+      max-retries: ${LOG_OUTBOX_MAX_RETRIES:8}
+      backoff-base-ms: ${LOG_OUTBOX_BACKOFF_BASE_MS:500}
+      backoff-max-ms: ${LOG_OUTBOX_BACKOFF_MAX_MS:60000}
+      backoff-jitter-ratio: ${LOG_OUTBOX_BACKOFF_JITTER_RATIO:0.2}
     sqs:
       queue-url: ${LOG_SQS_QUEUE_URL:}
-      region: ${LOG_SQS_REGION:ap-southeast-1}
-      endpoint: ${LOG_SQS_ENDPOINT:}
+      dlq-queue-url: ${LOG_SQS_DLQ_QUEUE_URL:}
+      region: ${SQS_REGION:ap-southeast-1}
+      endpoint: ${SQS_ENDPOINT:}
   security:
     cognito:
       issuer-uri: ${COGNITO_ISSUER_URI:https://example.auth.us-east-1.amazoncognito.com}
-      audience: ${COGNITO_AUDIENCE:client-service}
       jwks-uri: ${COGNITO_JWKS_URI:https://example.auth.us-east-1.amazoncognito.com/.well-known/jwks.json}
+      jwks-cache-ttl: ${COGNITO_JWKS_CACHE_TTL:300s}
+  reassignment:
+    inbox:
+      queue-url: ${REASSIGNMENT_SQS_QUEUE_URL:}
+      interval-ms: ${REASSIGNMENT_INBOX_INTERVAL_MS:1000}
+      max-messages: ${REASSIGNMENT_INBOX_MAX_MESSAGES:10}
+      processor-batch-size: ${REASSIGNMENT_PROCESSOR_BATCH_SIZE:100}
+      processor-interval-ms: ${REASSIGNMENT_PROCESSOR_INTERVAL_MS:1000}
+      max-retries: ${REASSIGNMENT_MAX_RETRIES:8}
+      backoff-base-ms: ${REASSIGNMENT_BACKOFF_BASE_MS:500}
+      backoff-max-ms: ${REASSIGNMENT_BACKOFF_MAX_MS:60000}
+      backoff-jitter-ratio: ${REASSIGNMENT_BACKOFF_JITTER_RATIO:0.2}
+      cleanup-interval-ms: ${REASSIGNMENT_CLEANUP_INTERVAL_MS:86400000}
+      processed-retention-days: ${REASSIGNMENT_PROCESSED_RETENTION_DAYS:30}
+

@@ -10,7 +10,7 @@ The **Client Service** is a REST-based Spring Boot microservice responsible for 
 * Agent-based ownership enforcement
 * Client onboarding workflow
 * Verification status lifecycle updates
-* Audit logging of CRUD operations
+* logging of CRUD operations
 * Integration with AWS Cognito for authentication (OAuth2 JWT validation)
 
 Authentication is handled by **AWS Cognito**.
@@ -57,7 +57,7 @@ This ensures:
 ### Data Ownership Principle
 
 * The Client Service owns the **Client table and related client domain data only**.
-* Audit events are persisted in a dedicated DynamoDB audit store (NoSQL) owned by Client Service.
+* Logs events are persisted in a dedicated DynamoDB Logs store (NoSQL) owned by Client Service.
 * Account and Transaction data are owned by their respective services.
 * Any interaction with Account or Transaction data must occur through service-level communication, not direct database queries.
 
@@ -98,7 +98,6 @@ The service must validate:
 * Token signature
 * Token issuer
 * Token expiration
-* Token audience
 
 ### Extracted Claims
 
@@ -163,7 +162,7 @@ The CreateClient operation must follow a defined onboarding workflow.
 5. Generate system-assigned unique Client ID.
 6. Persist client record in database.
 7. Set initial verification status to `PENDING`.
-8. Create audit log entry.
+8. Create log entry.
 9. Return `CreateClientResponse` with generated Client ID.
 
 ---
@@ -185,7 +184,7 @@ The Client Service does not perform identity verification itself.
 2. External verification Lambda performs identity verification.
 3. Lambda (or trusted integration caller) invokes Client Service to update verification status.
 4. Client Service validates requested state transition.
-5. Client Service persists status update and writes audit log entry.
+5. Client Service persists status update and writes log entry.
 
 ### Allowed State Transitions
 
@@ -213,6 +212,7 @@ State regression is not allowed.
 | Operation    | Description                 | Ownership Enforcement                         |
 | ------------ | --------------------------- | --------------------------------------------- |
 | CreateClient | Create a new client profile | **AGENT only** -> agent_id set to jwt.sub |
+| ListMyClients | Retrieve all clients owned by caller | AGENT -> only clients where `client.agent_id == jwt.sub` |
 | GetClient    | Retrieve client details     | AGENT -> only if owns client |
 | UpdateClient | Modify client details       | AGENT -> only if owns client |
 | DeleteClient | Delete client profile       | AGENT -> only if owns client |
@@ -229,7 +229,7 @@ For role = AGENT:
 if operation == CreateClient:
     set client.agent_id = jwt.sub  (always; agent_id cannot be null)
 
-if operation in (GetClient, UpdateClient, DeleteClient):
+if operation in (ListMyClients, GetClient, UpdateClient, DeleteClient):
     allow only if client.agent_id == jwt.sub
     otherwise return HTTP 403 Forbidden
 ```
@@ -260,7 +260,7 @@ When an agent is disabled, clients must be reassigned to another active agent.
 3. User Service publishes reassignment event to SQS with `source_event_id` and admin context.
 4. Client Service consumes the event and updates ownership (`client.agent_id`) from disabled agent to replacement agent.
 5. Client Service records ownership history in `client_agent_assignment_history`.
-6. Client Service writes reassignment audit log events including admin initiation context and per-client ownership change.
+6. Client Service writes reassignment log events including admin initiation context and per-client ownership change.
 
 Rules:
 
@@ -311,9 +311,9 @@ On every:
 
 A log record must be created.
 
-### Audit Log Flow
+### Log Flow
 
-1. **Client Service** sends an audit message (JSON) to **SQS**.
+1. **Client Service** sends a Logs message (JSON) to **SQS**.
 2. **SQS** delivers the message to a **Lambda logging service**.
 3. **Lambda** writes the log record to **DynamoDB**.
 
@@ -337,8 +337,8 @@ For disabled-agent reassignment, logging must include:
 * Initiation log (admin requested reassignment for source agent)
 * Per-client assignment change log (`fromAgentId` -> `toAgentId`)
 
-Audit logs must not be deleted.
-Audit logs are ultimately stored in DynamoDB (NoSQL) by the Lambda logging service.
+Logs must not be deleted.
+Logs are ultimately stored in DynamoDB (NoSQL) by the Lambda logging service.
 
 ---
 
@@ -387,7 +387,7 @@ Agent data is not owned by Client Service.
 ## 5.4 Log
 
 * **Client Service** publishes log messages to SQS (JSON payload).
-* **Lambda logging service** consumes from SQS and writes to DynamoDB table (e.g., `client_audit_log`).
+* **Lambda logging service** consumes from SQS and writes to DynamoDB table (e.g., `client_logs`).
 * DynamoDB partition key: client-based key
 * DynamoDB sort key: timestamp/event key
 * Attributes include:
@@ -486,7 +486,7 @@ Constraints and behavior:
 4. Service validates JWT
 5. Service enforces RBAC and ownership
 6. Business logic executed
-7. Audit log recorded
+7. Log recorded
 8. For disabled-agent reassignment, User Service publishes SQS event and Client Service processes it asynchronously
 
 ---
@@ -535,6 +535,6 @@ All errors must:
 * Verification status updates enforce allowed transitions only (no regression)
 * Verification execution is delegated to external Lambda integration
 * Validation rules applied consistently
-* All CRUD operations generate audit logs
+* All CRUD operations generate logs
 * Service is stateless and horizontally scalable
 

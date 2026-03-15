@@ -3,12 +3,22 @@
 REST-based Spring Boot microservice for Scrooge Global Bank client profile management.
 
 > **Contributing with AI?** See [guidelines for AI agents and contributors in ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md#guidelines-for-ai-agents-and-contributors) before making changes.
+>
+> **Project AI agent rules (add yours here and in `.codex/rules/AGENTS.md`):**
+> - Always verify implementation against `docs/PRD.md`, `docs/ARCHITECTURE_DECISIONS.md`, and relevant documentation files (for example `docs/API.md`, `docs/RUNBOOK.md`, `docs/TESTING.md`, `src/test/README.md`); flag conflicts before proceeding.
+> - After coding, re-check alignment with `docs/PRD.md`, `docs/ARCHITECTURE_DECISIONS.md`, and relevant documentation files.
+> - When user-supplied requirements change behavior, update relevant docs accordingly.
+> - Whenever code is changed, update documentation in the same change, either as inline comments in the changed code file(s) or in relevant markdown documentation files.
+> - When tests change, always update `client/src/test/README.md` in the same change (including meaningful test renames/add/remove/behavior changes).
+> - In each class, include a short class-responsibility comment near the top (below imports).
+> - For non-trivial functions, add a short purpose comment.
 
 ## Features
 - REST JSON API under `/api/v1/clients`
 - OAuth2 resource server with JWT bearer authentication (Cognito-compatible claims)
 - RBAC + ownership enforcement (`AGENT` only for client-domain operations)
 - Agent disable orchestration support: User Service publishes reassignment events to SQS; Client Service consumes asynchronously
+- Inbox monitoring endpoint: authenticated `GET /api/v1/monitoring/inbox` for dead-letter/backlog snapshot
 - Immutable logging pipeline: Client Service -> SQS -> Lambda -> DynamoDB
 - Flyway migrations for client service relational schema
 
@@ -17,6 +27,7 @@ REST-based Spring Boot microservice for Scrooge Global Bank client profile manag
 | Method | Endpoint | Purpose |
 |---|---|---|
 | `POST` | `/api/v1/clients` | Create client (AGENT only) |
+| `GET` | `/api/v1/clients` | List all clients owned by authenticated AGENT |
 | `GET` | `/api/v1/clients/{clientId}` | Get one client (owner AGENT only) |
 | `PATCH` | `/api/v1/clients/{clientId}` | Partial update (owner AGENT only) |
 | `PUT` | `/api/v1/clients/{clientId}` | Full update semantics through same service validation |
@@ -30,18 +41,29 @@ This table is a summary. For full request/response details and examples, see [do
 mvn clean test
 ```
 
-For a step-by-step local verification flow (Docker, tokens, REST calls), see [docs/TESTING.md](docs/TESTING.md).
+For documentation split:
+- [docs/RUNBOOK.md](docs/RUNBOOK.md): environment bootstrap, local runtime operations, AWS deployment/integration, and monitoring checks.
+- [docs/TESTING.md](docs/TESTING.md): endpoint-by-endpoint validation scenarios, request examples, and expected outcomes.
 
 ## Documentation
 
 | Doc | Purpose |
 |---|---|
-| [docs/API.md](docs/API.md) | Full static endpoint documentation (no live docs required) |
-| [docs/TESTING.md](docs/TESTING.md) | Local testing with REST endpoints |
+| [docs/API.md](docs/API.md) | Full static endpoint and message queue schema documentation  |
+| [docs/RUNBOOK.md](docs/RUNBOOK.md) | Local setup/bootstrap, operational run procedures, AWS deployment/integration, and monitoring/alert checks |
+| [docs/TESTING.md](docs/TESTING.md) | Test execution guide only: API test scenarios, sample requests, and expected responses (uses RUNBOOK for setup) |
 | [src/test/README.md](src/test/README.md) | Unit and integration test catalog with test-by-test descriptions |
 | [docs/PRD.md](docs/PRD.md) | Product requirements |
 | [docs/ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md) | Design decisions |
-| [docs/RUNBOOK.md](docs/RUNBOOK.md) | Deployment and production operations |
+
+## Postman
+
+Postman assets are available in `client/postman/`.
+
+Import both files into Postman:
+- Collection: [postman/client-service.postman_collection.json](postman/client-service.postman_collection.json)
+- Monitoring Collection: [postman/client-service.monitoring.postman_collection.json](postman/client-service.monitoring.postman_collection.json)
+- Environment: [postman/client-service.local.postman_environment.json](postman/client-service.local.postman_environment.json)
 
 ## Local setup
 
@@ -52,7 +74,7 @@ Recommended full stack with Docker Compose (PostgreSQL, LocalStack, Cognito simu
 ```bash
 cd client
 cp .env.example .env
-docker compose --profile app up --build
+docker compose up --build
 ```
 
 Service URLs:
@@ -65,7 +87,7 @@ Alternative run mode (app local, infra in Docker):
 
 ```bash
 cd client
-docker compose up -d
+docker compose up -d postgres adminer localstack cognito-simulator redis
 cp .env.example .env
 mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
@@ -74,8 +96,9 @@ mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
 
 - Admins manage agent lifecycle in User Service, not in Client Service.
 - When an agent is disabled, User Service publishes reassignment events to SQS.
-- Client Service consumes events, reassigns affected clients, and records audit/history.
+- Client Service consumes events, reassigns affected clients, and records Logs/history.
 - Logs should capture admin initiation context and per-client ownership changes.
+- Operational snapshot endpoint: authenticated `GET /api/v1/monitoring/inbox` returns `deadLetterCount`, `oldestDeadLetterAgeMinutes`, `failedDueCount`, and `observedAt`.
 
 ## Database tables
 
@@ -85,7 +108,8 @@ Implemented relational tables:
 1. `client`
 2. `log_outbox`
 3. `client_agent_assignment_history`
-4. `flyway_schema_history` (framework-managed)
+4. `client_reassignment_inbox`
+5. `flyway_schema_history` (framework-managed)
 
 ### `client`
 
@@ -110,21 +134,22 @@ Purpose: primary client profile and ownership data.
 
 Constraints:
 - PK: `client(client_id)`
-- Unique: `uq_client_email` on `email`
+- Unique: `uq_client_email_ci` on `LOWER(email)` (case-insensitive uniqueness)
 - Unique: `uq_client_phone` on `phone`
 
 Indexes:
-- `idx_client_agent_id` on `agent_id`
+- `idx_client_agent_id_client_id` on (`agent_id`, `client_id`)
 
 ### `log_outbox`
 
-Purpose: transactional outbox for reliable audit publish to SQS.
+Purpose: transactional outbox for reliable Logs publish to SQS.
 
 | Column | Type | Nullable | Default | Notes |
 |---|---|---|---|---|
 | `id` | `BIGSERIAL` | No | auto | Primary key |
-| `payload` | `TEXT` | No | - | Serialized audit event |
+| `payload` | `TEXT` | No | - | Serialized Logs event |
 | `created_at` | `TIMESTAMPTZ` | No | `NOW()` | Event creation timestamp |
+| `next_attempt_at` | `TIMESTAMPTZ` | No | `NOW()` | Next eligible publish time (supports backoff scheduling) |
 | `retry_count` | `INT` | No | `0` | Publish retry counter |
 | `last_error` | `TEXT` | Yes | - | Last publish failure detail |
 
@@ -133,6 +158,7 @@ Constraints:
 
 Indexes:
 - `idx_log_outbox_created` on `created_at`
+- `idx_log_outbox_next_attempt` on (`next_attempt_at`, `created_at`)
 
 ### `client_agent_assignment_history`
 
@@ -168,38 +194,103 @@ Notes:
 - Do not modify manually.
 - Tracks applied migration version, checksum, installer, and success state.
 
-## Audit storage
+### `client_reassignment_inbox`
 
-- Client Service publishes audit events to SQS.
+Purpose: idempotent inbox record for consumed disabled-agent reassignment events.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `event_id` | `VARCHAR(128)` | No | - | Primary key; message idempotency key |
+| `message_body` | `TEXT` | No | - | Original consumed SQS message body |
+| `processed_at` | `TIMESTAMPTZ` | Yes | `NULL` | Set when processing completes (success or dead-letter) |
+| `reassigned_count` | `INT` | No | `0` | Number of clients moved for the event |
+| `status` | `VARCHAR(16)` | No | `PENDING` | `PENDING`, `FAILED`, `PROCESSED`, `DEAD_LETTER` |
+| `retry_count` | `INT` | No | `0` | Business processing retry attempts |
+| `next_attempt_at` | `TIMESTAMPTZ` | No | `NOW()` | Next eligible business retry time |
+| `last_error` | `TEXT` | Yes | - | Last processing failure detail |
+
+## Inbox Pattern (Reassignment)
+
+- User Service publishes disabled-agent events to reassignment SQS queue.
+- Client Service poller ingests messages into `client_reassignment_inbox` and acknowledges SQS.
+- Duplicate events (`eventId` already in inbox) are treated as no-op and acknowledged.
+- Separate inbox processor scans due rows from DB and executes reassignment logic.
+- Business failures are retried from DB with backoff+jitter.
+- Retry exhaustion marks inbox rows as `DEAD_LETTER`.
+- Processed rows are auto-cleaned on a schedule (default daily) after retention (default 30 days).
+- Dead-letter rows are retained for investigation/replay and are not auto-cleaned by default.
+- Invalid business payloads are not auto-corrected by Client Service (for example `disabledAgentId` included in `replacementAgentIds`).
+- Producer callback note: SQS has no direct consumer callback to User Service, and Client Service currently does not publish explicit success/failure notifications back to User Service.
+
+## Logs storage
+
+- Client Service publishes Logs events to SQS.
 - Lambda logging service consumes those events and writes to DynamoDB.
 - Client Service does not write directly to DynamoDB.
+- Reliability details (transactional outbox, retries, jitter, DLQ): see [docs/OUTBOX_PATTERN.md](docs/OUTBOX_PATTERN.md).
+
+## Outbox Pattern and SQS retry strategy
+
+The service uses the transactional outbox pattern so client data changes and Logs-event creation are committed atomically in Postgres, then published asynchronously to SQS.
+
+Flow:
+1. A client-domain operation commits business data and inserts a Logs payload into `log_outbox` in the same DB transaction.
+2. A scheduled publisher polls due outbox rows and sends them to SQS using `SendMessageBatch`.
+3. Successful publishes delete outbox rows.
+4. Failed publishes increment retry state and schedule a future attempt with exponential backoff plus jitter.
+5. When retry limit is reached, publisher attempts DLQ forwarding; on successful DLQ publish, the outbox row is removed.
+
+### Row locking strategy:
+- Polling query uses `FOR UPDATE SKIP LOCKED` and `next_attempt_at <= NOW()`.
+- This allows multiple service instances to publish concurrently without double-processing the same outbox rows in the same cycle.
+
+### Retry, exponential backoff, and jitter
+
+- Retries are tracked per outbox row (`retry_count`), and each failure sets `next_attempt_at` using exponential backoff with jitter. 
+- Backoff grows as `backoff_base_ms * 2^(retry_count-1)` up to `backoff_max_ms`, and jitter adds a random +/- range (`delay * backoff_jitter_ratio`) to avoid synchronized retry spikes. 
+- When retries hit `max_retries`, the message is sent through the DLQ path.
 
 ## Production deployment
 
 Set production values for:
-- `COGNITO_ISSUER_URI`, `COGNITO_AUDIENCE`, `COGNITO_JWKS_URI`
+- `COGNITO_ISSUER_URI`, `COGNITO_JWKS_URI`, `COGNITO_JWKS_CACHE_TTL`
 - `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`
-- `LOG_SQS_QUEUE_URL`, `LOG_SQS_ENDPOINT`, `LOG_SQS_ACCESS_KEY`, `LOG_SQS_SECRET_KEY`
+- `LOG_SQS_QUEUE_URL`, `LOG_SQS_DLQ_QUEUE_URL`, `SQS_ENDPOINT`, `SQS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
+- `REASSIGNMENT_SQS_QUEUE_URL`, `REASSIGNMENT_INBOX_INTERVAL_MS`, `REASSIGNMENT_INBOX_MAX_MESSAGES`
+- `REASSIGNMENT_PROCESSOR_BATCH_SIZE`, `REASSIGNMENT_PROCESSOR_INTERVAL_MS`, `REASSIGNMENT_MAX_RETRIES`
+- `REASSIGNMENT_BACKOFF_BASE_MS`, `REASSIGNMENT_BACKOFF_MAX_MS`, `REASSIGNMENT_BACKOFF_JITTER_RATIO`
+- `REASSIGNMENT_CLEANUP_INTERVAL_MS`, `REASSIGNMENT_PROCESSED_RETENTION_DAYS`
+- Cache (ElastiCache Redis): `CACHE_TYPE=redis`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD`, `REDIS_SSL=true`, `CLIENT_CACHE_TTL`
 
 Use AWS-native secret management for all credentials and connection secrets.
+
+## Metrics Checker Lambda
+
+- Reference implementation: `metrics-checker-lambda/handler.py`
+- Purpose: obtain Cognito service token (`client_credentials`) and call metrics endpoint(s) with bearer auth.
 
 ## Things left to do
 
 Items tracked from codebase TODOs and known gaps:
+  - [ ] ask about how the verification status is being updated
+  - [x] endpoint for fetching all clients that belong to this agent
+  - [ ] call the notification lambda to let clients know when things changed (created, updated, deleted, reassigned)
+    - the lambda will then communicate with SES
+  - [ ] monitor index usage and prune unused indexes periodically
+    <details>
+    <summary>Implementation steps</summary>
 
-- Logs
-  - [ ] Make audit log messages more descriptive while still hiding PII, look into techniques to hide PII like hashing
-  - [ ] Log even when update makes no change (any time there is an interaction with an endpoint need to log)
-- SQS
-  - [ ] Use SQS batch send for outbox publisher
-  - [ ] Add max retries, exponential backoff + jitter, and DLQ handling
-  - [ ] Add row locking strategy for outbox polling across multiple instances
-- [ ] Add caching with elasticache
-- Cognito
-  - [ ] Add JWKS caching for production
-  - [ ] Re-validate real Cognito token claim shape (`aud` vs `client_id`) during AWS integration and update validator/tests (especially `CognitoJwtValidatorTest`) if assumptions are incorrect
-- Security
-  - [ ] Add CI/CD pipeline (build/test/deploy)
-  - [x] Expand security test coverage
-- Reassigning clients feature
-  - [ ] subscribe to MQ for a message from user service to reassign the clients for a certain agent
+    1. Reset statistics at the start of an observation window:
+       - `SELECT pg_stat_reset();`
+    2. Run representative workload (normal traffic + batch jobs) for a fixed period.
+    3. Inspect index usage and size:
+       - Query `pg_stat_user_indexes` ordered by `idx_scan ASC`.
+    4. Identify candidates:
+       - zero-scan, non-PK, non-unique indexes after a representative window.
+    5. Validate before removal:
+       - check `EXPLAIN ANALYZE` for affected queries.
+    6. Drop only confirmed-unused indexes, one change at a time, then re-measure.
+
+    </details>
+  - [x] implement lambda to check on all the DLQs across the different services
+    - [x] each service to expose a metrics endpoint for the monitoring

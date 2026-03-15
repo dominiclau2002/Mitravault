@@ -5,11 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scrooge.clientservice.entity.LogCrudType;
 import com.scrooge.clientservice.entity.LogOutboxEntity;
 import com.scrooge.clientservice.repository.LogOutboxRepository;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
- * Writes audit events to the log outbox table in the same transaction as
+ * Writes Logs events to the log outbox table in the same transaction as
  * business operations. A background publisher drains the outbox to SQS.
  * Ensures every action is logged for compliance, even when SQS is temporarily unavailable.
  */
@@ -20,12 +21,12 @@ public class LogService {
     private final ObjectMapper objectMapper;
 
     /**
-     * Persists an audit event to the outbox. Runs in the caller's transaction;
+     * Persists an Logs event to the outbox. Runs in the caller's transaction;
      * commits or rolls back with the business operation.
      */
-    public void log(LogCrudType type, String attribute, String beforeValue, String afterValue,
+    public void log(LogCrudType type, List<LogMessage.Change> changes,
                     String agentId, Long clientId) {
-        LogMessage message = LogMessage.of(type, attribute, beforeValue, afterValue, agentId, clientId);
+        LogMessage message = LogMessage.of(type, changes, agentId, clientId);
         try {
             String payload = objectMapper.writeValueAsString(message);
             outboxRepository.save(new LogOutboxEntity(payload));

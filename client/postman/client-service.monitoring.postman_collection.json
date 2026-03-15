@@ -1,0 +1,130 @@
+{
+  "info": {
+    "_postman_id": "1d7df86f-4f70-4b27-93a1-4bc12f843f3a",
+    "name": "client service monitoring",
+    "description": "Monitoring flow for inbox metrics endpoint using Cognito simulator client_credentials token.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "get service token (client_credentials)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "var json = pm.response.json();",
+              "pm.expect(json.access_token).to.be.a('string').and.not.empty;",
+              "pm.environment.set('metricsToken', json.access_token);",
+              "pm.collectionVariables.set('metricsToken', json.access_token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "basic",
+          "basic": [
+            {
+              "key": "username",
+              "value": "{{metricsClientId}}",
+              "type": "string"
+            },
+            {
+              "key": "password",
+              "value": "{{metricsClientSecret}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/x-www-form-urlencoded"
+          }
+        ],
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "grant_type",
+              "value": "client_credentials",
+              "type": "text"
+            },
+            {
+              "key": "scope",
+              "value": "{{metricsScope}}",
+              "type": "text"
+            }
+          ]
+        },
+        "url": {
+          "raw": "{{cognitoUrl}}/oauth2/token",
+          "host": [
+            "{{cognitoUrl}}"
+          ],
+          "path": [
+            "oauth2",
+            "token"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "get inbox metrics",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "var json = pm.response.json();",
+              "pm.expect(json).to.have.property('deadLetterCount');",
+              "pm.expect(json).to.have.property('oldestDeadLetterAgeMinutes');",
+              "pm.expect(json).to.have.property('failedDueCount');",
+              "pm.expect(json).to.have.property('observedAt');"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{metricsToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/monitoring/inbox",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "monitoring",
+            "inbox"
+          ]
+        }
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "metricsToken",
+      "value": ""
+    }
+  ]
+}
