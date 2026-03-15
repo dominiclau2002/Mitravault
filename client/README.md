@@ -40,18 +40,20 @@ This table is a summary. For full request/response details and examples, see [do
 mvn clean test
 ```
 
-For a step-by-step local verification flow (Docker, tokens, REST calls), see [docs/TESTING.md](docs/TESTING.md).
+For documentation split:
+- [docs/RUNBOOK.md](docs/RUNBOOK.md): environment bootstrap, local runtime operations, AWS deployment/integration, and monitoring checks.
+- [docs/TESTING.md](docs/TESTING.md): endpoint-by-endpoint validation scenarios, request examples, and expected outcomes.
 
 ## Documentation
 
 | Doc | Purpose |
 |---|---|
 | [docs/API.md](docs/API.md) | Full static endpoint and message queue schema documentation  |
-| [docs/TESTING.md](docs/TESTING.md) | Local testing with REST endpoints |
+| [docs/RUNBOOK.md](docs/RUNBOOK.md) | Local setup/bootstrap, operational run procedures, AWS deployment/integration, and monitoring/alert checks |
+| [docs/TESTING.md](docs/TESTING.md) | Test execution guide only: API test scenarios, sample requests, and expected responses (uses RUNBOOK for setup) |
 | [src/test/README.md](src/test/README.md) | Unit and integration test catalog with test-by-test descriptions |
 | [docs/PRD.md](docs/PRD.md) | Product requirements |
 | [docs/ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md) | Design decisions |
-| [docs/RUNBOOK.md](docs/RUNBOOK.md) | Deployment and production operations |
 
 ## Postman
 

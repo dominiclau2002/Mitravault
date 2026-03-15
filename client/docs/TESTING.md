@@ -2,53 +2,22 @@
 
 End-to-end local test guide for the Client Service using REST endpoints and JWT bearer tokens.
 
-## Prerequisites
+## Scope of this document
 
-- Java 17+, Maven
-- Docker and Docker Compose
-- `curl` (or Postman)
+- This file focuses on test scenarios, request examples, and expected responses.
+- For local infrastructure bootstrap, `.env` values, and operational checks, use [RUNBOOK.md](./RUNBOOK.md).
 
-## Step 1: Start infrastructure
+## Before running tests
 
-From the `client/` directory:
+Complete local setup from [RUNBOOK.md](./RUNBOOK.md), section `1) Local run and validation`:
+- prerequisites
+- `.env` configuration
+- dependency startup (Postgres, LocalStack, Cognito simulator, Redis)
+- service startup (`mvn spring-boot:run` or `docker compose up --build`)
 
-```bash
-docker compose up -d postgres adminer localstack cognito-simulator redis
-```
+Then continue here for endpoint-level verification.
 
-This starts PostgreSQL, LocalStack (SQS), Adminer, and the Cognito simulator.
-LocalStack startup hooks auto-create:
-- `logs`
-- `logs-dlq`
-- `client-agent-reassignment`
-- `client-agent-reassignment-dlq`
-
-## Step 2: Prepare environment
-
-```bash
-cd client
-cp .env.example .env
-```
-
-Ensure these are set for local usage:
-- `COGNITO_ISSUER_URI=http://localhost:9999`
-- `COGNITO_JWKS_URI=http://localhost:9999/.well-known/jwks.json`
-- `COGNITO_JWKS_CACHE_TTL=300s`
-- `LOG_SQS_QUEUE_URL=http://localhost:4566/000000000000/logs`
-- `LOG_SQS_DLQ_QUEUE_URL=http://localhost:4566/000000000000/logs-dlq`
-- `SQS_ENDPOINT=http://localhost:4566`
-- `REASSIGNMENT_SQS_QUEUE_URL=http://localhost:4566/000000000000/client-agent-reassignment`
-
-## Step 3: Start the service
-
-```bash
-cd client
-mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
-```
-
-Wait for `Started ClientServiceApplication`.
-
-## Step 4: Get an AGENT token
+## Step 1: Get an AGENT token
 
 PowerShell:
 
@@ -62,7 +31,7 @@ Bash:
 export AGENT_TOKEN=$(curl -s "http://localhost:9999/token?sub=agent-1&groups=AGENT&issuer=http://localhost:9999" | jq -r .access_token)
 ```
 
-## Step 5: Create a client
+## Step 2: Create a client
 
 ```bash
 curl -X POST "http://localhost:8080/api/v1/clients" \
@@ -91,16 +60,16 @@ Expected: `201 Created` with JSON:
 
 Save `clientId`.
 
-## Step 6: Get the client
+## Step 3: Get the client
 
 ```bash
 curl -X GET "http://localhost:8080/api/v1/clients/1" \
   -H "Authorization: Bearer $AGENT_TOKEN"
 ```
 
-Expected: `200 OK` with client JSON and `verificationStatus` = `PENDING`.
+Expected: `200 OK` with client JSON and `verificationStatus = PENDING`.
 
-## Step 7: Partial update (PATCH)
+## Step 4: Partial update (PATCH)
 
 ```bash
 curl -X PATCH "http://localhost:8080/api/v1/clients/1" \
@@ -118,7 +87,7 @@ Expected: `200 OK` with JSON:
 {"id": 1}
 ```
 
-## Step 8: Verification status update (`/verify`)
+## Step 5: Verification status update (`/verify`)
 
 ```bash
 curl -X PATCH "http://localhost:8080/api/v1/clients/1/verify" \
@@ -129,9 +98,9 @@ curl -X PATCH "http://localhost:8080/api/v1/clients/1/verify" \
   }'
 ```
 
-Expected: `200 OK` and response JSON with `verificationStatus` set to `VERIFIED`.
+Expected: `200 OK` and response JSON with `verificationStatus = VERIFIED`.
 
-## Step 9: Delete client
+## Step 6: Delete client
 
 ```bash
 curl -X DELETE "http://localhost:8080/api/v1/clients/1" \
@@ -158,27 +127,9 @@ Expected: `200 OK`:
 - Use a different AGENT token (`sub=agent-2`) against a client owned by `agent-1`.
 - Expected: `404 Not Found` (ownership-scoped lookup does not disclose existence).
 
-## Reassignment inbox test (from User Service event)
+## Reassignment inbox test
 
-Send a test disabled-agent event directly to inbox queue:
-
-```powershell
-docker compose exec localstack awslocal sqs send-message `
-  --queue-url http://localstack:4566/000000000000/client-agent-reassignment `
-  --message-body "{\"eventId\":\"evt-test-001\",\"disabledAgentId\":\"agent-1\",\"replacementAgentIds\":[\"agent-2\",\"agent-3\"],\"changedBy\":\"admin-1\",\"changeReason\":\"agent_disabled\"}"
-```
-
-Check processing logs:
-
-```powershell
-docker compose logs --since=5m client-service | findstr /I "Processed reassignment event Failed to process reassignment"
-```
-
-Check inbox table (ingested + processed states):
-
-```powershell
-docker compose exec postgres psql -U postgres -d scrooge_bank -c "SELECT event_id, status, retry_count, next_attempt_at, processed_at, reassigned_count FROM client_reassignment_inbox ORDER BY COALESCE(processed_at, next_attempt_at) DESC LIMIT 20;"
-```
+Use the reassignment validation flow in [RUNBOOK.md](./RUNBOOK.md), section `Validate reassignment inbox flow locally`.
 
 ## Quick reference
 
@@ -195,4 +146,3 @@ docker compose exec postgres psql -U postgres -d scrooge_bank -c "SELECT event_i
 | OAuth2 token (service) | `POST http://localhost:9999/oauth2/token` |
 | Adminer | `http://localhost:8081` |
 | Reassignment inbox queue | `http://localhost:4566/000000000000/client-agent-reassignment` |
-

@@ -3,8 +3,16 @@ name: CI/CD Pipeline
 on:
   push:
     branches: [ main, testing ]
+    paths:
+      - 'account_service/**'
+      - 'cognito-simulator/**'
+      - '.github/workflows/cicd.yml'
   pull_request:
     branches: [ main, testing ]
+    paths:
+      - 'account_service/**'
+      - 'cognito-simulator/**'
+      - '.github/workflows/cicd.yml'
 
 env:
   AWS_REGION: ap-southeast-1        
