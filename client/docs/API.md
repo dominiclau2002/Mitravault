@@ -582,9 +582,13 @@ Current message shape:
 
 Rules:
 - `eventId` must be unique and is used for idempotency (inbox table key).
-- `disabledAgentId` must not appear in `replacementAgentIds`.
+- `eventId` is required and must not be blank.
+- `disabledAgentId` is required and must not be blank.
 - `replacementAgentIds` must not be empty.
+- `replacementAgentIds` must contain at least one non-blank value.
+- `disabledAgentId` must not appear in `replacementAgentIds`.
 - Client Service reassigns clients from disabled agent across replacement agents using least-loaded distribution with batch tie-break balancing.
+- Client Service does not auto-correct invalid reassignment payloads (for example removing bad target IDs). Invalid events fail processing and are dead-lettered according to the flow below.
 
 Aliases accepted by the consumer:
 - `source_event_id` / `sourceEventId` for `eventId`
@@ -595,13 +599,22 @@ Aliases accepted by the consumer:
 - `occurred_at` for `occurredAt`
 
 Processing behavior:
-- Ingestion stage: SQS message is persisted into `client_reassignment_inbox` and then acknowledged.
+- Ingestion stage: SQS message is persisted into `client_reassignment_inbox` and then acknowledged (SQS `DeleteMessage`).
 - Duplicate `eventId`: treated as already ingested and acknowledged.
 - Business stage: separate inbox processor picks due DB rows and runs reassignment.
 - Business failures are retried from DB with exponential backoff + jitter.
 - Retry exhaustion marks row as `DEAD_LETTER` in Client Service inbox table.
 - Processed rows (`PROCESSED`) are cleaned up by scheduled retention (default: 30 days, daily cleanup run).
 - Dead-letter rows are retained for investigation and replay workflows (not auto-deleted by default).
+
+Failure-path details:
+- Malformed/ingest-invalid payload (for example invalid JSON, missing/blank `eventId` at ingestion): message is NOT acknowledged, remains on SQS, and follows SQS redrive policy to SQS DLQ.
+- Business-invalid payload after ingestion (for example `disabledAgentId` included in `replacementAgentIds`): message is already acknowledged from SQS; failure is tracked in `client_reassignment_inbox` with retries, then `DEAD_LETTER` status in DB.
+
+Producer notification semantics:
+- SQS does not provide a direct callback to User Service that Client Service accepted/processed a message.
+- In current implementation, Client Service does not send an explicit success/failure notification back to User Service.
+- Therefore, on payload errors, User Service is not proactively notified by Client Service; operators must observe SQS DLQ/DB dead-letter monitoring.
 
 ## Quick Error Scenarios
 
