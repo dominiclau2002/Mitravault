@@ -129,10 +129,15 @@ public class ClientReassignmentService {
             throw new IllegalArgumentException("replacementAgentIds must not be empty");
         }
         String disabled = event.disabledAgentId().trim();
-        boolean containsDisabled = targets.stream()
+        List<String> sanitized = targets.stream()
                 .filter(Objects::nonNull)
                 .map(String::trim)
-                .anyMatch(disabled::equals);
+                .filter(value -> !value.isBlank())
+                .toList();
+        if (sanitized.isEmpty()) {
+            throw new IllegalArgumentException("replacementAgentIds must contain at least one non-blank value");
+        }
+        boolean containsDisabled = sanitized.stream().anyMatch(disabled::equals);
         if (containsDisabled) {
             throw new IllegalArgumentException("replacementAgentIds must not include disabledAgentId");
         }
