@@ -106,6 +106,9 @@ jobs:
           java-version: "17"
           cache: maven
 
+      - name: Prepare integration env file
+        run: cp .env.example .env
+
       - name: Start integration dependencies
         run: docker compose up -d localstack
 
