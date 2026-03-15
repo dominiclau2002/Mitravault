@@ -205,6 +205,17 @@ curl -X POST "http://localhost:8080/api/v1/clients" \
 
 </details>
 
+<details>
+  <summary>Response body example</summary>
+
+```json
+{
+  "clientId": 101
+}
+```
+
+</details>
+
 ## 2) List My Clients
 
 - Method: `GET`
@@ -248,6 +259,21 @@ curl -X GET "http://localhost:8080/api/v1/clients" \
     "country": "Singapore",
     "postalCode": "048946",
     "verificationStatus": "PENDING"
+  },
+  {
+    "clientId": 2,
+    "firstName": "John",
+    "lastName": "Smith",
+    "dateOfBirth": "1992-06-11",
+    "gender": "Male",
+    "email": "john.smith@example.com",
+    "phone": "6592345678",
+    "address": "2 Marina Boulevard",
+    "city": "Singapore",
+    "state": "Central",
+    "country": "Singapore",
+    "postalCode": "018987",
+    "verificationStatus": "VERIFIED"
   }
 ]
 ```
@@ -286,6 +312,29 @@ curl -X GET "http://localhost:8080/api/v1/clients/1" \
   <summary>Path parameter example</summary>
 
 - `clientId=1` -> `GET /api/v1/clients/1`
+
+</details>
+
+<details>
+  <summary>Response body example</summary>
+
+```json
+{
+  "clientId": 1,
+  "firstName": "Jane",
+  "lastName": "Doe",
+  "dateOfBirth": "1995-02-10",
+  "gender": "Female",
+  "email": "jane.doe@example.com",
+  "phone": "6591234567",
+  "address": "1 Market Street",
+  "city": "Singapore",
+  "state": "Central",
+  "country": "Singapore",
+  "postalCode": "048946",
+  "verificationStatus": "PENDING"
+}
+```
 
 </details>
 
@@ -332,6 +381,24 @@ curl -X PATCH "http://localhost:8080/api/v1/clients/1" \
 {
   "phone": "6591234568",
   "postalCode": "018989"
+}
+```
+
+</details>
+
+<details>
+  <summary>Path parameter example</summary>
+
+- `clientId=1` -> `PATCH /api/v1/clients/1`
+
+</details>
+
+<details>
+  <summary>Response body example</summary>
+
+```json
+{
+  "clientId": 1
 }
 ```
 
@@ -402,6 +469,24 @@ curl -X PUT "http://localhost:8080/api/v1/clients/1" \
 
 </details>
 
+<details>
+  <summary>Path parameter example</summary>
+
+- `clientId=1` -> `PUT /api/v1/clients/1`
+
+</details>
+
+<details>
+  <summary>Response body example</summary>
+
+```json
+{
+  "clientId": 1
+}
+```
+
+</details>
+
 ## 6) Update Verification Status
 
 - Method: `PATCH`
@@ -447,6 +532,36 @@ curl -X PATCH "http://localhost:8080/api/v1/clients/2/verify" \
 
 </details>
 
+<details>
+  <summary>Path parameter example</summary>
+
+- `clientId=2` -> `PATCH /api/v1/clients/2/verify`
+
+</details>
+
+<details>
+  <summary>Response body example</summary>
+
+```json
+{
+  "clientId": 2,
+  "firstName": "John",
+  "lastName": "Smith",
+  "dateOfBirth": "1992-06-11",
+  "gender": "Male",
+  "email": "john.smith@example.com",
+  "phone": "6592345678",
+  "address": "2 Marina Boulevard",
+  "city": "Singapore",
+  "state": "Central",
+  "country": "Singapore",
+  "postalCode": "018987",
+  "verificationStatus": "VERIFIED"
+}
+```
+
+</details>
+
 ## 7) Delete Client
 
 - Method: `DELETE`
@@ -477,6 +592,17 @@ curl -X DELETE "http://localhost:8080/api/v1/clients/1" \
   <summary>Path parameter example</summary>
 
 - `clientId=1` -> `DELETE /api/v1/clients/1`
+
+</details>
+
+<details>
+  <summary>Response body example</summary>
+
+```json
+{
+  "deleted": true
+}
+```
 
 </details>
 
