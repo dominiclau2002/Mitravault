@@ -199,11 +199,13 @@ jobs:
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "${{ github.workspace }}/.cache/trivy:/root/.cache/trivy" \
-            aquasec/trivy:0.65.0 image \
+            aquasec/trivy:0.69.3 image \
             --format table \
             --exit-code 1 \
             --ignore-unfixed \
-            --vuln-type os,library \
+            --pkg-types os,library \
+            --scanners vuln \
+            --skip-version-check \
             --severity CRITICAL,HIGH \
             "${IMAGE_LOCAL_TAG}"
 
