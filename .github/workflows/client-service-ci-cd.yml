@@ -161,11 +161,11 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Extract image metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/client-service
           tags: |
@@ -173,7 +173,7 @@ jobs:
             type=raw,value=latest
 
       - name: Build image once for scan and push image if its a push to main branch
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./client
           file: ./client/Dockerfile
@@ -192,14 +192,23 @@ jobs:
           restore-keys: |
             trivy-${{ runner.os }}-
 
+      - name: Prepare Trivy cache directory permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${{ github.workspace }}/.cache/trivy"
+          chmod -R u+rwX "${{ github.workspace }}/.cache/trivy"
+
       - name: Scan Docker image with Trivy
         shell: bash
         run: |
           set -euo pipefail
           docker run --rm \
+            --user "$(id -u):$(id -g)" \
             -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "${{ github.workspace }}/.cache/trivy:/root/.cache/trivy" \
+            -v "${{ github.workspace }}/.cache/trivy:/tmp/trivy-cache" \
             aquasec/trivy:0.69.3 image \
+            --cache-dir /tmp/trivy-cache \
             --format table \
             --exit-code 1 \
             --ignore-unfixed \

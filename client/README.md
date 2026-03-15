@@ -271,6 +271,7 @@ Use AWS-native secret management for all credentials and connection secrets.
 Items tracked from codebase TODOs and known gaps:
   - [ ] ask about how the verification status is being updated
   - [ ] endpoint for fetching all clients that belong to this agent
-  - [ ] call the email service to let clients know when things changed (created, updated, deleted, reassigned)
-  - [ ] implement lambda to check on all the DLQs across the different services
-    - [ ] each service to expose a metrics endpoint for the monitoring
+  - [ ] call the notification lambda to let clients know when things changed (created, updated, deleted, reassigned)
+    - the lambda will then communicate with SES
+  - [x] implement lambda to check on all the DLQs across the different services
+    - [x] each service to expose a metrics endpoint for the monitoring
