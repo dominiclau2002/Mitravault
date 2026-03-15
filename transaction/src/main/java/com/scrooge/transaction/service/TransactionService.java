@@ -54,14 +54,6 @@ public class TransactionService {
         log.info("Deleted transaction id={}", id);
     }
 
-    public void ingestFromS3(String bucketName, String objectKey) {
-        log.info("[STUB] S3 ingestion triggered — bucket={} key={}", bucketName, objectKey);
-        // TODO:
-        // 1. Use S3Client to fetch the object at bucket/key
-        // 2. Parse the file (CSV or JSON) into Transaction records
-        // 3. Call transactionRepository.save(...) for each record
-    }
-
     private Response toResponse(Transaction t) {
         return Response.builder()
                 .id(t.getId())
