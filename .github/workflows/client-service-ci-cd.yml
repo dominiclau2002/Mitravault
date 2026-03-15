@@ -3,6 +3,9 @@ name: Client Service CI/CD
 on:
   # Run CI on pull requests that touch this service.
   pull_request:
+    branches:
+      - main
+      - clientservice
     paths:
       - "client/**"
       - ".github/workflows/client-service-ci-cd.yml"
@@ -10,6 +13,7 @@ on:
   push:
     branches:
       - main
+      - clientservice
     paths:
       - "client/**"
       - ".github/workflows/client-service-ci-cd.yml"
@@ -21,10 +25,104 @@ permissions:
   contents: read
 
 jobs:
-  ci:
-    # Continuous Integration: compile and test the client service.
-    name: Build And Test
+  unit-tests:
+    # Continuous Integration: run unit tests only.
+    name: Unit Tests
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Enforce Test README Sync
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            BASE_SHA="${{ github.event.pull_request.base.sha }}"
+            HEAD_SHA="${{ github.sha }}"
+          else
+            BASE_SHA="${{ github.event.before }}"
+            HEAD_SHA="${{ github.sha }}"
+          fi
+
+          if [[ -z "${BASE_SHA}" || "${BASE_SHA}" == "0000000000000000000000000000000000000000" ]]; then
+            echo "No valid base SHA available; skipping test README sync check."
+            exit 0
+          fi
+
+          CHANGED_FILES="$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}")"
+          TEST_FILE_CHANGES="$(echo "${CHANGED_FILES}" | grep -E '^client/src/test/java/.*Test\.java$' || true)"
+          README_CHANGED="$(echo "${CHANGED_FILES}" | grep -Fx 'client/src/test/README.md' || true)"
+
+          # Soft signal: any test-file edit should generally align docs.
+          if [[ -n "${TEST_FILE_CHANGES}" && -z "${README_CHANGED}" ]]; then
+            echo "::warning title=Test README out-of-sync risk::Test files changed without updating client/src/test/README.md."
+          fi
+
+          # Hard fail only for structural test changes to avoid excessive noise on minor refactors.
+          STRUCTURAL_FILE_CHANGES="$(git diff --name-status "${BASE_SHA}" "${HEAD_SHA}" -- client/src/test/java | grep -E '^[ADR].*Test\.java$' || true)"
+          STRUCTURAL_ANNOTATION_CHANGES="$(git diff -U0 "${BASE_SHA}" "${HEAD_SHA}" -- client/src/test/java | grep -E '^[+-][[:space:]]*@Test\b' | grep -Ev '^\+\+\+|^---' || true)"
+
+          if [[ -z "${README_CHANGED}" && ( -n "${STRUCTURAL_FILE_CHANGES}" || -n "${STRUCTURAL_ANNOTATION_CHANGES}" ) ]]; then
+            echo "Structural test changes detected without client/src/test/README.md update."
+            echo "Changed test files:"
+            echo "${TEST_FILE_CHANGES}"
+            exit 1
+          fi
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Run unit tests
+        run: mvn -B -q test "-Dtest=com.scrooge.clientservice.unit.**.*Test"
+
+  integration-tests:
+    # Continuous Integration: run integration tests only.
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Start integration dependencies
+        run: docker compose up -d localstack
+
+      - name: Run integration tests
+        run: mvn -B -q test "-Dtest=com.scrooge.clientservice.integration.**.*Test"
+
+      - name: Stop integration dependencies
+        if: always()
+        run: docker compose down
+
+  build:
+    # Build artifact after both test stages pass.
+    name: Build Artifact
+    runs-on: ubuntu-latest
+    needs:
+      - unit-tests
+      - integration-tests
     defaults:
       run:
         working-directory: client
@@ -39,34 +137,25 @@ jobs:
           java-version: "17"
           cache: maven
 
-      - name: Run tests
-        run: mvn -B -q test
-
       - name: Build artifact
         run: mvn -B -q -DskipTests package
 
-  cd:
-    # Continuous Deployment: build and publish Docker image on main branch pushes.
-    name: Publish Docker Image
+  container:
+    # Build once, scan every build, and publish only on main branch pushes.
+    name: Build Scan And Publish Image
     runs-on: ubuntu-latest
-    needs: ci
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
     permissions:
       contents: read
       packages: write
+    env:
+      IMAGE_LOCAL_TAG: client-service:scan-${{ github.sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v3
-
-      - name: Login to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Extract image metadata
         id: meta
@@ -77,11 +166,43 @@ jobs:
             type=sha
             type=raw,value=latest
 
-      - name: Build and push image
+      - name: Build image once for scan and push image if its a push to main branch
         uses: docker/build-push-action@v6
         with:
           context: ./client
           file: ./client/Dockerfile
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          load: true
+          push: false
+          tags: |
+            ${{ env.IMAGE_LOCAL_TAG }}
+            ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Scan Docker image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.IMAGE_LOCAL_TAG }}
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Login to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push scanned image tags
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "${{ steps.meta.outputs.tags }}" | while IFS= read -r tag; do
+            if [[ -n "${tag}" ]]; then
+              docker tag "${IMAGE_LOCAL_TAG}" "${tag}"
+              docker push "${tag}"
+            fi
+          done

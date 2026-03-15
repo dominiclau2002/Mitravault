@@ -1,0 +1,41 @@
+name: CodeQL Cognito Simulator Security Analysis
+
+on:
+  pull_request:
+    branches:
+      - main
+      - clientservice
+    paths:
+      - "cognito-simulator/**"
+      - ".github/workflows/codeql-cognito-security-analysis.yml"
+  push:
+    branches:
+      - main
+      - clientservice
+    paths:
+      - "cognito-simulator/**"
+      - ".github/workflows/codeql-cognito-security-analysis.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  analyze-cognito:
+    name: Analyze Cognito Simulator (javascript-typescript)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v3
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3

@@ -1,0 +1,41 @@
+name: Client Service CodeQL Security Analysis
+
+on:
+  pull_request:
+    branches:
+      - main
+      - clientservice
+    paths:
+      - "client/**"
+      - ".github/workflows/codeql-client-security-analysis.yml"
+  push:
+    branches:
+      - main
+      - clientservice
+    paths:
+      - "client/**"
+      - ".github/workflows/codeql-client-security-analysis.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  analyze-client:
+    name: Analyze Client (java-kotlin)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: java-kotlin
+
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v3
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
