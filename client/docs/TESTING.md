@@ -17,7 +17,11 @@ docker compose up -d postgres adminer localstack cognito-simulator redis
 ```
 
 This starts PostgreSQL, LocalStack (SQS), Adminer, and the Cognito simulator.
-LocalStack startup hooks auto-create `client-audit-log` and `client-audit-log-dlq` queues.
+LocalStack startup hooks auto-create:
+- `logs`
+- `logs-dlq`
+- `client-agent-reassignment`
+- `client-agent-reassignment-dlq`
 
 ## Step 2: Prepare environment
 
@@ -31,9 +35,10 @@ Ensure these are set for local usage:
 - `COGNITO_JWKS_URI=http://localhost:9999/.well-known/jwks.json`
 - `COGNITO_AUDIENCE=client-service`
 - `COGNITO_JWKS_CACHE_TTL=300s`
-- `LOG_SQS_QUEUE_URL=http://localhost:4566/000000000000/client-audit-log`
-- `LOG_SQS_DLQ_QUEUE_URL=http://localhost:4566/000000000000/client-audit-log-dlq`
-- `LOG_SQS_ENDPOINT=http://localhost:4566`
+- `LOG_SQS_QUEUE_URL=http://localhost:4566/000000000000/logs`
+- `LOG_SQS_DLQ_QUEUE_URL=http://localhost:4566/000000000000/logs-dlq`
+- `SQS_ENDPOINT=http://localhost:4566`
+- `REASSIGNMENT_SQS_QUEUE_URL=http://localhost:4566/000000000000/client-agent-reassignment`
 
 ## Step 3: Start the service
 
@@ -154,6 +159,28 @@ Expected: `200 OK`:
 - Use a different AGENT token (`sub=agent-2`) against a client owned by `agent-1`.
 - Expected: `404 Not Found` (ownership-scoped lookup does not disclose existence).
 
+## Reassignment inbox test (from User Service event)
+
+Send a test disabled-agent event directly to inbox queue:
+
+```powershell
+docker compose exec localstack awslocal sqs send-message `
+  --queue-url http://localstack:4566/000000000000/client-agent-reassignment `
+  --message-body "{\"eventId\":\"evt-test-001\",\"disabledAgentId\":\"agent-1\",\"replacementAgentIds\":[\"agent-2\",\"agent-3\"],\"changedBy\":\"admin-1\",\"changeReason\":\"agent_disabled\"}"
+```
+
+Check processing logs:
+
+```powershell
+docker compose logs --since=5m client-service | findstr /I "Processed reassignment event Failed to process reassignment"
+```
+
+Check inbox table (ingested + processed states):
+
+```powershell
+docker compose exec postgres psql -U postgres -d scrooge_bank -c "SELECT event_id, status, retry_count, next_attempt_at, processed_at, reassigned_count FROM client_reassignment_inbox ORDER BY COALESCE(processed_at, next_attempt_at) DESC LIMIT 20;"
+```
+
 ## Quick reference
 
 | Endpoint | URL |
@@ -167,3 +194,5 @@ Expected: `200 OK`:
 | Health | `GET http://localhost:8080/actuator/health` |
 | Token issuer | `http://localhost:9999/token?sub=X&groups=AGENT` |
 | Adminer | `http://localhost:8081` |
+| Reassignment inbox queue | `http://localhost:4566/000000000000/client-agent-reassignment` |
+

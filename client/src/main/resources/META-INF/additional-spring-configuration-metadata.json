@@ -14,13 +14,18 @@
       "name": "client-service.security.cognito",
       "type": "com.scrooge.clientservice.config.SecurityProperties$Cognito",
       "sourceType": "com.scrooge.clientservice.config.SecurityProperties"
+    },
+    {
+      "name": "client-service.reassignment.inbox",
+      "type": "com.scrooge.clientservice.config.ReassignmentProperties",
+      "sourceType": "com.scrooge.clientservice.config.ReassignmentProperties"
     }
   ],
   "properties": [
     {
       "name": "client-service.log.sqs.queue-url",
       "type": "java.lang.String",
-      "description": "Primary SQS queue URL for audit log messages."
+      "description": "Primary SQS queue URL for log messages."
     },
     {
       "name": "client-service.log.sqs.dlq-queue-url",
@@ -71,6 +76,61 @@
       "name": "client-service.security.cognito.jwks-cache-ttl",
       "type": "java.time.Duration",
       "description": "TTL for in-memory JWKS cache used by JWT signature validation."
+    },
+    {
+      "name": "client-service.reassignment.inbox.queue-url",
+      "type": "java.lang.String",
+      "description": "Inbox SQS queue URL for disabled-agent reassignment events."
+    },
+    {
+      "name": "client-service.reassignment.inbox.interval-ms",
+      "type": "java.lang.Long",
+      "description": "Polling interval for reassignment inbox queue."
+    },
+    {
+      "name": "client-service.reassignment.inbox.max-messages",
+      "type": "java.lang.Integer",
+      "description": "Max number of messages polled per reassignment inbox cycle."
+    },
+    {
+      "name": "client-service.reassignment.inbox.processor-batch-size",
+      "type": "java.lang.Integer",
+      "description": "Max inbox rows processed per reassignment processor cycle."
+    },
+    {
+      "name": "client-service.reassignment.inbox.processor-interval-ms",
+      "type": "java.lang.Long",
+      "description": "Interval between reassignment inbox processor cycles."
+    },
+    {
+      "name": "client-service.reassignment.inbox.max-retries",
+      "type": "java.lang.Integer",
+      "description": "Max retries before marking inbox event as dead-letter."
+    },
+    {
+      "name": "client-service.reassignment.inbox.backoff-base-ms",
+      "type": "java.lang.Long",
+      "description": "Base delay for reassignment inbox retry backoff."
+    },
+    {
+      "name": "client-service.reassignment.inbox.backoff-max-ms",
+      "type": "java.lang.Long",
+      "description": "Max cap for reassignment inbox retry backoff."
+    },
+    {
+      "name": "client-service.reassignment.inbox.backoff-jitter-ratio",
+      "type": "java.lang.Double",
+      "description": "Jitter ratio [0..1] for reassignment inbox retry delays."
+    },
+    {
+      "name": "client-service.reassignment.inbox.cleanup-interval-ms",
+      "type": "java.lang.Long",
+      "description": "Interval for cleanup of processed reassignment inbox rows."
+    },
+    {
+      "name": "client-service.reassignment.inbox.processed-retention-days",
+      "type": "java.lang.Integer",
+      "description": "Retention period (days) before deleting processed reassignment inbox rows."
     }
   ]
 }

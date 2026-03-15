@@ -44,8 +44,8 @@ class LogOutboxPublisherTest {
     @BeforeEach
     void setUp() {
         logProperties = new LogProperties();
-        logProperties.getSqs().setQueueUrl("http://localstack:4566/000000000000/client-audit-log");
-        logProperties.getSqs().setDlqQueueUrl("http://localstack:4566/000000000000/client-audit-log-dlq");
+        logProperties.getSqs().setQueueUrl("http://localstack:4566/000000000000/logs");
+        logProperties.getSqs().setDlqQueueUrl("http://localstack:4566/000000000000/logs-dlq");
         logProperties.getOutbox().setBatchSize(25);
         logProperties.getOutbox().setMaxRetries(3);
         logProperties.getOutbox().setBackoffBaseMs(10);
@@ -119,7 +119,7 @@ class LogOutboxPublisherTest {
         publisher.publishPending();
 
         verify(sqsClient).sendMessage(argThat((SendMessageRequest req) ->
-            req.queueUrl().equals("http://localstack:4566/000000000000/client-audit-log-dlq")
+            req.queueUrl().equals("http://localstack:4566/000000000000/logs-dlq")
                 && req.messageBody() != null));
         verify(outboxRepository).delete(failed);
     }

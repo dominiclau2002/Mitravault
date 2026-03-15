@@ -31,11 +31,11 @@ import org.springframework.transaction.annotation.Transactional;
  * - Enforces ownership and role-based access control
  * - Controls verification state transitions
  * - Persists changes within transactional boundaries
- * - Emits audit events for all state-changing operations
+ * - Emits Logs events for all state-changing operations
  *
  * This service is the authoritative orchestration layer between
  * transport (REST), security (RequestActor), persistence (Repository),
- * and audit logging (SQS-based pipeline).
+ * and logging (SQS-based pipeline).
  */
 @Slf4j
 @Service
@@ -104,7 +104,7 @@ public class ClientApplicationService {
                     payload.getPhone(), payload.getPostalCode(), payload.getCountry());
             throw e;
         }
-        ClientEntity beforeSnapshot = cloneForAudit(client);
+        ClientEntity beforeSnapshot = cloneForLogs(client);
         copyClientFieldsForUpdate(payload, client);
         ClientEntity saved = clientRepository.save(client);
         clientReadCache.evictOwnedClient(agentId, saved.getClientId());
@@ -328,7 +328,7 @@ public class ClientApplicationService {
         return value == null || value.isBlank();
     }
 
-    private static ClientEntity cloneForAudit(ClientEntity source) {
+    private static ClientEntity cloneForLogs(ClientEntity source) {
         ClientEntity copy = new ClientEntity();
         copy.setClientId(source.getClientId());
         copy.setAgentId(source.getAgentId());

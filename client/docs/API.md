@@ -1,6 +1,6 @@
 # Client Service API Documentation
 
-Message queue schema for audit logging is documented at [Message Queue Schema](#message-queue-schema).
+Message queue schemas are documented at [Message Queue Schemas](#message-queue-schemas).
 
 ## Base URL
 
@@ -429,9 +429,11 @@ curl -X DELETE "http://localhost:8080/api/v1/clients/1" \
 }
 ```
 
-## Message Queue Schema
+# Message Queue Schemas
 
-Audit logs are published to SQS by Client Service via the outbox publisher.
+## Logs
+
+Logs are published to SQS by Client Service via the outbox publisher.
 
 Current message shape:
 
@@ -558,6 +560,48 @@ Unknown fields default to full redaction (`[REDACTED]`).
 }
 ```
 </details>
+
+---
+
+## Client Reassignment
+
+Client Service consumes disabled-agent reassignment events from a dedicated SQS inbox queue.
+
+Current message shape:
+
+```json
+{
+  "eventId": "evt-2026-03-14-001",
+  "disabledAgentId": "agent-123",
+  "replacementAgentIds": ["agent-200", "agent-300", "agent-400"],
+  "changedBy": "admin-9",
+  "changeReason": "agent_disabled",
+  "occurredAt": "2026-03-14T06:10:00Z"
+}
+```
+
+Rules:
+- `eventId` must be unique and is used for idempotency (inbox table key).
+- `disabledAgentId` must not appear in `replacementAgentIds`.
+- `replacementAgentIds` must not be empty.
+- Client Service reassigns clients from disabled agent across replacement agents using least-loaded distribution with batch tie-break balancing.
+
+Aliases accepted by the consumer:
+- `source_event_id` / `sourceEventId` for `eventId`
+- `disabled_agent_id` for `disabledAgentId`
+- `replacement_agent_ids` / `targetAgentIds` for `replacementAgentIds`
+- `changed_by` / `adminId` / `disabledByAdminId` for `changedBy`
+- `change_reason` / `reason` for `changeReason`
+- `occurred_at` for `occurredAt`
+
+Processing behavior:
+- Ingestion stage: SQS message is persisted into `client_reassignment_inbox` and then acknowledged.
+- Duplicate `eventId`: treated as already ingested and acknowledged.
+- Business stage: separate inbox processor picks due DB rows and runs reassignment.
+- Business failures are retried from DB with exponential backoff + jitter.
+- Retry exhaustion marks row as `DEAD_LETTER` in Client Service inbox table.
+- Processed rows (`PROCESSED`) are cleaned up by scheduled retention (default: 30 days, daily cleanup run).
+- Dead-letter rows are retained for investigation and replay workflows (not auto-deleted by default).
 
 ## Quick Error Scenarios
 

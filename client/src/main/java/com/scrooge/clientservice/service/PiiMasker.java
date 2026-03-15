@@ -3,7 +3,7 @@ package com.scrooge.clientservice.service;
 import java.time.LocalDate;
 
 /**
- * Field-aware masking policy for audit logs.
+ * Field-aware masking policy for logs.
  * Defaults to full redaction for unknown/sensitive fields.
  */
 public final class PiiMasker {

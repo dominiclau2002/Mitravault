@@ -26,10 +26,21 @@ COGNITO_JWKS_URI=http://localhost:9999/.well-known/jwks.json
 COGNITO_AUDIENCE=client-service
 COGNITO_JWKS_CACHE_TTL=300s
 
-LOG_SQS_QUEUE_URL=http://localhost:4566/000000000000/client-audit-log
-LOG_SQS_DLQ_QUEUE_URL=http://localhost:4566/000000000000/client-audit-log-dlq
-LOG_SQS_ENDPOINT=http://localhost:4566
-LOG_SQS_REGION=ap-southeast-1
+LOG_SQS_QUEUE_URL=http://localhost:4566/000000000000/logs
+LOG_SQS_DLQ_QUEUE_URL=http://localhost:4566/000000000000/logs-dlq
+SQS_ENDPOINT=http://localhost:4566
+SQS_REGION=ap-southeast-1
+REASSIGNMENT_SQS_QUEUE_URL=http://localhost:4566/000000000000/client-agent-reassignment
+REASSIGNMENT_INBOX_INTERVAL_MS=1000
+REASSIGNMENT_INBOX_MAX_MESSAGES=10
+REASSIGNMENT_PROCESSOR_BATCH_SIZE=100
+REASSIGNMENT_PROCESSOR_INTERVAL_MS=1000
+REASSIGNMENT_MAX_RETRIES=8
+REASSIGNMENT_BACKOFF_BASE_MS=500
+REASSIGNMENT_BACKOFF_MAX_MS=60000
+REASSIGNMENT_BACKOFF_JITTER_RATIO=0.2
+REASSIGNMENT_CLEANUP_INTERVAL_MS=86400000
+REASSIGNMENT_PROCESSED_RETENTION_DAYS=30
 
 CACHE_TYPE=redis
 REDIS_HOST=localhost
@@ -79,14 +90,65 @@ mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
 mvn test
 ```
 
+## Validate reassignment inbox flow locally
+
+1. Ensure queues exist (created automatically by LocalStack init scripts on container startup):
+
+```powershell
+docker compose exec localstack awslocal sqs list-queues
+```
+
+Expected to include:
+- `client-agent-reassignment`
+- `client-agent-reassignment-dlq`
+
+2. Send a reassignment event:
+
+```powershell
+docker compose exec localstack awslocal sqs send-message `
+  --queue-url http://localstack:4566/000000000000/client-agent-reassignment `
+  --message-body "{\"eventId\":\"evt-manual-001\",\"disabledAgentId\":\"agent-1\",\"replacementAgentIds\":[\"agent-2\",\"agent-3\"],\"changedBy\":\"admin-1\",\"changeReason\":\"agent_disabled\"}"
+```
+
+3. Check client-service logs for processing:
+
+```powershell
+docker compose logs --since=5m client-service | findstr /I "Processed reassignment event Failed to process reassignment"
+```
+
+4. Verify queue depth:
+
+```powershell
+docker compose exec localstack awslocal sqs get-queue-attributes `
+  --queue-url http://localstack:4566/000000000000/client-agent-reassignment `
+  --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible
+```
+
+Queue visibility tooling:
+- LocalStack does not provide a RabbitMQ-style built-in dashboard for SQS queues.
+- Use `awslocal` CLI commands (`list-queues`, `receive-message`, `get-queue-attributes`) for local inspection.
+- In AWS, use the SQS Console and CloudWatch metrics for queue monitoring.
+
+5. Verify inbox idempotency table:
+
+```powershell
+docker compose exec postgres psql -U postgres -d scrooge_bank -c "SELECT event_id, status, retry_count, next_attempt_at, processed_at, reassigned_count FROM client_reassignment_inbox ORDER BY COALESCE(processed_at, next_attempt_at) DESC LIMIT 20;"
+```
+
+6. Cleanup behavior and dead letters:
+- Processed inbox rows (`status=PROCESSED`) are auto-deleted by a scheduled cleanup job.
+- Default schedule is every 24 hours (`REASSIGNMENT_CLEANUP_INTERVAL_MS=86400000`).
+- Default retention is 30 days (`REASSIGNMENT_PROCESSED_RETENTION_DAYS=30`).
+- Dead letters (`status=DEAD_LETTER`) are not auto-deleted; keep them for investigation and optional replay.
+
 ## 2) AWS deployment and real service integration
 
 ## Architecture prerequisites
 - App runtime (ECS)
-- PostgreSQL (Amaxon RDS)
+- PostgreSQL (Amazon RDS)
   - RDS port `5432`
 - Amazon Cognito User Pool
-- Amazon SQS queue for audit events
+- Amazon SQS queue for Logs events
 - AWS Lambda consumer (for SQS to DynamoDB logging flow)
 - Amazon ElastiCache for Redis
   - ElastiCache Redis port `6379`
@@ -114,20 +176,34 @@ mvn test
 - `COGNITO_JWKS_URI=https://cognito-idp.<region>.amazonaws.com/<user_pool_id>/.well-known/jwks.json`
 - `COGNITO_AUDIENCE=<expected-client-id-or-audience>`
 - `COGNITO_JWKS_CACHE_TTL=300s` (tune based on key-rotation policy and latency goals)
+5. Where to find values:
+- `COGNITO_ISSUER_URI`: AWS Console -> Cognito -> User pools -> your pool -> Overview -> Pool ARN / Token issuer (derive `https://cognito-idp.<region>.amazonaws.com/<user_pool_id>`).
+- `COGNITO_JWKS_URI`: use `COGNITO_ISSUER_URI + "/.well-known/jwks.json"`.
+- `COGNITO_AUDIENCE`: AWS Console -> Cognito -> User pools -> your pool -> App clients -> client ID.
+- `COGNITO_JWKS_CACHE_TTL`: app tuning value; start with `300s`.
 
 ## B) Integrate real SQS
 
-1. Create queue for audit events (example: `client-audit-log`).
-2. Create DLQ and redrive policy.
+1. Create queues:
+- Logs queue (example: `logs`) + Logs DLQ
+- reassignment inbox queue (example: `client-agent-reassignment`) + reassignment DLQ
+2. Configure redrive policies for both queue pairs.
 3. Grant app IAM role permissions:
 - `sqs:SendMessage`
+- `sqs:ReceiveMessage`
+- `sqs:DeleteMessage`
 - `sqs:GetQueueAttributes`
 - `sqs:GetQueueUrl`
 4. Set service env vars:
 - `LOG_SQS_QUEUE_URL=https://sqs.<region>.amazonaws.com/<account_id>/<queue_name>`
 - `LOG_SQS_DLQ_QUEUE_URL=https://sqs.<region>.amazonaws.com/<account_id>/<dlq_name>`
-- `LOG_SQS_REGION=<region>`
-- Leave `LOG_SQS_ENDPOINT` empty in AWS.
+- `REASSIGNMENT_SQS_QUEUE_URL=https://sqs.<region>.amazonaws.com/<account_id>/<reassignment_queue_name>`
+- `REASSIGNMENT_INBOX_INTERVAL_MS`, `REASSIGNMENT_INBOX_MAX_MESSAGES`
+- `REASSIGNMENT_PROCESSOR_BATCH_SIZE`, `REASSIGNMENT_PROCESSOR_INTERVAL_MS`
+- `REASSIGNMENT_MAX_RETRIES`, `REASSIGNMENT_BACKOFF_BASE_MS`, `REASSIGNMENT_BACKOFF_MAX_MS`, `REASSIGNMENT_BACKOFF_JITTER_RATIO`
+- `REASSIGNMENT_CLEANUP_INTERVAL_MS`, `REASSIGNMENT_PROCESSED_RETENTION_DAYS`
+- `SQS_REGION=<region>`
+- Leave `SQS_ENDPOINT` empty in AWS.
 5. Optional publisher tuning:
 - `LOG_OUTBOX_BATCH_SIZE` (default `200`)
 - `LOG_OUTBOX_INTERVAL_MS` (default `1000`)
@@ -135,6 +211,12 @@ mvn test
 - `LOG_OUTBOX_BACKOFF_BASE_MS` (default `500`)
 - `LOG_OUTBOX_BACKOFF_MAX_MS` (default `60000`)
 - `LOG_OUTBOX_BACKOFF_JITTER_RATIO` (default `0.2`)
+6. Where to find values:
+- `LOG_SQS_QUEUE_URL`, `LOG_SQS_DLQ_QUEUE_URL`, `REASSIGNMENT_SQS_QUEUE_URL`: AWS Console -> SQS -> Queues -> select queue -> Details -> Queue URL.
+- `SQS_REGION`: queue region in SQS console (top-right region selector) or from queue URL domain.
+- `SQS_ENDPOINT`: leave empty in AWS. Set only for local emulators such as LocalStack.
+- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (if not using IAM role): AWS Console -> IAM -> Users -> Security credentials -> Create access key.
+- `AWS_REGION`: same region as SQS/Cognito/RDS deployment region.
 
 ## C) Integrate real ElastiCache (Redis)
 
@@ -151,6 +233,13 @@ mvn test
 - `REDIS_PASSWORD=<auth-token-or-password-if-used>`
 - `REDIS_TIMEOUT=2000ms`
 - `CLIENT_CACHE_TTL=300s` (tune as needed)
+6. Where to find values:
+- `REDIS_HOST`, `REDIS_PORT`: AWS Console -> ElastiCache -> Redis OSS -> your replication group -> Configuration endpoint / Primary endpoint and port.
+- `REDIS_SSL`: set `true` when in-transit encryption is enabled (recommended).
+- `REDIS_USERNAME`: AWS Console -> ElastiCache -> Users (if ACL/RBAC is enabled).
+- `REDIS_PASSWORD`: auth token or user password from your secret source (typically AWS Secrets Manager), not from code/repo.
+- `REDIS_TIMEOUT`, `CLIENT_CACHE_TTL`: app tuning values.
+- No Redis/ElastiCache region env var is required by this service because it connects directly to Redis endpoint (`host:port`), not ElastiCache management APIs.
 
 ## D) Database and migration setup
 
@@ -158,6 +247,10 @@ Set DB env vars:
 - `DB_URL=jdbc:postgresql://<rds-endpoint>:5432/<db_name>`
 - `DB_USERNAME=<db_user>`
 - `DB_PASSWORD=<db_password>`
+Where to find values:
+- `DB_URL` host and port: AWS Console -> RDS -> Databases -> your instance -> Connectivity & security -> Endpoint and port.
+- `DB_USERNAME`: master username shown in RDS database configuration (or your app-specific DB user).
+- `DB_PASSWORD`: from your secret source (Secrets Manager / Parameter Store), not from code/repo.
 
 Flyway migrations run on startup. Ensure deployment role/user has required DDL/DML permissions.
 
@@ -178,10 +271,12 @@ Flyway migrations run on startup. Ensure deployment role/user has required DDL/D
 1. Health checks return UP on deployed endpoint.
 2. JWT-protected API calls succeed with valid AGENT token.
 3. Invalid/missing tokens are rejected (`401/403` behavior).
-4. Audit events appear in SQS and are consumed by Lambda.
+4. Logs events appear in SQS and are consumed by Lambda.
 5. Cache-enabled reads show expected latency improvement and stable error rate.
 
 ## Operational guardrails
 - Client-domain operations are AGENT ownership constrained.
 - ADMIN role is not allowed for client CRUD/verify operations in this service.
-- Keep audit payloads free of sensitive plaintext fields.
+- Keep Logs payloads free of sensitive plaintext fields.
+- Disabled-agent reassignment is consumed via inbox queue and processed idempotently by `eventId`.
+
