@@ -23,7 +23,6 @@ DB_PASSWORD=postgres
 
 COGNITO_ISSUER_URI=http://localhost:9999
 COGNITO_JWKS_URI=http://localhost:9999/.well-known/jwks.json
-COGNITO_AUDIENCE=client-service
 COGNITO_JWKS_CACHE_TTL=300s
 
 LOG_SQS_QUEUE_URL=http://localhost:4566/000000000000/logs
@@ -81,6 +80,7 @@ mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
 - `GET http://localhost:8080/actuator/health`
 - `GET http://localhost:8080/actuator/health/liveness`
 - `GET http://localhost:8080/actuator/health/readiness`
+- `GET http://localhost:8080/api/v1/monitoring/inbox` with bearer token (inbox dead-letter snapshot)
 
 ## Validate functional behavior
 - Follow endpoint checks in `docs/TESTING.md`.
@@ -141,6 +141,22 @@ docker compose exec postgres psql -U postgres -d scrooge_bank -c "SELECT event_i
 - Default retention is 30 days (`REASSIGNMENT_PROCESSED_RETENTION_DAYS=30`).
 - Dead letters (`status=DEAD_LETTER`) are not auto-deleted; keep them for investigation and optional replay.
 
+7. Monitor dead-letter/backlog snapshot endpoint:
+
+```powershell
+$SERVICE_TOKEN = (Invoke-RestMethod -Method Post "http://localhost:9999/oauth2/token" `
+  -Headers @{ Authorization = "Basic " + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("metrics-checker-local:metrics-checker-local-secret")) } `
+  -ContentType "application/x-www-form-urlencoded" `
+  -Body "grant_type=client_credentials&scope=monitoring.inbox.read").access_token
+curl http://localhost:8080/api/v1/monitoring/inbox -H "Authorization: Bearer $SERVICE_TOKEN"
+```
+
+Expected JSON fields:
+- `deadLetterCount`
+- `oldestDeadLetterAgeMinutes`
+- `failedDueCount`
+- `observedAt`
+
 ## 2) AWS deployment and real service integration
 
 ## Architecture prerequisites
@@ -169,17 +185,14 @@ docker compose exec postgres psql -U postgres -d scrooge_bank -c "SELECT event_i
 2. Create App Client for the frontend or API caller.
 3. Ensure tokens include:
 - valid `iss` (pool issuer)
-- valid audience/client id value expected by this service
 - group/role claims containing `AGENT` for client-domain API access
 4. Set service env vars:
 - `COGNITO_ISSUER_URI=https://cognito-idp.<region>.amazonaws.com/<user_pool_id>`
 - `COGNITO_JWKS_URI=https://cognito-idp.<region>.amazonaws.com/<user_pool_id>/.well-known/jwks.json`
-- `COGNITO_AUDIENCE=<expected-client-id-or-audience>`
 - `COGNITO_JWKS_CACHE_TTL=300s` (tune based on key-rotation policy and latency goals)
 5. Where to find values:
 - `COGNITO_ISSUER_URI`: AWS Console -> Cognito -> User pools -> your pool -> Overview -> Pool ARN / Token issuer (derive `https://cognito-idp.<region>.amazonaws.com/<user_pool_id>`).
 - `COGNITO_JWKS_URI`: use `COGNITO_ISSUER_URI + "/.well-known/jwks.json"`.
-- `COGNITO_AUDIENCE`: AWS Console -> Cognito -> User pools -> your pool -> App clients -> client ID.
 - `COGNITO_JWKS_CACHE_TTL`: app tuning value; start with `300s`.
 
 ## B) Integrate real SQS
@@ -273,6 +286,29 @@ Flyway migrations run on startup. Ensure deployment role/user has required DDL/D
 3. Invalid/missing tokens are rejected (`401/403` behavior).
 4. Logs events appear in SQS and are consumed by Lambda.
 5. Cache-enabled reads show expected latency improvement and stable error rate.
+6. Monitoring endpoint returns expected inbox snapshot:
+   - `GET /api/v1/monitoring/inbox`
+   - hook CloudWatch/Synthetic checks to alert on `deadLetterCount > 0` and stale `oldestDeadLetterAgeMinutes`.
+
+## G) Metrics checker Lambda auth
+
+Use the checker under `metrics-checker-lambda/` with handler `handler.lambda_handler`.
+For local runs, copy `metrics-checker-lambda/.env.example` to `metrics-checker-lambda/.env`.
+
+Required env vars:
+- `COGNITO_TOKEN_URL=https://<your-cognito-domain>/oauth2/token`
+- `COGNITO_CLIENT_ID=<machine-client-id>`
+- `COGNITO_CLIENT_SECRET=<machine-client-secret>`
+- `METRICS_ENDPOINTS=https://client.example.com/api/v1/monitoring/inbox`
+
+Optional env vars:
+- `COGNITO_SCOPE=<space-delimited-scope-list>`
+- `HTTP_TIMEOUT_SECONDS=6`
+
+Behavior:
+- Lambda gets token using `client_credentials`.
+- Lambda calls each metrics endpoint with `Authorization: Bearer <token>`.
+- Lambda fails invocation on any non-2xx response to drive CloudWatch alarms.
 
 ## Operational guardrails
 - Client-domain operations are AGENT ownership constrained.

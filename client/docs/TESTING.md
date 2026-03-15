@@ -33,7 +33,6 @@ cp .env.example .env
 Ensure these are set for local usage:
 - `COGNITO_ISSUER_URI=http://localhost:9999`
 - `COGNITO_JWKS_URI=http://localhost:9999/.well-known/jwks.json`
-- `COGNITO_AUDIENCE=client-service`
 - `COGNITO_JWKS_CACHE_TTL=300s`
 - `LOG_SQS_QUEUE_URL=http://localhost:4566/000000000000/logs`
 - `LOG_SQS_DLQ_QUEUE_URL=http://localhost:4566/000000000000/logs-dlq`
@@ -193,6 +192,7 @@ docker compose exec postgres psql -U postgres -d scrooge_bank -c "SELECT event_i
 | Delete client | `DELETE http://localhost:8080/api/v1/clients/{clientId}` |
 | Health | `GET http://localhost:8080/actuator/health` |
 | Token issuer | `http://localhost:9999/token?sub=X&groups=AGENT` |
+| OAuth2 token (service) | `POST http://localhost:9999/oauth2/token` |
 | Adminer | `http://localhost:8081` |
 | Reassignment inbox queue | `http://localhost:4566/000000000000/client-agent-reassignment` |
 

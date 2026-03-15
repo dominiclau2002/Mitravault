@@ -21,6 +21,7 @@ import com.scrooge.clientservice.service.ClientReassignmentService;
 import com.scrooge.clientservice.service.LogField;
 import com.scrooge.clientservice.service.LogMessage;
 import com.scrooge.clientservice.service.LogService;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -211,6 +212,63 @@ class ClientReassignmentServiceTest {
         assertEquals("user-service", captor.getValue().getChangedBy());
         assertEquals("agent_disabled", captor.getValue().getChangeReason());
         verify(logService).log(eq(LogCrudType.UPDATE), any(), eq("user-service"), eq(1L));
+    }
+
+    @Test
+    void nullAndBlankTargetsAreIgnoredWhenThereIsAtLeastOneValidTarget() {
+        AgentDisabledReassignmentEvent event = new AgentDisabledReassignmentEvent(
+                "evt-mixed-targets",
+                "agent-disabled",
+                Arrays.asList(null, " ", "agent-A", "\t", "agent-A"),
+                "admin-1",
+                "agent_disabled",
+                null);
+        ClientEntity c1 = client(1L, "agent-disabled");
+        when(clientRepository.findByAgentId("agent-disabled")).thenReturn(List.of(c1));
+        when(clientRepository.countByAgentId("agent-A")).thenReturn(3L);
+
+        int reassigned = service.reassign(event);
+
+        assertEquals(1, reassigned);
+        assertEquals("agent-A", c1.getAgentId());
+    }
+
+    @Test
+    void nonBlankReasonAndChangedByAreTrimmedNotDefaulted() {
+        AgentDisabledReassignmentEvent event = new AgentDisabledReassignmentEvent(
+                "evt-trim-meta", "agent-disabled", List.of("agent-A"), "  admin-9  ", "  manual_transfer  ", null);
+        ClientEntity c1 = client(1L, "agent-disabled");
+        when(clientRepository.findByAgentId("agent-disabled")).thenReturn(List.of(c1));
+        when(clientRepository.countByAgentId("agent-A")).thenReturn(0L);
+
+        service.reassign(event);
+
+        ArgumentCaptor<ClientAgentAssignmentHistoryEntity> captor =
+                ArgumentCaptor.forClass(ClientAgentAssignmentHistoryEntity.class);
+        verify(assignmentHistoryRepository).save(captor.capture());
+        assertEquals("admin-9", captor.getValue().getChangedBy());
+        assertEquals("manual_transfer", captor.getValue().getChangeReason());
+        verify(logService).log(eq(LogCrudType.UPDATE), any(), eq("admin-9"), eq(1L));
+    }
+
+    @Test
+    void countLookupRunsOncePerUniqueSanitizedTarget() {
+        AgentDisabledReassignmentEvent event = new AgentDisabledReassignmentEvent(
+                "evt-unique-targets",
+                "agent-disabled",
+                Arrays.asList(" agent-B ", "agent-A", null, "agent-A", " "),
+                "admin-1",
+                "agent_disabled",
+                null);
+        ClientEntity c1 = client(1L, "agent-disabled");
+        when(clientRepository.findByAgentId("agent-disabled")).thenReturn(List.of(c1));
+        when(clientRepository.countByAgentId("agent-A")).thenReturn(5L);
+        when(clientRepository.countByAgentId("agent-B")).thenReturn(6L);
+
+        service.reassign(event);
+
+        verify(clientRepository, times(1)).countByAgentId("agent-A");
+        verify(clientRepository, times(1)).countByAgentId("agent-B");
     }
 
     private static ClientEntity client(Long id, String agentId) {

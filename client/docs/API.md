@@ -5,7 +5,8 @@ Message queue schemas are documented at [Message Queue Schemas](#message-queue-s
 ## Base URL
 
 - Local: `http://localhost:8080`
-- Base path: `/api/v1/clients`
+- Client CRUD base path: `/api/v1/clients`
+- Monitoring endpoint path: `/api/v1/monitoring/inbox`
 
 ## Authentication and Authorization
 
@@ -13,7 +14,7 @@ Message queue schemas are documented at [Message Queue Schemas](#message-queue-s
 - JWT requirements:
   - `sub` claim is required.
   - `cognito:groups` must include a supported role (`AGENT`, `ADMIN`).
-  - `iss` and `aud` must match service configuration (`COGNITO_ISSUER_URI`, `COGNITO_AUDIENCE`).
+  - `iss` must match service configuration (`COGNITO_ISSUER_URI`).
 - Access rules:
   - `POST /api/v1/clients`: `AGENT` only.
   - Read/update/delete/verify endpoints: owner `AGENT` only (`jwt.sub == client.agent_id`).
@@ -27,7 +28,6 @@ Expected JWT example:
 {
   "iss": "http://localhost:9999",
   "sub": "agent-1",
-  "aud": "client-service",
   "iat": 1772760000,
   "exp": 1772763600,
   "cognito:groups": ["AGENT"]
@@ -61,6 +61,45 @@ Error codes:
 
 ## Endpoints
 
+## 0) Inbox Monitoring Metrics
+
+- Method: `GET`
+- Path: `/api/v1/monitoring/inbox`
+- Auth: required (`Authorization: Bearer <jwt>`, user token or service token)
+- Success:
+  - `200 OK`
+  - body: `InboxMetricsResponse`
+
+Response model:
+- `deadLetterCount` (long): current number of DB rows with `status=DEAD_LETTER`.
+- `oldestDeadLetterAgeMinutes` (long): age in minutes since oldest dead-letter row `processedAt`.
+- `failedDueCount` (long): number of `FAILED` rows due for retry now (`nextAttemptAt <= now`).
+- `observedAt` (string): service snapshot timestamp (`ISO-8601`).
+
+<details>
+  <summary>cURL example</summary>
+
+```bash
+curl -X GET "http://localhost:8080/api/v1/monitoring/inbox" \
+  -H "Authorization: Bearer <token>"
+```
+
+</details>
+
+<details>
+  <summary>Response body example</summary>
+
+```json
+{
+  "deadLetterCount": 3,
+  "oldestDeadLetterAgeMinutes": 42,
+  "failedDueCount": 1,
+  "observedAt": "2026-03-15T10:00:00Z"
+}
+```
+
+</details>
+
 ## 1) Create Client
 
 - Method: `POST`
@@ -72,7 +111,7 @@ Error codes:
 
 Possible errors:
 - `400 VALIDATION_ERROR`: invalid payload (for example bad name/date/phone/postal, duplicate email/phone).
-- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`/`aud`, missing `sub`/`cognito:groups`.
+- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`, missing `sub`/`cognito:groups`.
 - `403 FORBIDDEN`: authenticated user is not allowed to create clients (for example non-AGENT role).
 - `500 INTERNAL_SERVER_ERROR`: unexpected server failure.
 
@@ -178,7 +217,7 @@ curl -X POST "http://localhost:8080/api/v1/clients" \
 
 Possible errors:
 - `400 VALIDATION_ERROR`: missing/invalid `clientId` path value.
-- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`/`aud`, missing `sub`/`cognito:groups`.
+- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`, missing `sub`/`cognito:groups`.
 - `403 FORBIDDEN`: authenticated role not permitted for client-domain read (for example non-AGENT).
 - `404 NOT_FOUND`: client does not exist, or caller does not own it (ownership-scoped lookup).
 - `500 INTERNAL_SERVER_ERROR`: unexpected server failure.
@@ -216,7 +255,7 @@ Request model (`ClientWriteRequest`, partial fields allowed):
 
 Possible errors:
 - `400 VALIDATION_ERROR`: invalid patch fields, failed uniqueness checks, invalid `clientId`.
-- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`/`aud`, missing `sub`/`cognito:groups`.
+- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`, missing `sub`/`cognito:groups`.
 - `403 FORBIDDEN`: authenticated role not permitted for client-domain update (for example non-AGENT).
 - `404 NOT_FOUND`: client does not exist, or caller does not own it (ownership-scoped lookup).
 - `500 INTERNAL_SERVER_ERROR`: unexpected server failure.
@@ -263,7 +302,7 @@ Request model (`ClientWriteRequest`):
 
 Possible errors:
 - `400 VALIDATION_ERROR`: invalid payload fields, failed uniqueness checks, invalid `clientId`.
-- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`/`aud`, missing `sub`/`cognito:groups`.
+- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`, missing `sub`/`cognito:groups`.
 - `403 FORBIDDEN`: authenticated role not permitted for client-domain update (for example non-AGENT).
 - `404 NOT_FOUND`: client does not exist, or caller does not own it (ownership-scoped lookup).
 - `500 INTERNAL_SERVER_ERROR`: unexpected server failure.
@@ -328,7 +367,7 @@ Request model (`UpdateVerificationStatusRequest`):
 
 Possible errors:
 - `400 VALIDATION_ERROR`: missing/invalid `verificationStatus`, invalid state transition/regression, invalid `clientId`.
-- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`/`aud`, missing `sub`/`cognito:groups`.
+- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`, missing `sub`/`cognito:groups`.
 - `403 FORBIDDEN`: authenticated role not permitted for verification update (for example non-AGENT).
 - `404 NOT_FOUND`: client does not exist, or caller does not own it (ownership-scoped lookup).
 - `500 INTERNAL_SERVER_ERROR`: unexpected server failure.
@@ -369,7 +408,7 @@ curl -X PATCH "http://localhost:8080/api/v1/clients/2/verify" \
 
 Possible errors:
 - `400 VALIDATION_ERROR`: invalid `clientId`.
-- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`/`aud`, missing `sub`/`cognito:groups`.
+- `401 UNAUTHORIZED`: missing/invalid JWT, invalid `iss`, missing `sub`/`cognito:groups`.
 - `403 FORBIDDEN`: authenticated role not permitted for delete (for example non-AGENT).
 - `404 NOT_FOUND`: client does not exist, or caller does not own it (ownership-scoped lookup).
 - `500 INTERNAL_SERVER_ERROR`: unexpected server failure.

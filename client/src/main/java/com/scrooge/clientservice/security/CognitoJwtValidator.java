@@ -3,14 +3,9 @@ package com.scrooge.clientservice.security;
 import com.scrooge.clientservice.config.SecurityProperties;
 import com.scrooge.clientservice.fault.UnauthorizedException;
 import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.Collection;
 import java.util.EnumSet;
-import java.util.Objects;
-import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
-import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
-import org.springframework.lang.NonNull;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
@@ -26,7 +21,6 @@ import org.slf4j.LoggerFactory;
 public class CognitoJwtValidator {
     private static final Logger log = LoggerFactory.getLogger(CognitoJwtValidator.class);
     private final JwtDecoder jwtDecoder;
-    private final String expectedAudience;
     private final String expectedIssuer;
     private final String jwksUri;
 
@@ -40,18 +34,13 @@ public class CognitoJwtValidator {
                 .cache(new JwksTtlCache(cognito.getJwksCacheTtl()))
                 .build();
         OAuth2TokenValidator<Jwt> withIssuer = JwtValidators.createDefaultWithIssuer(expectedIssuer);
-        OAuth2TokenValidator<Jwt> withAudience = audienceValidator(cognito.getAudience());
-        decoder.setJwtValidator(token -> withIssuer.validate(token).hasErrors()
-                ? withIssuer.validate(token)
-                : withAudience.validate(token));
+        decoder.setJwtValidator(withIssuer);
         this.jwtDecoder = decoder;
-        this.expectedAudience = cognito.getAudience();
     }
 
     // secondary constructor for testing purposes
-    public CognitoJwtValidator(JwtDecoder jwtDecoder, String expectedAudience) {
+    public CognitoJwtValidator(JwtDecoder jwtDecoder) {
         this.jwtDecoder = jwtDecoder;
-        this.expectedAudience = expectedAudience;
         this.expectedIssuer = null;
         this.jwksUri = null;
     }
@@ -72,9 +61,6 @@ public class CognitoJwtValidator {
             }
             if (log.isDebugEnabled()) {
                 log.debug("[CHECKPOINT 4] CognitoJwtValidator: decode succeeded, sub={}", jwt.getSubject());
-            }
-            if (audienceValidator(expectedAudience).validate(jwt).hasErrors()) {
-                throw new UnauthorizedException("Invalid token audience");
             }
             // extract subject from the jwt claims
             String subject = jwt.getSubject();
@@ -148,7 +134,7 @@ public class CognitoJwtValidator {
                 return "(no payload)";
             }
             String payloadB64 = token.substring(dot + 1, dot2);
-            String payloadJson = new String(Base64.getUrlDecoder().decode(payloadB64), StandardCharsets.UTF_8);
+            String payloadJson = new String(java.util.Base64.getUrlDecoder().decode(payloadB64), StandardCharsets.UTF_8);
             int idx = payloadJson.indexOf("\"iss\"");
             if (idx < 0) {
                 return "(no iss)";
@@ -168,7 +154,7 @@ public class CognitoJwtValidator {
         }
         try {
             String headerB64 = token.substring(0, token.indexOf('.'));
-            String headerJson = new String(Base64.getUrlDecoder().decode(headerB64), StandardCharsets.UTF_8);
+            String headerJson = new String(java.util.Base64.getUrlDecoder().decode(headerB64), StandardCharsets.UTF_8);
             int idx = headerJson.indexOf("\"kid\"");
             if (idx < 0) {
                 return "(no kid)";
@@ -201,21 +187,4 @@ public class CognitoJwtValidator {
         }
     }
 
-    /**
-     * Validates that JWT audience claim matches expected audience.
-     * Supports both single string and array audiences.
-     */
-    private static OAuth2TokenValidator<Jwt> audienceValidator(String audience) {
-            return jwt -> {
-                Object aud = jwt.getClaims().get("aud");
-                if (aud instanceof String audValue && Objects.equals(audValue, audience)) {
-                    return OAuth2TokenValidatorResult.success();
-                }
-                if (aud instanceof Collection<?> values && values.contains(audience)) {
-                    return OAuth2TokenValidatorResult.success();
-                }
-                return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Invalid audience", null));
-            };
-        }
-    
 }

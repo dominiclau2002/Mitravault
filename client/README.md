@@ -3,12 +3,22 @@
 REST-based Spring Boot microservice for Scrooge Global Bank client profile management.
 
 > **Contributing with AI?** See [guidelines for AI agents and contributors in ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md#guidelines-for-ai-agents-and-contributors) before making changes.
+>
+> **Project AI agent rules (add yours here and in `.codex/rules/AGENTS.md`):**
+> - Always verify implementation against `docs/PRD.md`, `docs/ARCHITECTURE_DECISIONS.md`, and relevant documentation files (for example `docs/API.md`, `docs/RUNBOOK.md`, `docs/TESTING.md`, `src/test/README.md`); flag conflicts before proceeding.
+> - After coding, re-check alignment with `docs/PRD.md`, `docs/ARCHITECTURE_DECISIONS.md`, and relevant documentation files.
+> - When user-supplied requirements change behavior, update relevant docs accordingly.
+> - Whenever code is changed, update documentation in the same change, either as inline comments in the changed code file(s) or in relevant markdown documentation files.
+> - When tests change, always update `client/src/test/README.md` in the same change (including meaningful test renames/add/remove/behavior changes).
+> - In each class, include a short class-responsibility comment near the top (below imports).
+> - For non-trivial functions, add a short purpose comment.
 
 ## Features
 - REST JSON API under `/api/v1/clients`
 - OAuth2 resource server with JWT bearer authentication (Cognito-compatible claims)
 - RBAC + ownership enforcement (`AGENT` only for client-domain operations)
 - Agent disable orchestration support: User Service publishes reassignment events to SQS; Client Service consumes asynchronously
+- Inbox monitoring endpoint: authenticated `GET /api/v1/monitoring/inbox` for dead-letter/backlog snapshot
 - Immutable logging pipeline: Client Service -> SQS -> Lambda -> DynamoDB
 - Flyway migrations for client service relational schema
 
@@ -36,7 +46,7 @@ For a step-by-step local verification flow (Docker, tokens, REST calls), see [do
 
 | Doc | Purpose |
 |---|---|
-| [docs/API.md](docs/API.md) | Full static endpoint documentation (no live docs required) |
+| [docs/API.md](docs/API.md) | Full static endpoint and message queue schema documentation  |
 | [docs/TESTING.md](docs/TESTING.md) | Local testing with REST endpoints |
 | [src/test/README.md](src/test/README.md) | Unit and integration test catalog with test-by-test descriptions |
 | [docs/PRD.md](docs/PRD.md) | Product requirements |
@@ -49,6 +59,7 @@ Postman assets are available in `client/postman/`.
 
 Import both files into Postman:
 - Collection: [postman/client-service.postman_collection.json](postman/client-service.postman_collection.json)
+- Monitoring Collection: [postman/client-service.monitoring.postman_collection.json](postman/client-service.monitoring.postman_collection.json)
 - Environment: [postman/client-service.local.postman_environment.json](postman/client-service.local.postman_environment.json)
 
 ## Local setup
@@ -84,6 +95,7 @@ mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
 - When an agent is disabled, User Service publishes reassignment events to SQS.
 - Client Service consumes events, reassigns affected clients, and records Logs/history.
 - Logs should capture admin initiation context and per-client ownership changes.
+- Operational snapshot endpoint: authenticated `GET /api/v1/monitoring/inbox` returns `deadLetterCount`, `oldestDeadLetterAgeMinutes`, `failedDueCount`, and `observedAt`.
 
 ## Database tables
 
@@ -204,6 +216,8 @@ Purpose: idempotent inbox record for consumed disabled-agent reassignment events
 - Retry exhaustion marks inbox rows as `DEAD_LETTER`.
 - Processed rows are auto-cleaned on a schedule (default daily) after retention (default 30 days).
 - Dead-letter rows are retained for investigation/replay and are not auto-cleaned by default.
+- Invalid business payloads are not auto-corrected by Client Service (for example `disabledAgentId` included in `replacementAgentIds`).
+- Producer callback note: SQS has no direct consumer callback to User Service, and Client Service currently does not publish explicit success/failure notifications back to User Service.
 
 ## Logs storage
 
@@ -236,7 +250,7 @@ Flow:
 ## Production deployment
 
 Set production values for:
-- `COGNITO_ISSUER_URI`, `COGNITO_AUDIENCE`, `COGNITO_JWKS_URI`, `COGNITO_JWKS_CACHE_TTL`
+- `COGNITO_ISSUER_URI`, `COGNITO_JWKS_URI`, `COGNITO_JWKS_CACHE_TTL`
 - `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`
 - `LOG_SQS_QUEUE_URL`, `LOG_SQS_DLQ_QUEUE_URL`, `SQS_ENDPOINT`, `SQS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
 - `REASSIGNMENT_SQS_QUEUE_URL`, `REASSIGNMENT_INBOX_INTERVAL_MS`, `REASSIGNMENT_INBOX_MAX_MESSAGES`
@@ -247,31 +261,16 @@ Set production values for:
 
 Use AWS-native secret management for all credentials and connection secrets.
 
+## Metrics Checker Lambda
+
+- Reference implementation: `metrics-checker-lambda/handler.py`
+- Purpose: obtain Cognito service token (`client_credentials`) and call metrics endpoint(s) with bearer auth.
+
 ## Things left to do
 
 Items tracked from codebase TODOs and known gaps:
-
-- Logs
-  - [x] Make log messages more descriptive while still hiding PII, look into techniques to hide PII like hashing
-  - [x] Log even when update makes no change (any time there is an interaction with an endpoint need to log)
-- SQS
-  - [x] Use SQS batch send for outbox publisher
-  - [x] Add max retries, exponential backoff + jitter, and DLQ handling
-  - [x] Add row locking strategy for outbox polling across multiple instances
-- [x] Add caching
-- Cognito
-  - [x] Add JWKS caching for production
-  - [ ] Re-validate real Cognito token claim shape (`aud` vs `client_id`) during AWS integration and update validator/tests (especially `CognitoJwtValidatorTest`) if assumptions are incorrect
-- Security
-  - [x] Add CI/CD pipeline (build/test/deploy)
-  - [x] Expand security test coverage
-- Reassigning clients feature
-  - [x] subscribe to MQ for a message from user service to reassign the clients for a certain agent
-- Docs
-  - [x] add in MQ stuff into docs
-  - [ ] determine if runbook and testing md files should be changed to be more concise / focused. They seem a little weird
-  - [ ] modify the section on AI help, put the exact rule I use
   - [ ] ask about how the verification status is being updated
   - [ ] endpoint for fetching all clients that belong to this agent
   - [ ] call the email service to let clients know when things changed (created, updated, deleted, reassigned)
-
+  - [ ] implement lambda to check on all the DLQs across the different services
+    - [ ] each service to expose a metrics endpoint for the monitoring

@@ -98,7 +98,6 @@ The service must validate:
 * Token signature
 * Token issuer
 * Token expiration
-* Token audience
 
 ### Extracted Claims
 

@@ -53,12 +53,11 @@ class CognitoJwtValidatorJwksCacheIntegrationTest {
 
             SecurityProperties props = new SecurityProperties();
             props.getCognito().setIssuerUri(issuer);
-            props.getCognito().setAudience("client-service");
             props.getCognito().setJwksUri(jwksUri);
             props.getCognito().setJwksCacheTtl(Duration.ofMillis(200));
 
             CognitoJwtValidator validator = new CognitoJwtValidator(props);
-            String token = signedToken(rsaKey, issuer, "client-service", "agent-1");
+            String token = signedToken(rsaKey, issuer, "agent-1");
 
             RequestActor first = validator.validateAndBuildActor(token);
             RequestActor second = validator.validateAndBuildActor(token);
@@ -86,11 +85,10 @@ class CognitoJwtValidatorJwksCacheIntegrationTest {
             .build();
     }
 
-    private static String signedToken(RSAKey rsaKey, String issuer, String audience, String subject) throws JOSEException {
+    private static String signedToken(RSAKey rsaKey, String issuer, String subject) throws JOSEException {
         Instant now = Instant.now();
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
             .issuer(issuer)
-            .audience(audience)
             .subject(subject)
             .claim("cognito:groups", List.of("AGENT"))
             .issueTime(java.util.Date.from(now))

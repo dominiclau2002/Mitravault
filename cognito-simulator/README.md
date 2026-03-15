@@ -1,6 +1,10 @@
 # Cognito Simulator
 
-A shared, lightweight local mock of AWS Cognito for development. It issues JWT tokens and serves a JWKS endpoint so services (e.g. client-service, or any other Cognito-validating app) can validate authentication without connecting to real Cognito. Tokens include `sub`, `aud`, and `cognito:groups` in the same format Cognito uses, so you can develop and test RBAC locally across multiple services.
+A lightweight local mock of AWS Cognito for development. It issues JWT tokens and serves a JWKS endpoint so services can validate tokens without calling real Cognito.
+
+It supports:
+- user-style tokens via `GET /token`
+- machine-to-machine tokens via `POST /oauth2/token` with `grant_type=client_credentials`
 
 ## API endpoints
 
@@ -8,193 +12,59 @@ A shared, lightweight local mock of AWS Cognito for development. It issues JWT t
 |---|---|---|
 | `GET` | `/.well-known/openid-configuration` | OpenID discovery metadata |
 | `GET` | `/.well-known/jwks.json` | Public signing keys for JWT verification |
-| `GET` | `/token` | Generate a signed JWT for testing |
+| `GET` | `/token` | Generate a signed user-style JWT for testing |
+| `POST` | `/oauth2/token` | OAuth2 client_credentials token endpoint |
 | `GET` | `/verify` | Verify JWT via query param (`?token=...`) |
 | `POST` | `/verify` | Verify JWT via JSON body (`access_token` or `token`) |
 | `GET` | `/health` | Health check |
 
-This table is a summary. Endpoint details and examples are below.
-
-### `GET /.well-known/openid-configuration`
-
-- Returns issuer, JWKS URI, and token endpoint metadata.
-
-<details>
-  <summary>cURL example</summary>
-
-```bash
-curl "http://localhost:9999/.well-known/openid-configuration"
-```
-
-</details>
-
-### `GET /.well-known/jwks.json`
-
-- Returns public RSA key set used to verify simulator-issued JWTs.
-
-<details>
-  <summary>cURL example</summary>
-
-```bash
-curl "http://localhost:9999/.well-known/jwks.json"
-```
-
-</details>
-
-### `GET /token`
-
-- Generates a signed JWT.
-- Query params:
-  - `user` (preferred; aliases: `userId`, `username`, `sub`) -> JWT `sub`
-  - `groups` (comma-separated) -> `cognito:groups` claim
-  - `aud` or `audience` (optional) -> audience claim
-  - `issuer` (optional) -> issuer claim override
-
-<details>
-  <summary>cURL example</summary>
-
-```bash
-curl "http://localhost:9999/token?user=agent-1&groups=AGENT&issuer=http://localhost:9999&aud=client-service"
-```
-
-</details>
-
-<details>
-  <summary>Example response</summary>
-
-```json
-{
-  "access_token": "eyJ...",
-  "token_type": "Bearer",
-  "expires_in": 3600,
-  "subject": "agent-1",
-  "groups": ["AGENT"],
-  "audience": "client-service",
-  "issuer": "http://localhost:9999"
-}
-```
-
-</details>
-
-### `GET /verify`
-
-- Verifies JWT signature and claims using simulator keys.
-- Query param:
-  - `token` (required)
-
-<details>
-  <summary>cURL example</summary>
-
-```bash
-curl "http://localhost:9999/verify?token=<JWT>"
-```
-
-</details>
-
-### `POST /verify`
-
-- Verifies JWT from JSON body.
-- Request body:
-  - `{ "access_token": "<JWT>" }` or `{ "token": "<JWT>" }`
-
-<details>
-  <summary>cURL example</summary>
-
-```bash
-curl -X POST "http://localhost:9999/verify" \
-  -H "Content-Type: application/json" \
-  -d '{"access_token":"<JWT>"}'
-```
-
-</details>
-
-### `GET /health`
-
-- Returns simulator health status and configured issuer.
-
-<details>
-  <summary>cURL example</summary>
-
-```bash
-curl "http://localhost:9999/health"
-```
-
-</details>
-
 ## Run locally
-
-From project root (or `cd ../cognito-simulator` from `client/`):
 
 ```bash
 cd cognito-simulator
+cp .env.example .env
 npm install
 npm start
 ```
 
 Simulator runs at `http://localhost:9999`.
 
-## Get a test token
+## User-style token (`GET /token`)
+
+Query params:
+- `user` (preferred; aliases: `userId`, `username`, `sub`) -> JWT `sub`
+- `groups` (comma-separated) -> `cognito:groups`
+- `aud` or `audience` (optional)
+- `issuer` (optional)
 
 ```bash
-# AGENT role
-curl "http://localhost:9999/token?user=agent-1&groups=AGENT"
-
-# ADMIN role
-curl "http://localhost:9999/token?user=admin&groups=ADMIN"
-
-# Both roles
-curl "http://localhost:9999/token?user=super&groups=ADMIN,AGENT"
-
-# Custom audience (for services that use a different client id)
-curl "http://localhost:9999/token?user=user&groups=AGENT&aud=my-service"
-
-# Override issuer when client sees cognito differently (e.g. client local: &issuer=http://localhost:9999)
-curl "http://localhost:9999/token?user=agent-1&groups=AGENT&issuer=http://localhost:9999"
+curl "http://localhost:9999/token?user=agent-1&groups=AGENT&issuer=http://localhost:9999&aud=client-service"
 ```
 
-`user` is the preferred query param for the JWT subject (`sub`). Backward-compatible aliases are also supported: `userId`, `username`, and `sub`.
+## Client-credentials token (`POST /oauth2/token`)
 
-Response:
+Supports:
+- `grant_type=client_credentials`
+- `client_secret_basic` auth (preferred), or `client_secret_post`
 
-```json
-{
-  "access_token": "eyJ...",
-  "token_type": "Bearer",
-  "expires_in": 3600,
-  "subject": "agent-1",
-  "groups": ["AGENT"],
-  "audience": "client-service",
-  "issuer": "http://localhost:9999"
-}
+```bash
+curl -X POST "http://localhost:9999/oauth2/token" \
+  -u "metrics-checker-local:metrics-checker-local-secret" \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "grant_type=client_credentials&scope=monitoring.inbox.read"
 ```
-
-Use `access_token` as Bearer token in your requests.
-
-## Using from a service
-
-1. Start the simulator: `cd cognito-simulator && npm start` (or `cd ../cognito-simulator && npm start` from `client/`)
-2. Configure your service to use `http://localhost:9999` as issuer and `http://localhost:9999/.well-known/jwks.json` as JWKS URI
-3. Add `Authorization: Bearer <access_token>` to your client
-
-## Docker Compose
-
-The simulator sits alongside `client/`. From a compose file in `client/`:
-
-```yaml
-cognito-simulator:
-  build: ../cognito-simulator
-  # ...
-```
-
-Point your app's `COGNITO_ISSUER_URI` and `COGNITO_JWKS_URI` at the simulator service (e.g. `http://cognito-simulator:9999` when using Docker Compose networking).
 
 ## Environment variables
 
-| Variable    | Default                    | Description                                                       |
-|------------|----------------------------|-------------------------------------------------------------------|
-| `PORT`     | 9999                       | Server port                                                       |
-| `HOST`     | 0.0.0.0                    | Listen address                                                    |
-| `ISSUER`   | http://localhost:9999      | Issuer in JWT — must match how **client-service** sees cognito. Set to `http://cognito-simulator:9999` in Docker. |
-| `BASE_URL` | same as ISSUER             | Used for OpenID discovery                                         |
-| `AUDIENCE` | client-service             | Default audience claim                                           |
-| `TOKEN_TTL_SEC` | 3600                   | Token expiry in seconds                                          |
+| Variable | Default | Description |
+|---|---|---|
+| `PORT` | `9999` | Server port |
+| `HOST` | `0.0.0.0` | Listen address |
+| `ISSUER` | `http://localhost:9999` | JWT issuer claim |
+| `BASE_URL` | same as `ISSUER` | Discovery/JWKS base URL |
+| `AUDIENCE` | `client-service` | Default `aud` claim for issued tokens |
+| `TOKEN_TTL_SEC` | `3600` | Token TTL in seconds |
+| `CLIENT_CREDENTIALS_CLIENT_ID` | `metrics-checker-local` | Default OAuth client id |
+| `CLIENT_CREDENTIALS_CLIENT_SECRET` | `metrics-checker-local-secret` | Default OAuth client secret |
+| `CLIENT_CREDENTIALS_SCOPE` | `monitoring.inbox.read` | Default scope if request omits one |
+| `CLIENT_CREDENTIALS_MAP_JSON` | empty | Optional JSON map of extra clients (`{"id":"secret"}`) |
