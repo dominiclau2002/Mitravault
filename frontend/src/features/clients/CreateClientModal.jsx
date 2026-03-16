@@ -7,8 +7,8 @@ import { hasErrors, isRequired, isValidEmail, isValidPhone } from '../../utils/v
 const defaultForm = {
   firstName: '',
   lastName: '',
-  dob: '',
-  gender: 'prefer_not_to_say',
+  dateOfBirth: '',
+  gender: 'prefer not to say',
   email: '',
   phone: '',
   address: '',
@@ -19,10 +19,10 @@ const defaultForm = {
 };
 
 const genderOptions = [
-  { label: 'Prefer Not To Say', value: 'prefer_not_to_say' },
-  { label: 'Female', value: 'female' },
-  { label: 'Male', value: 'male' },
-  { label: 'Other', value: 'other' },
+  { label: 'Prefer Not To Say', value: 'prefer not to say' },
+  { label: 'Female', value: 'Female' },
+  { label: 'Male', value: 'Male' },
+  { label: 'Non-binary', value: 'Non-binary' },
 ];
 
 const validateForm = (form) => {
@@ -36,8 +36,8 @@ const validateForm = (form) => {
     errors.lastName = 'Last name is required.';
   }
 
-  if (!isRequired(form.dob)) {
-    errors.dob = 'Date of birth is required.';
+  if (!isRequired(form.dateOfBirth)) {
+    errors.dateOfBirth = 'Date of birth is required.';
   }
 
   if (!isRequired(form.gender)) {
@@ -75,20 +75,18 @@ const validateForm = (form) => {
   return errors;
 };
 
-const generateSyntheticNric = () => {
-  const digits = String(Math.floor(1000000 + Math.random() * 9000000));
-  const suffix = String.fromCharCode(65 + Math.floor(Math.random() * 26));
-  return `S${digits}${suffix}`;
-};
-
 const mapFormToPayload = (form) => ({
-  fullName: `${form.firstName.trim()} ${form.lastName.trim()}`.trim(),
-  nric: generateSyntheticNric(),
+  firstName: form.firstName.trim(),
+  lastName: form.lastName.trim(),
+  dateOfBirth: form.dateOfBirth,
+  gender: form.gender,
   email: form.email.trim().toLowerCase(),
   phone: form.phone.trim(),
-  address: `${form.address.trim()}, ${form.city.trim()}, ${form.state.trim()}, ${form.country.trim()} ${form.postalCode.trim()}`,
-  dob: form.dob,
-  gender: form.gender,
+  address: form.address.trim(),
+  city: form.city.trim(),
+  state: form.state.trim(),
+  country: form.country.trim(),
+  postalCode: form.postalCode.trim(),
 });
 
 function CreateClientModal({ isOpen, onClose, onSubmit, loading }) {
@@ -199,13 +197,13 @@ function CreateClientModal({ isOpen, onClose, onSubmit, loading }) {
             />
             <Input
               id="create-client-dob"
-              name="dob"
+              name="dateOfBirth"
               type="date"
               label="Date of Birth *"
               placeholder="dd/mm/yyyy"
-              value={form.dob}
+              value={form.dateOfBirth}
               onChange={handleChange}
-              error={errors.dob}
+              error={errors.dateOfBirth}
               aria-label="Client date of birth"
             />
             <Select

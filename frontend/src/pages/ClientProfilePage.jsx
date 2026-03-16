@@ -23,12 +23,15 @@ import {
 } from '../services/clientService';
 import { createAccount, deleteAccount, listAccountsByClient } from '../services/accountService';
 import { DASHBOARD_PATHS } from '../config/roles';
+import { USE_CLIENT_API } from '../config/env';
 
-const tabs = [
-  { key: 'profile', label: 'Profile' },
-  { key: 'accounts', label: 'Accounts' },
-  { key: 'logs', label: 'Activity Logs' },
-];
+const tabs = USE_CLIENT_API
+  ? [{ key: 'profile', label: 'Profile' }]
+  : [
+      { key: 'profile', label: 'Profile' },
+      { key: 'accounts', label: 'Accounts' },
+      { key: 'logs', label: 'Activity Logs' },
+    ];
 
 function ClientProfilePage() {
   const { clientId } = useParams();
@@ -50,6 +53,14 @@ function ClientProfilePage() {
     setError('');
 
     try {
+      if (USE_CLIENT_API) {
+        const clientData = await getClientById(clientId, user);
+        setClient(clientData);
+        setAccounts([]);
+        setLogs([]);
+        return;
+      }
+
       const [clientData, accountsData, logData] = await Promise.all([
         getClientById(clientId, user),
         listAccountsByClient(clientId, user),
@@ -109,8 +120,14 @@ function ClientProfilePage() {
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Badge
-            label={client.verificationStatus}
-            variant={client.verificationStatus === 'verified' ? 'success' : 'warning'}
+            label={String(client.verificationStatus || '').toUpperCase() || 'PENDING'}
+            variant={
+              client.verificationStatus === 'verified'
+                ? 'success'
+                : client.verificationStatus === 'rejected'
+                  ? 'danger'
+                  : 'warning'
+            }
           />
           <Button variant="danger" onClick={() => setShowDeleteClient(true)}>
             Delete Client
@@ -152,7 +169,7 @@ function ClientProfilePage() {
         </div>
       ) : null}
 
-      {activeTab === 'accounts' ? (
+      {!USE_CLIENT_API && activeTab === 'accounts' ? (
         <div className="space-y-4">
           <Card title="Create Account" subtitle="Open a new financial account for this client.">
             <CreateAccountForm
@@ -172,7 +189,7 @@ function ClientProfilePage() {
         </div>
       ) : null}
 
-      {activeTab === 'logs' ? (
+      {!USE_CLIENT_API && activeTab === 'logs' ? (
         <Card title="Activity Logs" subtitle="Audit trail for profile and account actions.">
           <ActivityLogList logs={logs} />
         </Card>
@@ -189,19 +206,21 @@ function ClientProfilePage() {
         }}
       />
 
-      <Modal
-        isOpen={Boolean(accountToDelete)}
-        title="Delete Account"
-        description={`Delete account ${accountToDelete?.id || ''}? All related transactions will be removed.`}
-        confirmLabel="Delete"
-        confirmVariant="danger"
-        onCancel={() => setAccountToDelete(null)}
-        onConfirm={async () => {
-          await runAction(() => deleteAccount(accountToDelete.id, user));
-          setAccountToDelete(null);
-        }}
-        isLoading={actionLoading}
-      />
+      {!USE_CLIENT_API ? (
+        <Modal
+          isOpen={Boolean(accountToDelete)}
+          title="Delete Account"
+          description={`Delete account ${accountToDelete?.id || ''}? All related transactions will be removed.`}
+          confirmLabel="Delete"
+          confirmVariant="danger"
+          onCancel={() => setAccountToDelete(null)}
+          onConfirm={async () => {
+            await runAction(() => deleteAccount(accountToDelete.id, user));
+            setAccountToDelete(null);
+          }}
+          isLoading={actionLoading}
+        />
+      ) : null}
     </PageShell>
   );
 }

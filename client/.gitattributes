@@ -1,0 +1,2 @@
+# Keep shell scripts in LF so Linux containers can execute shebangs correctly.
+*.sh text eol=lf

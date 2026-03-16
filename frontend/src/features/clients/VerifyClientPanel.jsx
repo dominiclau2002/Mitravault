@@ -6,21 +6,30 @@ import Badge from '../../components/common/Badge';
 
 function VerifyClientPanel({ verificationStatus, onVerify, loading }) {
   const [documentName, setDocumentName] = useState('');
+  const normalizedStatus = String(verificationStatus || '').toLowerCase();
+  const isVerified = normalizedStatus === 'verified';
+  const isRejected = normalizedStatus === 'rejected';
 
   return (
     <Card
       title="Verification"
       subtitle="Attach NRIC reference and mark this client as verified."
       actions={
-        verificationStatus === 'verified' ? (
+        isVerified ? (
           <Badge label="Verified" variant="success" />
+        ) : isRejected ? (
+          <Badge label="Rejected" variant="danger" />
         ) : (
           <Badge label="Pending" variant="warning" />
         )
       }
     >
-      {verificationStatus === 'verified' ? (
+      {isVerified ? (
         <p className="text-sm text-crm-textMuted">This client has already completed verification.</p>
+      ) : isRejected ? (
+        <p className="text-sm text-crm-textMuted">
+          This client has been rejected. Verification cannot be changed from this state.
+        </p>
       ) : (
         <div className="space-y-3">
           <Input

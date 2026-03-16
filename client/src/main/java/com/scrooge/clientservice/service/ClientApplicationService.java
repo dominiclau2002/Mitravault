@@ -73,7 +73,7 @@ public class ClientApplicationService {
         return saved.getClientId();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public ClientEntity getClient(Long clientId, RequestActor actor) {
         if (clientId == null) {
             throw new ValidationException("clientId is required");
@@ -85,7 +85,7 @@ public class ClientApplicationService {
         return client;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<ClientEntity> getClients(RequestActor actor) {
         String agentId = requireAgent(actor);
         List<ClientEntity> clients = clientRepository.findByAgentIdOrderByClientIdAsc(agentId);

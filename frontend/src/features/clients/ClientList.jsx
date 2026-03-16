@@ -13,7 +13,23 @@ const splitName = (fullName = '') => {
   };
 };
 
-const getStatusLabel = (status = '') => (status === 'verified' ? 'VERIFIED' : 'UNVERIFIED');
+const getStatusLabel = (status = '') => {
+  const normalized = String(status).toLowerCase();
+
+  if (normalized === 'verified') {
+    return 'VERIFIED';
+  }
+
+  if (normalized === 'rejected') {
+    return 'REJECTED';
+  }
+
+  if (normalized === 'pending') {
+    return 'PENDING';
+  }
+
+  return 'UNKNOWN';
+};
 
 function SortIcon({ active, direction }) {
   const strokeClass = active ? 'stroke-crm-text' : 'stroke-crm-textMuted';

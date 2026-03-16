@@ -1,8 +1,40 @@
-import { USE_MOCK } from '../config/env';
+import {
+  COGNITO_AUDIENCE,
+  COGNITO_ISSUER,
+  DEV_TOKEN_ENDPOINT,
+  USE_CLIENT_API,
+  USE_MOCK,
+} from '../config/env';
+import { ROLES } from '../config/roles';
 import { apiRequest, createServiceError } from './apiClient';
 import { mockState, sanitizeUser, simulateLatency } from './mockStore';
 
 const buildToken = (userId) => `mock-token-${userId}-${Date.now()}`;
+const mapRoleToGroups = (role) => (role === ROLES.AGENT ? 'AGENT' : 'ADMIN');
+
+const getDevClientApiToken = async (user) => {
+  const endpointBase = DEV_TOKEN_ENDPOINT.startsWith('http')
+    ? DEV_TOKEN_ENDPOINT
+    : `${window.location.origin}${DEV_TOKEN_ENDPOINT}`;
+
+  const params = new URLSearchParams({
+    user: user.id,
+    groups: mapRoleToGroups(user.role),
+    issuer: COGNITO_ISSUER,
+    aud: COGNITO_AUDIENCE,
+  });
+
+  const tokenResponse = await apiRequest(`${endpointBase}?${params.toString()}`, {
+    method: 'GET',
+    skipAuth: true,
+  });
+
+  if (!tokenResponse?.access_token) {
+    throw createServiceError('Failed to acquire a client-service JWT from cognito simulator.', 500);
+  }
+
+  return tokenResponse.access_token;
+};
 
 export const login = async ({ email, password }) => {
   if (USE_MOCK) {
@@ -20,10 +52,14 @@ export const login = async ({ email, password }) => {
     }
 
     user.lastLoginAt = new Date().toISOString();
+    const sanitizedUser = sanitizeUser(user);
+    const token = USE_CLIENT_API
+      ? await getDevClientApiToken(sanitizedUser)
+      : buildToken(user.id);
 
     return {
-      token: buildToken(user.id),
-      user: sanitizeUser(user),
+      token,
+      user: sanitizedUser,
     };
   }
 

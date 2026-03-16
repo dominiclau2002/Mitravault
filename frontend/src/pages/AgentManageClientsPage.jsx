@@ -19,6 +19,7 @@ function AgentManageClientsPage() {
   const [sortBy, setSortBy] = useState('createdAt');
   const [sortDirection, setSortDirection] = useState('desc');
   const [createOpen, setCreateOpen] = useState(false);
+  const [openClientId, setOpenClientId] = useState('');
 
   const loadClients = useCallback(async () => {
     setLoading(true);
@@ -69,13 +70,37 @@ function AgentManageClientsPage() {
         </header>
 
         <div className="space-y-6 p-4 sm:p-5">
-          <div>
+          <div className="flex flex-wrap items-end gap-2">
             <Button
               variant="primary"
               className="h-10 px-5"
               onClick={() => setCreateOpen(true)}
             >
               Create New Client
+            </Button>
+            <input
+              id="open-client-id"
+              type="text"
+              value={openClientId}
+              onChange={(event) => setOpenClientId(event.target.value)}
+              placeholder="Client ID"
+              className="h-10 min-w-[180px] rounded-md border border-crm-border bg-crm-surface px-3 text-sm text-crm-text placeholder:text-crm-textMuted/80 focus:border-crm-primary focus:outline-none focus:ring-2 focus:ring-crm-primary/50"
+              aria-label="Client ID to open"
+            />
+            <Button
+              variant="secondary"
+              className="h-10 px-5"
+              onClick={() => {
+                const trimmedClientId = openClientId.trim();
+                if (!trimmedClientId) {
+                  return;
+                }
+
+                navigate(`/clients/${trimmedClientId}`);
+                setOpenClientId('');
+              }}
+            >
+              Open by Client ID
             </Button>
           </div>
 
