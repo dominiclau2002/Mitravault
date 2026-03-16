@@ -1,3 +1,5 @@
+import json
+import logging
 import os
 import uuid
 from datetime import datetime, timezone, timedelta
@@ -6,6 +8,8 @@ from typing import Any
 import boto3
 from botocore.exceptions import ClientError
 from fastapi import HTTPException
+
+_log = logging.getLogger(__name__)
 
 from src.models.user_entity import User, UserRole, UserStatus
 from src.models.user_schemas import (
@@ -68,6 +72,72 @@ def _get_cognito() -> Any:
         kwargs["aws_access_key_id"] = "test"
         kwargs["aws_secret_access_key"] = "test"
     return boto3.client("cognito-idp", **kwargs)
+
+
+def _get_sqs() -> Any:
+    """
+    Returns a boto3 SQS client.
+    - In Docker (local dev): points to LocalStack via SQS_ENDPOINT env var.
+    - In Lambda (production): SQS_ENDPOINT is unset; boto3 uses real AWS.
+    """
+    endpoint = os.environ.get("SQS_ENDPOINT", config.SQS_ENDPOINT)
+    # SQS_REGION allows the SQS region to differ from AWS_REGION (e.g. when
+    # client-service's LocalStack uses ap-southeast-1 but user-service defaults us-east-1).
+    sqs_region = os.environ.get("SQS_REGION") or os.environ.get("AWS_REGION", config.AWS_REGION)
+    kwargs: dict = {"region_name": sqs_region}
+    if endpoint:
+        kwargs["endpoint_url"] = endpoint
+        kwargs["aws_access_key_id"] = "test"
+        kwargs["aws_secret_access_key"] = "test"
+    return boto3.client("sqs", **kwargs)
+
+
+def _publish_reassignment_event(disabled_agent_id: str, caller_id: str) -> None:
+    """
+    Publishes an AgentDisabledReassignmentEvent to SQS so the client service
+    can reassign all clients that belonged to the disabled agent.
+    Skips silently if no queue URL is configured or no active agents exist.
+    """
+    queue_url = os.environ.get("REASSIGNMENT_SQS_QUEUE_URL", config.REASSIGNMENT_SQS_QUEUE_URL)
+    if not queue_url:
+        _log.warning("REASSIGNMENT_SQS_QUEUE_URL not configured — skipping reassignment event publish")
+        return
+
+    # get all other active agents as possible replacement agents
+    active_agents = user_repo.get_active_agents()
+    replacements = [u for u in active_agents if u.userId != disabled_agent_id]
+
+    if not replacements:
+        _log.warning(
+            "No active agents available to reassign clients from disabled agent %s — "
+            "clients will remain orphaned until a new agent is enabled",
+            disabled_agent_id,
+        )
+        return
+
+    replacement_ids = [u.userId for u in replacements]
+    # agentEmails: agentId -> email so client-service can notify agents by email
+    agent_emails = {u.userId: u.email for u in replacements}
+
+    event = {
+        "eventId": str(uuid.uuid4()),
+        "disabledAgentId": disabled_agent_id,
+        "replacementAgentIds": replacement_ids,
+        "agentEmails": agent_emails,
+        "changedBy": caller_id,
+        "changeReason": "agent_disabled",
+        "occurredAt": _now_iso(),
+    }
+    try:
+        sqs = _get_sqs()
+        sqs.send_message(QueueUrl=queue_url, MessageBody=json.dumps(event))
+        _log.info(
+            "Published reassignment event: eventId=%s disabledAgentId=%s replacementCount=%d",
+            event["eventId"], disabled_agent_id, len(replacement_ids),
+        )
+    except Exception as e:
+        # Log but do not fail the disable operation — SQS is best-effort here.
+        _log.error("Failed to publish reassignment event for agent %s: %s", disabled_agent_id, e)
 
 
 def _get_pool_id() -> str:
@@ -209,6 +279,11 @@ def disable_user(user_id: str, caller: TokenClaims) -> UserResponse:
     updated = user_repo.update(user_id, updates)
     if not updated:
         raise HTTPException(status_code=404, detail="User not found")
+
+    # Publish reassignment event so client service redistributes this agent's clients
+    if target.role == UserRole.AGENT:
+        _publish_reassignment_event(user_id, caller.userId)
+
     return UserResponse.from_user(updated)
 
 

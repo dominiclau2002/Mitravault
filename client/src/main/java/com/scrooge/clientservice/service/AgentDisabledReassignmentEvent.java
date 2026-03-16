@@ -3,6 +3,7 @@ package com.scrooge.clientservice.service;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Message contract for disabled-agent reassignment events from User Service.
@@ -16,6 +17,8 @@ public record AgentDisabledReassignmentEvent(
         String disabledAgentId,
         @JsonAlias({"replacement_agent_ids", "replacementAgentIds", "targetAgentIds"})
         List<String> replacementAgentIds,
+        @JsonAlias({"agent_emails", "agentEmails"})
+        Map<String, String> agentEmails,
         @JsonAlias({"changed_by", "changedBy", "adminId", "disabledByAdminId"})
         String changedBy,
         @JsonAlias({"change_reason", "changeReason", "reason"})

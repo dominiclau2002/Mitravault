@@ -22,3 +22,5 @@ COGNITO_SIMULATOR_URL: str = os.environ.get("COGNITO_SIMULATOR_URL", "http://cog
 AWS_REGION: str = os.environ.get("AWS_REGION", "ap-southeast-1")
 DYNAMODB_TABLE_NAME: str = os.environ.get("DYNAMODB_TABLE_NAME", "users")
 CORS_ORIGINS: list[str] = os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",")
+SQS_ENDPOINT: str = os.environ.get("SQS_ENDPOINT", "")
+REASSIGNMENT_SQS_QUEUE_URL: str = os.environ.get("REASSIGNMENT_SQS_QUEUE_URL", "")

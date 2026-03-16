@@ -24,6 +24,16 @@ services:
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
       AWS_DEFAULT_REGION: us-east-1
+      # Points to client-service's LocalStack (the single shared SQS for local dev).
+      # host.docker.internal resolves to the host machine from inside a container (Mac/Windows Docker Desktop).
+      # SQS_ENDPOINT is the TCP address used to connect to LocalStack.
+      # REASSIGNMENT_SQS_QUEUE_URL must use localhost.localstack.cloud — that is the queue URL
+      # format LocalStack stores internally (even with SQS_ENDPOINT_STRATEGY=off).
+      # boto3 sends this value in the request body; LocalStack matches it against stored queue URLs.
+      SQS_ENDPOINT: http://host.docker.internal:4566
+      # SQS_REGION must match the region used by client-service's LocalStack (ap-southeast-1).
+      SQS_REGION: ap-southeast-1
+      REASSIGNMENT_SQS_QUEUE_URL: http://localhost.localstack.cloud:4566/000000000000/client-agent-reassignment
     depends_on:
       - dynamodb-local
       - moto-server

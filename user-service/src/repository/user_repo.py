@@ -1,6 +1,6 @@
 import os
 import boto3
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import Key, Attr
 from botocore.exceptions import ClientError
 from typing import Optional
 from src.models.user_entity import User, UserRole, UserStatus
@@ -106,6 +106,15 @@ def update(user_id: str, updates: dict) -> Optional[User]:
         ReturnValues="ALL_NEW",
     )
     return _from_item(result["Attributes"])
+
+
+def get_active_agents() -> list[User]:
+    """Returns all users with role=AGENT and status=ACTIVE."""
+    table = _get_table()
+    result = table.scan(
+        FilterExpression=Attr("role").eq(UserRole.AGENT.value) & Attr("status").eq(UserStatus.ACTIVE.value)
+    )
+    return [_from_item(item) for item in result.get("Items", [])]
 
 
 def delete(user_id: str) -> bool:
