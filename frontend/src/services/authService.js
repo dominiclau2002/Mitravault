@@ -4,6 +4,21 @@ import { mockState, sanitizeUser, simulateLatency } from './mockStore';
 
 const buildToken = (userId) => `mock-token-${userId}-${Date.now()}`;
 
+const API_TO_UI_ROLE = {
+  ROOT_ADMIN: 'root',
+  ADMIN: 'admin',
+  AGENT: 'agent',
+};
+
+const mapLoginUser = (apiUser) => ({
+  id: apiUser.userId || apiUser.id,
+  firstName: apiUser.firstName,
+  lastName: apiUser.lastName,
+  email: apiUser.email,
+  role: API_TO_UI_ROLE[apiUser.role] || apiUser.role,
+  isActive: apiUser.status === 'ACTIVE',
+});
+
 export const login = async ({ email, password }) => {
   if (USE_MOCK) {
     await simulateLatency();
@@ -27,33 +42,16 @@ export const login = async ({ email, password }) => {
     };
   }
 
-  try {
-    const data = await apiRequest('/api/auth', {
-      method: 'POST',
-      body: { email, password },
-      skipAuth: true,
-    });
+  const data = await apiRequest('/api/auth', {
+    method: 'POST',
+    body: { email, password },
+    skipAuth: true,
+  });
 
-    return {
-      token: data.token,
-      user: data.user,
-    };
-  } catch (primaryError) {
-    if (primaryError.status && primaryError.status !== 404) {
-      throw primaryError;
-    }
-
-    const fallback = await apiRequest('/api/users/authenticate', {
-      method: 'POST',
-      body: { email, password },
-      skipAuth: true,
-    });
-
-    return {
-      token: fallback.token,
-      user: fallback.user,
-    };
-  }
+  return {
+    token: data.token,
+    user: mapLoginUser(data.user),
+  };
 };
 
 export const logout = async () => {

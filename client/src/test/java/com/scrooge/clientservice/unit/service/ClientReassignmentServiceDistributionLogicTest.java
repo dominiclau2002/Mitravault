@@ -11,6 +11,7 @@ import com.scrooge.clientservice.service.ClientReadCache;
 import com.scrooge.clientservice.service.ClientReassignmentService;
 import com.scrooge.clientservice.service.LogService;
 import java.util.ArrayList;
+import org.springframework.mail.javamail.JavaMailSender;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -45,6 +46,9 @@ class ClientReassignmentServiceDistributionLogicTest {
     @Mock
     private ClientReadCache clientReadCache;
 
+    @Mock
+    private JavaMailSender mailSender;
+
     private ClientReassignmentService service;
 
     @BeforeEach
@@ -53,7 +57,8 @@ class ClientReassignmentServiceDistributionLogicTest {
                 clientRepository,
                 assignmentHistoryRepository,
                 logService,
-                clientReadCache);
+                clientReadCache,
+                mailSender);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -78,6 +83,7 @@ class ClientReassignmentServiceDistributionLogicTest {
                 "evt-" + scenario,
                 "agent-disabled",
                 replacementTargets,
+                null,
                 "admin-1",
                 "agent_disabled",
                 null);

@@ -53,6 +53,12 @@ node_modules/
 
 # Python
 __pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Python
+__pycache__/
 *.py[cod]
 *$py.class
 
@@ -60,6 +66,8 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
+# Todo+
+*.todo
 # Temporary files
 tmp/
 temp/
