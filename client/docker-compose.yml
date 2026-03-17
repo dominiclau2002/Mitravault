@@ -69,7 +69,9 @@ services:
       ISSUER: http://cognito-simulator:9999
 
   client-service:
-    build: .
+    # build: .
+    image: ghcr.io/cs301-itsa/client-service:latest
+    pull_policy: always
     container_name: scrooge-client-service
     env_file:
       - .env
