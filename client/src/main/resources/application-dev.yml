@@ -10,5 +10,4 @@ client-service:
   security:
     cognito:
       issuer-uri: ${COGNITO_ISSUER_URI:http://localhost:9999}
-      audience: ${COGNITO_AUDIENCE:client-service}
       jwks-uri: ${COGNITO_JWKS_URI:http://localhost:9999/.well-known/jwks.json}

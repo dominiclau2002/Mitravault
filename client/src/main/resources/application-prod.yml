@@ -1,4 +1,10 @@
 spring:
+  cache:
+    type: ${CACHE_TYPE:redis}
+  data:
+    redis:
+      ssl:
+        enabled: ${REDIS_SSL:true}
   datasource:
     hikari:
       maximum-pool-size: 20

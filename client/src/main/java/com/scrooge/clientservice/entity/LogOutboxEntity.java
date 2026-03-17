@@ -35,10 +35,14 @@ public class LogOutboxEntity {
     @Column(name = "last_error", length = 4096)
     private String lastError;
 
+    @Column(name = "next_attempt_at", nullable = false)
+    private Instant nextAttemptAt;
+
     public LogOutboxEntity(String payload) {
         this.payload = payload;
         this.createdAt = Instant.now();
         this.retryCount = 0;
         this.lastError = null;
+        this.nextAttemptAt = this.createdAt;
     }
 }

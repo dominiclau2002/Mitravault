@@ -8,6 +8,6 @@ import org.springframework.data.repository.query.Param;
 
 public interface LogOutboxRepository extends JpaRepository<LogOutboxEntity, Long> {
 
-    @Query(value = "SELECT * FROM log_outbox ORDER BY created_at ASC LIMIT :limit FOR UPDATE SKIP LOCKED", nativeQuery = true)
+    @Query(value = "SELECT * FROM log_outbox WHERE next_attempt_at <= NOW() ORDER BY next_attempt_at ASC, created_at ASC LIMIT :limit FOR UPDATE SKIP LOCKED", nativeQuery = true)
     List<LogOutboxEntity> findNextPendingBatch(@Param("limit") int limit);
 }

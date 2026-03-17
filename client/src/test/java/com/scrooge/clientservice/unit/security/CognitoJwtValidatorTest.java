@@ -23,61 +23,14 @@ class CognitoJwtValidatorTest {
         JwtDecoder decoder = token -> Jwt.withTokenValue(token)
                 .subject("agent-sub")
                 .header("alg", "none")
-                .claim("aud", "client-service")
                 .claim("cognito:groups", List.of("AGENT"))
                 .issuedAt(Instant.now())
                 .expiresAt(Instant.now().plusSeconds(300))
                 .build();
-        CognitoJwtValidator validator = new CognitoJwtValidator(decoder, "client-service");
+        CognitoJwtValidator validator = new CognitoJwtValidator(decoder);
 
         RequestActor actor = validator.validateAndBuildActor("token");
         assertEquals("agent-sub", actor.subject());
-    }
-
-    @Test
-    void rejectsTokenWithInvalidAudience() {
-        JwtDecoder decoder = token -> Jwt.withTokenValue(token)
-                .subject("agent-sub")
-                .header("alg", "none")
-                .claim("aud", "different-audience")
-                .claim("cognito:groups", List.of("AGENT"))
-                .issuedAt(Instant.now())
-                .expiresAt(Instant.now().plusSeconds(300))
-                .build();
-        CognitoJwtValidator validator = new CognitoJwtValidator(decoder, "client-service");
-
-        assertThrows(UnauthorizedException.class, () -> validator.validateAndBuildActor("token"));
-    }
-
-    @Test
-    void acceptsAudienceAsListContainingExpected() {
-        JwtDecoder decoder = token -> Jwt.withTokenValue(token)
-                .subject("agent-sub")
-                .header("alg", "none")
-                .claim("aud", List.of("other-service", "client-service"))
-                .claim("cognito:groups", List.of("AGENT"))
-                .issuedAt(Instant.now())
-                .expiresAt(Instant.now().plusSeconds(300))
-                .build();
-        CognitoJwtValidator validator = new CognitoJwtValidator(decoder, "client-service");
-
-        RequestActor actor = validator.validateAndBuildActor("token");
-        assertEquals("agent-sub", actor.subject());
-    }
-
-    @Test
-    void rejectsAudienceListWithoutExpected() {
-        JwtDecoder decoder = token -> Jwt.withTokenValue(token)
-                .subject("agent-sub")
-                .header("alg", "none")
-                .claim("aud", List.of("other-service"))
-                .claim("cognito:groups", List.of("AGENT"))
-                .issuedAt(Instant.now())
-                .expiresAt(Instant.now().plusSeconds(300))
-                .build();
-        CognitoJwtValidator validator = new CognitoJwtValidator(decoder, "client-service");
-
-        assertThrows(UnauthorizedException.class, () -> validator.validateAndBuildActor("token"));
     }
 
     @Test
@@ -85,12 +38,11 @@ class CognitoJwtValidatorTest {
         JwtDecoder decoder = token -> Jwt.withTokenValue(token)
                 .subject("agent-sub")
                 .header("alg", "none")
-                .claim("aud", "client-service")
                 .claim("cognito:groups", "AGENT,ADMIN")
                 .issuedAt(Instant.now())
                 .expiresAt(Instant.now().plusSeconds(300))
                 .build();
-        CognitoJwtValidator validator = new CognitoJwtValidator(decoder, "client-service");
+        CognitoJwtValidator validator = new CognitoJwtValidator(decoder);
 
         RequestActor actor = validator.validateAndBuildActor("token");
         assertTrue(actor.roles().contains(UserRole.AGENT));
@@ -102,11 +54,10 @@ class CognitoJwtValidatorTest {
         JwtDecoder decoder = token -> Jwt.withTokenValue(token)
                 .subject("agent-sub")
                 .header("alg", "none")
-                .claim("aud", "client-service")
                 .issuedAt(Instant.now())
                 .expiresAt(Instant.now().plusSeconds(300))
                 .build();
-        CognitoJwtValidator validator = new CognitoJwtValidator(decoder, "client-service");
+        CognitoJwtValidator validator = new CognitoJwtValidator(decoder);
 
         assertThrows(UnauthorizedException.class, () -> validator.validateAndBuildActor("token"));
     }
@@ -116,12 +67,11 @@ class CognitoJwtValidatorTest {
         JwtDecoder decoder = token -> Jwt.withTokenValue(token)
                 .subject("agent-sub")
                 .header("alg", "none")
-                .claim("aud", "client-service")
                 .claim("cognito:groups", List.of("SUPERUSER"))
                 .issuedAt(Instant.now())
                 .expiresAt(Instant.now().plusSeconds(300))
                 .build();
-        CognitoJwtValidator validator = new CognitoJwtValidator(decoder, "client-service");
+        CognitoJwtValidator validator = new CognitoJwtValidator(decoder);
 
         assertThrows(UnauthorizedException.class, () -> validator.validateAndBuildActor("token"));
     }
@@ -130,7 +80,7 @@ class CognitoJwtValidatorTest {
     @SuppressWarnings("null")
     void rejectsWhenDecoderReturnsNull() {
         JwtDecoder decoder = token -> null;
-        CognitoJwtValidator validator = new CognitoJwtValidator(decoder, "client-service");
+        CognitoJwtValidator validator = new CognitoJwtValidator(decoder);
 
         assertThrows(UnauthorizedException.class, () -> validator.validateAndBuildActor("token"));
     }
@@ -140,7 +90,7 @@ class CognitoJwtValidatorTest {
         JwtDecoder decoder = token -> {
             throw new RuntimeException("decode failed");
         };
-        CognitoJwtValidator validator = new CognitoJwtValidator(decoder, "client-service");
+        CognitoJwtValidator validator = new CognitoJwtValidator(decoder);
 
         assertThrows(UnauthorizedException.class, () -> validator.validateAndBuildActor("token"));
     }
@@ -152,7 +102,7 @@ class CognitoJwtValidatorTest {
                     "expired",
                     List.of(new OAuth2Error("invalid_token", "Jwt expired at 2026-03-01T00:00:00Z", null)));
         };
-        CognitoJwtValidator validator = new CognitoJwtValidator(decoder, "client-service");
+        CognitoJwtValidator validator = new CognitoJwtValidator(decoder);
 
         assertThrows(UnauthorizedException.class, () -> validator.validateAndBuildActor("token"));
     }
@@ -164,7 +114,7 @@ class CognitoJwtValidatorTest {
                     "issuer_mismatch",
                     List.of(new OAuth2Error("invalid_token", "The iss claim does not match expected issuer", null)));
         };
-        CognitoJwtValidator validator = new CognitoJwtValidator(decoder, "client-service");
+        CognitoJwtValidator validator = new CognitoJwtValidator(decoder);
 
         assertThrows(UnauthorizedException.class, () -> validator.validateAndBuildActor("token"));
     }
@@ -173,12 +123,11 @@ class CognitoJwtValidatorTest {
     void rejectsWhenSubjectMissing() {
         JwtDecoder decoder = token -> Jwt.withTokenValue(token)
                 .header("alg", "none")
-                .claim("aud", "client-service")
                 .claim("cognito:groups", List.of("AGENT"))
                 .issuedAt(Instant.now())
                 .expiresAt(Instant.now().plusSeconds(300))
                 .build();
-        CognitoJwtValidator validator = new CognitoJwtValidator(decoder, "client-service");
+        CognitoJwtValidator validator = new CognitoJwtValidator(decoder);
 
         assertThrows(UnauthorizedException.class, () -> validator.validateAndBuildActor("token"));
     }
@@ -188,12 +137,11 @@ class CognitoJwtValidatorTest {
         JwtDecoder decoder = token -> Jwt.withTokenValue(token)
                 .header("alg", "none")
                 .claim("sub", "   ")
-                .claim("aud", "client-service")
                 .claim("cognito:groups", List.of("AGENT"))
                 .issuedAt(Instant.now())
                 .expiresAt(Instant.now().plusSeconds(300))
                 .build();
-        CognitoJwtValidator validator = new CognitoJwtValidator(decoder, "client-service");
+        CognitoJwtValidator validator = new CognitoJwtValidator(decoder);
 
         assertThrows(UnauthorizedException.class, () -> validator.validateAndBuildActor("token"));
     }

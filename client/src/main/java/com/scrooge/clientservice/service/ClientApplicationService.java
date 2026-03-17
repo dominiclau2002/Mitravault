@@ -11,8 +11,11 @@ import com.scrooge.clientservice.security.RequestActor;
 import com.scrooge.clientservice.security.UserRole;
 import java.time.LocalDate;
 import java.time.Period;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,11 +31,11 @@ import org.springframework.transaction.annotation.Transactional;
  * - Enforces ownership and role-based access control
  * - Controls verification state transitions
  * - Persists changes within transactional boundaries
- * - Emits audit events for all state-changing operations
+ * - Emits Logs events for all state-changing operations
  *
  * This service is the authoritative orchestration layer between
  * transport (REST), security (RequestActor), persistence (Repository),
- * and audit logging (SQS-based pipeline).
+ * and logging (SQS-based pipeline).
  */
 @Slf4j
 @Service
@@ -52,6 +55,7 @@ public class ClientApplicationService {
     private final ClientRepository clientRepository;
     private final OwnershipGuard ownershipGuard;
     private final LogService logService;
+    private final ClientReadCache clientReadCache;
 
 
     @Transactional
@@ -64,7 +68,8 @@ public class ClientApplicationService {
         entity.setVerificationStatus(VerificationStatus.PENDING);
         copyClientFields(payload, entity);
         ClientEntity saved = clientRepository.saveAndFlush(entity);
-        logService.log(LogCrudType.CREATE, "client", null, "created", actor.subject(), saved.getClientId());
+        logService.log(LogCrudType.CREATE, List.of(),
+                actor.subject(), saved.getClientId());
         return saved.getClientId();
     }
 
@@ -73,19 +78,31 @@ public class ClientApplicationService {
         if (clientId == null) {
             throw new ValidationException("clientId is required");
         }
-        return loadOwnedClient(clientId, actor);
+        String agentId = requireAgent(actor);
+        ClientEntity client = clientReadCache.getOwnedClient(agentId, clientId);
+        logService.log(LogCrudType.READ, List.of(),
+                actor.subject(), clientId);
+        return client;
     }
 
-    // only logs name change
-    // TODO: MODIFY THIS to be more descriptive, while hiding PII
-    // TODO: implement check such that if identical, dont log any change (check with UBS)
+    @Transactional(readOnly = true)
+    public List<ClientEntity> getClients(RequestActor actor) {
+        String agentId = requireAgent(actor);
+        List<ClientEntity> clients = clientRepository.findByAgentIdOrderByClientIdAsc(agentId);
+        for (ClientEntity client : clients) {
+            logService.log(LogCrudType.READ, List.of(), actor.subject(), client.getClientId());
+        }
+        return clients;
+    }
+
     @Transactional
     public Long updateClient(ClientCommand payload, RequestActor actor) {
         if (payload.getClientId() == null) {
             throw new ValidationException("clientId is required");
         }
         Long clientId = payload.getClientId();
-        ClientEntity client = loadOwnedClient(clientId, actor);
+        String agentId = requireAgent(actor);
+        ClientEntity client = loadOwnedClientFromDb(clientId, agentId);
 
         try {
             validateClientPayload(payload, true, clientId, true,
@@ -97,11 +114,13 @@ public class ClientApplicationService {
                     payload.getPhone(), payload.getPostalCode(), payload.getCountry());
             throw e;
         }
-        String before = client.getFirstName() + " " + client.getLastName();
+        ClientEntity beforeSnapshot = cloneForLogs(client);
         copyClientFieldsForUpdate(payload, client);
         ClientEntity saved = clientRepository.save(client);
-        String after = saved.getFirstName() + " " + saved.getLastName();
-        logService.log(LogCrudType.UPDATE, "name", before, after, actor.subject(), saved.getClientId());
+        clientReadCache.evictOwnedClient(agentId, saved.getClientId());
+        List<LogMessage.Change> changes = buildMaskedChanges(beforeSnapshot, saved);
+        logService.log(LogCrudType.UPDATE, changes,
+                actor.subject(), saved.getClientId());
         return saved.getClientId();
     }
 
@@ -118,7 +137,8 @@ public class ClientApplicationService {
             throw new ValidationException("verificationStatus is required");
         }
 
-        ClientEntity client = loadOwnedClient(clientId, actor);
+        String agentId = requireAgent(actor);
+        ClientEntity client = loadOwnedClientFromDb(clientId, agentId);
 
         VerificationStatus current = client.getVerificationStatus();
         if (current != VerificationStatus.PENDING) {
@@ -130,11 +150,10 @@ public class ClientApplicationService {
 
         client.setVerificationStatus(newStatus);
         ClientEntity saved = clientRepository.save(client);
+        clientReadCache.evictOwnedClient(agentId, saved.getClientId());
         logService.log(
                 LogCrudType.UPDATE,
-                "verification_status",
-                current.name(),
-                newStatus.name(),
+                List.of(new LogMessage.Change(LogField.VERIFICATION_STATUS, current.name(), newStatus.name())),
                 actor.subject(),
                 saved.getClientId());
         return saved;
@@ -145,18 +164,25 @@ public class ClientApplicationService {
         if (clientId == null) {
             throw new ValidationException("clientId is required");
         }
-        ClientEntity client = loadOwnedClient(clientId, actor);
+        String agentId = requireAgent(actor);
+        ClientEntity client = loadOwnedClientFromDb(clientId, agentId);
         clientRepository.delete(client);
-        logService.log(LogCrudType.DELETE, "client", "existing", null, actor.subject(), clientId);
+        clientReadCache.evictOwnedClient(agentId, clientId);
+        logService.log(LogCrudType.DELETE, List.of(),
+                actor.subject(), clientId);
         return true;
     }
 
     // Reason why return 404 instead of 403 is so that we dont leak existence of clientIds that dont belong to the actor
-    private ClientEntity loadOwnedClient(Long clientId, RequestActor actor) {
+    private String requireAgent(RequestActor actor) {
         if (actor == null || !actor.hasRole(UserRole.AGENT)) {
             throw new ForbiddenException("Role not permitted");
         }
-        return clientRepository.findByClientIdAndAgentId(clientId, actor.subject())
+        return actor.subject();
+    }
+
+    private ClientEntity loadOwnedClientFromDb(Long clientId, String agentId) {
+        return clientRepository.findByClientIdAndAgentId(clientId, agentId)
                 .orElseThrow(() -> new NotFoundException("Client not found"));
     }
 
@@ -310,6 +336,53 @@ public class ClientApplicationService {
 
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
+    }
+
+    private static ClientEntity cloneForLogs(ClientEntity source) {
+        ClientEntity copy = new ClientEntity();
+        copy.setClientId(source.getClientId());
+        copy.setAgentId(source.getAgentId());
+        copy.setVerificationStatus(source.getVerificationStatus());
+        copy.setFirstName(source.getFirstName());
+        copy.setLastName(source.getLastName());
+        copy.setDateOfBirth(source.getDateOfBirth());
+        copy.setGender(source.getGender());
+        copy.setEmail(source.getEmail());
+        copy.setPhone(source.getPhone());
+        copy.setAddress(source.getAddress());
+        copy.setCity(source.getCity());
+        copy.setState(source.getState());
+        copy.setCountry(source.getCountry());
+        copy.setPostalCode(source.getPostalCode());
+        return copy;
+    }
+
+    private static List<LogMessage.Change> buildMaskedChanges(ClientEntity before, ClientEntity after) {
+        List<LogMessage.Change> changes = new ArrayList<>();
+
+        addChange(changes, LogField.FIRST_NAME, before.getFirstName(), after.getFirstName());
+        addChange(changes, LogField.LAST_NAME, before.getLastName(), after.getLastName());
+        addChange(changes, LogField.DATE_OF_BIRTH, before.getDateOfBirth(), after.getDateOfBirth());
+        addChange(changes, LogField.GENDER, before.getGender(), after.getGender());
+        addChange(changes, LogField.EMAIL, before.getEmail(), after.getEmail());
+        addChange(changes, LogField.PHONE, before.getPhone(), after.getPhone());
+        addChange(changes, LogField.ADDRESS, before.getAddress(), after.getAddress());
+        addChange(changes, LogField.CITY, before.getCity(), after.getCity());
+        addChange(changes, LogField.STATE, before.getState(), after.getState());
+        addChange(changes, LogField.COUNTRY, before.getCountry(), after.getCountry());
+        addChange(changes, LogField.POSTAL_CODE, before.getPostalCode(), after.getPostalCode());
+
+        return changes;
+    }
+
+    private static void addChange(List<LogMessage.Change> changes, LogField field, Object before, Object after) {
+        if (Objects.equals(before, after)) {
+            return;
+        }
+        changes.add(new LogMessage.Change(
+                field,
+                PiiMasker.mask(field, before),
+                PiiMasker.mask(field, after)));
     }
 
     /**

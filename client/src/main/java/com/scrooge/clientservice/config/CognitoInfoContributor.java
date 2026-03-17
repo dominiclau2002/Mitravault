@@ -22,7 +22,6 @@ public class CognitoInfoContributor implements InfoContributor {
         SecurityProperties.Cognito cognito = securityProperties.getCognito();
         builder.withDetail("cognito", Map.of(
                 "issuer", cognito.getIssuerUri(),
-                "jwksUri", cognito.getJwksUri(),
-                "audience", cognito.getAudience()));
+                "jwksUri", cognito.getJwksUri()));
     }
 }

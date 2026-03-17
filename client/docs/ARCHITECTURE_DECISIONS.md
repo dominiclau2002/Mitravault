@@ -9,7 +9,7 @@ Use this as the source of truth for ongoing implementation details and updated s
 ### DEC-001: Client service owns only client-profile data
 - **Date:** 2026-02-19
 - **Status:** active
-- **Decision:** This service accesses only client profile and client-domain audit flow data.
+- **Decision:** This service accesses only client profile and client-domain Logs flow data.
 - **Implication:**
   - No account table access.
   - No user/agent/admin database access.
@@ -42,7 +42,7 @@ Use this as the source of truth for ongoing implementation details and updated s
 - **Status:** active
 - **Decision:** Verification execution is external; Client Service only stores and enforces status transitions.
 - **Implication:**
-  - Verification update paths must be trusted and auditable.
+  - Verification update paths must be trusted and traceable.
 
 ### DEC-008: Verification status lifecycle is enforced in service
 - **Date:** 2026-02-19
@@ -65,10 +65,10 @@ Use this as the source of truth for ongoing implementation details and updated s
 - **Implication:**
   - No message-level security protocol is used.
 
-### DEC-011: Audit logs flow via SQS to Lambda to DynamoDB
+### DEC-011: logs flow via SQS to Lambda to DynamoDB
 - **Date:** 2026-02-19
 - **Status:** active
-- **Decision:** Client Service publishes audit events to SQS; Lambda persists to DynamoDB.
+- **Decision:** Client Service publishes Logs events to SQS; Lambda persists to DynamoDB.
 - **Implication:**
   - Client Service does not write directly to DynamoDB.
 
@@ -115,6 +115,20 @@ Use this as the source of truth for ongoing implementation details and updated s
 - **Implication:**
   - Errors map to standard HTTP statuses.
 
+### DEC-019: Logs publish reliability uses transactional outbox with scheduled retries and DLQ fallback
+- **Date:** 2026-03-14
+- **Status:** active
+- **Decision:** Logs events are persisted to `log_outbox` in the same DB transaction as business writes, then asynchronously published to SQS with:
+  - batch send (`SendMessageBatch`)
+  - exponential backoff + jitter
+  - max retry cap
+  - DLQ forwarding on retry exhaustion
+  - due-time polling with `FOR UPDATE SKIP LOCKED` for multi-instance safety
+- **Implication:**
+  - Avoids data loss from DB commit/SQS publish partial failures.
+  - Prevents duplicate concurrent processing across service replicas.
+  - Requires monitoring for outbox backlog and DLQ volume.
+
 ## PRD alignment note
 
 Current architecture aligns with PRD on:
@@ -122,7 +136,7 @@ Current architecture aligns with PRD on:
 - REST + JWT auth model
 - Ownership enforcement and AGENT-only client operations
 - Verification lifecycle constraints
-- SQS -> Lambda -> DynamoDB audit flow
+- SQS -> Lambda -> DynamoDB Logs flow
 - Async User Service reassignment orchestration
 
 ## Update protocol

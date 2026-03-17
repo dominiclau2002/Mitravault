@@ -198,6 +198,45 @@
                                   ]
                  },
                  {
+                     "name":  "list my clients (agent 1)",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                                                                   "var json = pm.response.json();",
+                                                                   "pm.test('response is an array', function () { pm.expect(json).to.be.an('array'); });",
+                                                                   "var ids = json.map(function (client) { return String(client.clientId); });",
+                                                                   "pm.test('contains clientId1', function () { pm.expect(ids).to.include(String(pm.environment.get('clientId1'))); });",
+                                                                   "pm.test('contains clientId2', function () { pm.expect(ids).to.include(String(pm.environment.get('clientId2'))); });"
+                                                               ]
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/clients",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "clients"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
                      "name":  "get client 1",
                      "event":  [
                                    {

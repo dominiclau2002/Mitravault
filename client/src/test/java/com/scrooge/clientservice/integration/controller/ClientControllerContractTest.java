@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -60,6 +61,7 @@ class ClientControllerContractTest {
         ClientController controller = new ClientController(service);
         JwtAuthenticationToken auth = agentAuth();
         ClientEntity entity = entity(5L, VerificationStatus.PENDING);
+        entity.setEmail("JANE.DOE@EXAMPLE.COM");
         when(service.getClient(eq(5L), any())).thenReturn(entity);
 
         ClientResponse response = controller.getClient(5L, auth);
@@ -70,6 +72,38 @@ class ClientControllerContractTest {
         assertEquals("jane.doe@example.com", response.getEmail());
         assertEquals("6591234567", response.getPhone());
         assertEquals(VerificationStatus.PENDING, response.getVerificationStatus());
+    }
+
+    @Test
+    void getClientsReturnsMappedOwnedClientResponses() {
+        ClientController controller = new ClientController(service);
+        JwtAuthenticationToken auth = agentAuth();
+        ClientEntity first = entity(3L, VerificationStatus.PENDING);
+        first.setEmail("FIRST.CLIENT@EXAMPLE.COM");
+        ClientEntity second = entity(9L, VerificationStatus.VERIFIED);
+        second.setEmail("SECOND.CLIENT@EXAMPLE.COM");
+        when(service.getClients(any())).thenReturn(List.of(first, second));
+
+        List<ClientResponse> response = controller.getClients(auth);
+
+        assertEquals(2, response.size());
+        assertEquals(3L, response.get(0).getClientId());
+        assertEquals("first.client@example.com", response.get(0).getEmail());
+        assertEquals(VerificationStatus.PENDING, response.get(0).getVerificationStatus());
+        assertEquals(9L, response.get(1).getClientId());
+        assertEquals("second.client@example.com", response.get(1).getEmail());
+        assertEquals(VerificationStatus.VERIFIED, response.get(1).getVerificationStatus());
+    }
+
+    @Test
+    void getClientsReturnsEmptyListWhenServiceReturnsNoOwnedClients() {
+        ClientController controller = new ClientController(service);
+        JwtAuthenticationToken auth = agentAuth();
+        when(service.getClients(any())).thenReturn(List.of());
+
+        List<ClientResponse> response = controller.getClients(auth);
+
+        assertEquals(0, response.size());
     }
 
     @Test
@@ -174,6 +208,26 @@ class ClientControllerContractTest {
     void getClientWithoutRoleClaimThrowsUnauthorized() {
         ClientController controller = new ClientController(service);
         assertThrows(UnauthorizedException.class, () -> controller.getClient(1L, authWithoutGroups()));
+    }
+
+    @Test
+    void getClientsWithoutSubjectClaimThrowsUnauthorized() {
+        ClientController controller = new ClientController(service);
+        assertThrows(UnauthorizedException.class, () -> controller.getClients(authWithoutSub()));
+    }
+
+    @Test
+    void getClientsWithoutRoleClaimThrowsUnauthorized() {
+        ClientController controller = new ClientController(service);
+        assertThrows(UnauthorizedException.class, () -> controller.getClients(authWithoutGroups()));
+        verify(service, never()).getClients(any());
+    }
+
+    @Test
+    void getClientsWithoutAuthenticationThrowsUnauthorized() {
+        ClientController controller = new ClientController(service);
+        assertThrows(UnauthorizedException.class, () -> controller.getClients(null));
+        verify(service, never()).getClients(any());
     }
 
     @Test
