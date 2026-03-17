@@ -2,11 +2,17 @@ import {
   COGNITO_AUDIENCE,
   COGNITO_ISSUER,
   DEV_TOKEN_ENDPOINT,
+  USE_COGNITO_AUTH,
   USE_CLIENT_API,
   USE_MOCK,
 } from '../config/env';
 import { ROLES } from '../config/roles';
 import { apiRequest, createServiceError } from './apiClient';
+import {
+  completeCognitoLogin as completeCognitoLoginInternal,
+  logoutFromCognito,
+  startCognitoLogin,
+} from './cognitoAuthService';
 import { mockState, sanitizeUser, simulateLatency } from './mockStore';
 
 const buildToken = (userId) => `mock-token-${userId}-${Date.now()}`;
@@ -36,7 +42,12 @@ const getDevClientApiToken = async (user) => {
   return tokenResponse.access_token;
 };
 
-export const login = async ({ email, password }) => {
+export const login = async ({ email, password } = {}) => {
+  if (USE_COGNITO_AUTH) {
+    await startCognitoLogin();
+    return null;
+  }
+
   if (USE_MOCK) {
     await simulateLatency();
 
@@ -92,7 +103,20 @@ export const login = async ({ email, password }) => {
   }
 };
 
+export const completeCognitoLogin = async ({ code, state }) => {
+  if (!USE_COGNITO_AUTH) {
+    throw createServiceError('Cognito auth is not enabled.', 400);
+  }
+
+  return completeCognitoLoginInternal({ code, state });
+};
+
 export const logout = async () => {
+  if (USE_COGNITO_AUTH) {
+    logoutFromCognito();
+    return { success: true };
+  }
+
   if (USE_MOCK) {
     await simulateLatency(120, 220);
     return { success: true };

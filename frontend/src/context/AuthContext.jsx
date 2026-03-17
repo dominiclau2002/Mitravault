@@ -1,5 +1,9 @@
 import { createContext, useCallback, useEffect, useMemo, useState } from 'react';
-import { login as authLogin, logout as authLogout } from '../services/authService';
+import {
+  completeCognitoLogin as completeCognitoLoginService,
+  login as authLogin,
+  logout as authLogout,
+} from '../services/authService';
 import { ROLES } from '../config/roles';
 import { configureApiClient } from '../services/apiClient';
 
@@ -63,6 +67,26 @@ function AuthProvider({ children }) {
 
   const login = useCallback(async (email, password) => {
     const response = await authLogin({ email, password });
+    if (!response) {
+      return null;
+    }
+
+    const normalizedUser = normalizeRootUserRole(response.user);
+
+    const nextState = {
+      user: normalizedUser,
+      token: response.token,
+      loading: false,
+    };
+
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextState));
+    setState(nextState);
+
+    return normalizedUser;
+  }, []);
+
+  const completeCognitoLogin = useCallback(async (code, stateParam) => {
+    const response = await completeCognitoLoginService({ code, state: stateParam });
     const normalizedUser = normalizeRootUserRole(response.user);
 
     const nextState = {
@@ -104,10 +128,11 @@ function AuthProvider({ children }) {
       loading: state.loading,
       isAuthenticated: Boolean(state.user && state.token),
       login,
+      completeCognitoLogin,
       logout,
       hydrateFromStorage,
     }),
-    [state, login, logout, hydrateFromStorage]
+    [state, login, completeCognitoLogin, logout, hydrateFromStorage]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

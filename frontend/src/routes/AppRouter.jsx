@@ -7,6 +7,7 @@ import RequireRole from '../features/auth/RequireRole';
 import useAuth from '../hooks/useAuth';
 import { ALLOWED_CLIENT_ROLES, DASHBOARD_PATHS, ROLES } from '../config/roles';
 import LoginPage from '../pages/LoginPage';
+import AuthCallbackPage from '../pages/AuthCallbackPage';
 import AdminDashboardPage from '../pages/AdminDashboardPage';
 import AdminUsersPage from '../pages/AdminUsersPage';
 import AdminTransactionsPage from '../pages/AdminTransactionsPage';
@@ -81,6 +82,7 @@ function AppRouter() {
       <Routes>
         <Route path="/" element={<RootRedirect />} />
         <Route path="/login" element={<LoginRoute />} />
+        <Route path="/auth/callback" element={<AuthCallbackPage />} />
 
         <Route
           element={
