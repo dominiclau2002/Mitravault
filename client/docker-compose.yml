@@ -92,8 +92,8 @@ services:
       LOG_SQS_DLQ_QUEUE_URL: http://localstack:4566/000000000000/logs-dlq
       SQS_ENDPOINT: http://localstack:4566
       REASSIGNMENT_SQS_QUEUE_URL: http://localstack:4566/000000000000/client-agent-reassignment
-      COGNITO_ISSUER_URI: http://cognito-simulator:9999
-      COGNITO_JWKS_URI: http://cognito-simulator:9999/.well-known/jwks.json
+      COGNITO_ISSUER_URI: ${COGNITO_ISSUER_URI:-http://cognito-simulator:9999}
+      COGNITO_JWKS_URI: ${COGNITO_JWKS_URI:-http://cognito-simulator:9999/.well-known/jwks.json}
       # LocalStack test credentials
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
