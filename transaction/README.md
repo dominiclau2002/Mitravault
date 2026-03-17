@@ -64,6 +64,25 @@ Base URL: `http://localhost:8080`
 
 ---
 
+## Transaction record & CSV ingestion format
+
+A transaction record matches the `Transaction` model:
+
+| Field      | Type     | Description |
+|-----------|----------|-------------|
+| `id`      | String   | Unique transaction ID (partition key) |
+| `clientId`| String   | Client identifier |
+| `type`    | D or W   | Deposit or Withdrawal |
+| `amount`  | Decimal  | Transaction amount |
+| `date`    | LocalDate| Date (ISO: `yyyy-MM-dd`) |
+| `status`  | String   | `COMPLETED`, `PENDING`, or `FAILED` |
+
+For CSV ingestion (SFTP/Lambda), the file must have a header row with columns:  
+`transactionId`, `clientId`, `type`, `amount`, `date`, `status`.  
+`transactionId` is optional (a UUID is generated if missing). See `docs/sample-transactions.csv` for an example.
+
+---
+
 ## Spring Profiles
 
 | Profile | DynamoDB Endpoint | Credentials |
