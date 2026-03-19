@@ -36,12 +36,17 @@ const buildInitialState = () => ({
 function AuthProvider({ children }) {
   const [state, setState] = useState(buildInitialState);
 
-  const clearAuth = useCallback(() => {
+  const clearAuth = useCallback(({ redirectToLogin = false } = {}) => {
     localStorage.removeItem(AUTH_STORAGE_KEY);
+    localStorage.removeItem('crm_token');
     setState({ user: null, token: null, loading: false });
+
+    if (redirectToLogin && typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+      window.location.replace('/login');
+    }
   }, []);
 
-  const hydrateFromStorage = useCallback(() => {
+  const hydrateFromStorage = useCallback(() => {    // Hydrate = restore React state from stored data (localStorage)
     try {
       const raw = localStorage.getItem(AUTH_STORAGE_KEY);
       if (!raw) {
@@ -102,11 +107,8 @@ function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
-    try {
-      await authLogout();
-    } finally {
-      clearAuth();
-    }
+    clearAuth();
+    await authLogout();
   }, [clearAuth]);
 
   useEffect(() => {
@@ -116,7 +118,8 @@ function AuthProvider({ children }) {
   useEffect(() => {
     configureApiClient({
       getToken: () => state.token || JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) || '{}')?.token,
-      onUnauthorized: () => clearAuth(),
+      // Ensure expired/invalid tokens always force a clean sign-out and login redirect.
+      onUnauthorized: () => clearAuth({ redirectToLogin: true }),
     });
   }, [state.token, clearAuth]);
 

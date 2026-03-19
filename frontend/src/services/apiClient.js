@@ -1,7 +1,13 @@
 import { BASE_URL, REQUEST_TIMEOUT_MS } from '../config/env';
 
 let unauthorizedHandler = null;
-let tokenProvider = () => localStorage.getItem('crm_token');
+let tokenProvider = () => {
+  try {
+    return JSON.parse(localStorage.getItem('crm_auth') || '{}')?.token || null;
+  } catch {
+    return null;
+  }
+};
 
 export const configureApiClient = ({ onUnauthorized, getToken } = {}) => {
   if (onUnauthorized) {
