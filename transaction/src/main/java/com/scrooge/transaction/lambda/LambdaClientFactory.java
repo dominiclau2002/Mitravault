@@ -5,13 +5,14 @@ import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
+import software.amazon.awssdk.services.s3.S3Client;
 
 import java.net.URI;
 
 /**
- * Builds a {@link DynamoDbClient} for Lambda handlers (no Spring context).
+ * Builds AWS SDK clients for Lambda handlers (no Spring context).
  * Configuration is read from environment variables so the same JAR works
- * locally (DynamoDB Local) and on real AWS.
+ * locally (DynamoDB Local / LocalStack) and on real AWS.
  *
  * <p>Environment variables:
  * <ul>
@@ -38,6 +39,15 @@ final class LambdaClientFactory {
         }
 
         return builder.build();
+    }
+
+    static S3Client s3Client() {
+        String region = env("AWS_REGION", "ap-southeast-1");
+
+        return S3Client.builder()
+                .region(Region.of(region))
+                .credentialsProvider(DefaultCredentialsProvider.create())
+                .build();
     }
 
     static String env(String name, String defaultValue) {

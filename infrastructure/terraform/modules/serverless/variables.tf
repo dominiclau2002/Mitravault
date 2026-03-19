@@ -133,6 +133,23 @@ variable "sftp_schedule_expression" {
   default     = "rate(1 hour)"
 }
 
+variable "lambda_sftp_fetch_jar_path" {
+  description = "Path to the built Java fat JAR for the SFTP Fetch Lambda (e.g. lambda-artifacts/transaction-service-lambda.jar)"
+  type        = string
+}
+
+variable "s3_incoming_prefix" {
+  description = "S3 prefix under the SFTP bucket where new CSV files are uploaded (e.g. transactions/incoming/)"
+  type        = string
+  default     = "transactions/incoming/"
+}
+
+variable "s3_processed_prefix" {
+  description = "S3 prefix where processed CSV files are moved after ingestion (e.g. transactions/processed/)"
+  type        = string
+  default     = "transactions/processed/"
+}
+
 # =============================================================================
 # Phase 9  -  Documents S3 Bucket
 # =============================================================================

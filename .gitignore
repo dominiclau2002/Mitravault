@@ -79,3 +79,6 @@ build/
 node_modules/
 
 .claude/
+
+# Lambda deployment artifacts (binary JARs built by Maven, not committed)
+infrastructure/terraform/lambda-artifacts/

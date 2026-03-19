@@ -21,18 +21,18 @@ import java.util.logging.Logger;
  * Shared CSV → DynamoDB ingestion logic. Works on a generic {@link InputStream}
  * so callers can supply data from SFTP, S3, or a local file — zero duplication.
  *
- * <p>Attribute names match {@code TransactionRepository} exactly:
- * id, clientId, type, amount, date, status.
+ * <p>Attribute names match the DynamoDB {@code transactions} table schema:
+ * transaction_id (PK), timestamp (SK), client_id (GSI), type, amount, status.
  */
 final class TransactionIngestHelper {
 
     private static final Logger LOG = Logger.getLogger(TransactionIngestHelper.class.getName());
 
-    private static final String ATTR_ID        = "id";
-    private static final String ATTR_CLIENT_ID = "clientId";
+    private static final String ATTR_ID        = "transaction_id";
+    private static final String ATTR_CLIENT_ID = "client_id";
     private static final String ATTR_TYPE      = "type";
     private static final String ATTR_AMOUNT    = "amount";
-    private static final String ATTR_DATE      = "date";
+    private static final String ATTR_DATE      = "timestamp";
     private static final String ATTR_STATUS    = "status";
 
     private TransactionIngestHelper() {}

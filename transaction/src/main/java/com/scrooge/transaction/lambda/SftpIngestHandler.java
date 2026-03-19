@@ -15,12 +15,15 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Lambda handler invoked by EventBridge on a schedule (e.g. every 1 hour).
- * Connects to an SFTP server, downloads CSV files from {@code SFTP_BASE_DIR},
- * and ingests each one into DynamoDB via {@link TransactionIngestHelper}.
+ * <strong>LOCAL TESTING UTILITY — NOT THE AWS LAMBDA HANDLER.</strong>
+use  *
+ * <p>This class is for local development only. It connects directly to a
+ * Docker SFTP server (e.g. {@code atmoz/sftp} on {@code localhost:2222})
+ * and is invoked via {@link LocalIngestRunner}.
  *
- * <p>After successful ingestion a file is moved to {@code SFTP_PROCESSED_DIR}
- * (if configured) to avoid re-processing on the next run.
+ * <p>The production Lambda handler deployed to AWS is {@link S3IngestHandler},
+ * which reads CSV files from S3 (placed there by AWS Transfer Family) rather
+ * than connecting to SFTP directly.
  *
  * <p>Environment variables — see {@link LambdaClientFactory} for DynamoDB
  * variables; SFTP-specific ones:
