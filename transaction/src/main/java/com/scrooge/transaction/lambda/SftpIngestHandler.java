@@ -23,12 +23,15 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Lambda handler invoked by EventBridge on a schedule (e.g. every 5 minutes).
+ * <strong>LOCAL TESTING UTILITY — NOT THE AWS LAMBDA HANDLER.</strong>
+use  *
+ * <p>This class is for local development only. It connects directly to a
+ * Docker SFTP server (e.g. {@code atmoz/sftp} on {@code localhost:2222})
+ * and is invoked via {@link LocalIngestRunner}.
  *
- * <p>Previously wrote transactions directly to DynamoDB. Now publishes each
- * parsed transaction as a {@code transaction-for-review} custom event to
- * EventBridge, so {@link FraudDetectionHandler} can analyse them before
- * they hit the main ledger.
+ * <p>The production Lambda handler deployed to AWS is {@link S3IngestHandler},
+ * which reads CSV files from S3 (placed there by AWS Transfer Family) rather
+ * than connecting to SFTP directly.
  *
  * <p>Environment variables (SFTP):
  * <ul>

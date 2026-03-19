@@ -225,6 +225,36 @@ variable "sftp_schedule_expression" {
   default     = "rate(1 hour)"
 }
 
+variable "lambda_sftp_fetch_jar_path" {
+  description = "Path to the built Java fat JAR for the SFTP Fetch Lambda. Build with: mvn clean package -Plambda then copy to this path."
+  type        = string
+  default     = "lambda-artifacts/transaction-service-lambda.jar"
+}
+
+variable "s3_incoming_prefix" {
+  description = "S3 prefix where Transfer Family uploads transaction CSV files"
+  type        = string
+  default     = "transactions/incoming/"
+}
+
+variable "s3_processed_prefix" {
+  description = "S3 prefix where processed CSV files are moved after ingestion"
+  type        = string
+  default     = "transactions/processed/"
+}
+
+variable "sftp_transfer_user_name" {
+  description = "SFTP username for the Transfer Family user (external system connects with this)"
+  type        = string
+  default     = "bankupload"
+}
+
+variable "sftp_user_ssh_public_key" {
+  description = "SSH public key for the Transfer Family SFTP user (ssh-rsa AAAA... format). Set in terraform.tfvars."
+  type        = string
+  sensitive   = true
+}
+
 # =============================================================================
 # Phase 9: Frontend & CDN Variables
 # =============================================================================

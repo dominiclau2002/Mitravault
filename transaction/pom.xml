@@ -96,7 +96,7 @@
     </dependencies>
 
     <profiles>
-        <!-- mvn package -Plambda  ->  fat JAR for AWS Lambda -->
+        <!-- mvn package -Plambda  →  fat JAR for AWS Lambda (S3IngestHandler) -->
         <profile>
             <id>lambda</id>
             <build>

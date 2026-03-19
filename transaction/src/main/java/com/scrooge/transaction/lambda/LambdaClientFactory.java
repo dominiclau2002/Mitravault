@@ -7,6 +7,7 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.eventbridge.EventBridgeClient;
 import software.amazon.awssdk.services.sqs.SqsClient;
+import software.amazon.awssdk.services.s3.S3Client;
 
 import java.net.URI;
 
@@ -73,6 +74,15 @@ final class LambdaClientFactory {
         }
 
         return builder.build();
+    }
+
+    static S3Client s3Client() {
+        String region = env("AWS_REGION", "ap-southeast-1");
+
+        return S3Client.builder()
+                .region(Region.of(region))
+                .credentialsProvider(DefaultCredentialsProvider.create())
+                .build();
     }
 
     static String env(String name, String defaultValue) {

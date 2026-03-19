@@ -46,8 +46,8 @@ Runtime config lives in [`src/config/env.js`](./src/config/env.js).
 Optional `.env` example:
 
 ```bash
-VITE_USE_MOCK=true
-VITE_API_BASE_URL=http://localhost:8080
+VITE_USE_MOCK=false
+VITE_API_BASE_URL=http://localhost:8000
 VITE_REQUEST_TIMEOUT_MS=10000
 ```
 

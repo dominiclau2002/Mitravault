@@ -201,9 +201,38 @@ module "serverless" {
   lambda_log_retention_days = var.lambda_log_retention_days
   sftp_schedule_expression  = var.sftp_schedule_expression
 
+  # SFTP Fetch Lambda  -  Java JAR artifact and S3 prefix configuration
+  lambda_sftp_fetch_jar_path = var.lambda_sftp_fetch_jar_path
+  s3_incoming_prefix         = var.s3_incoming_prefix
+  s3_processed_prefix        = var.s3_processed_prefix
+
   # Phase 10  -  DynamoDB Stream ARNs for event source mappings
   dynamodb_stream_transactions_arn = module.data-layer.dynamodb_table_transactions_stream_arn
   dynamodb_stream_accounts_arn     = module.data-layer.dynamodb_table_accounts_stream_arn
+}
+
+module "sftp_pipeline" {
+  source = "./modules/sftp-pipeline"
+
+  # Core identity
+  project_name = var.project_name
+  environment  = var.environment
+  aws_region   = var.aws_region
+
+  # Storage  -  existing S3 SFTP bucket (Transfer Family writes uploaded files here)
+  s3_sftp_bucket_name = module.storage.s3_sftp_bucket_name
+  s3_sftp_bucket_arn  = module.storage.s3_sftp_bucket_arn
+
+  # KMS keys (from security module)
+  kms_cloudwatch_arn = module.security.kms_cloudwatch_arn
+  kms_s3_arn         = module.security.kms_s3_arn
+
+  # Transfer Family user configuration
+  sftp_transfer_user_name  = var.sftp_transfer_user_name
+  sftp_user_ssh_public_key = var.sftp_user_ssh_public_key
+
+  # Operational parameters
+  lambda_log_retention_days = var.lambda_log_retention_days
 }
 
 module "compute" {
