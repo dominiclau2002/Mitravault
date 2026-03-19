@@ -1,11 +1,11 @@
 import Spinner from '../feedback/Spinner';
 
 const baseStyles =
-  'inline-flex items-center justify-center gap-2 rounded-md border text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-crm-primary/70 disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex items-center justify-center gap-2 rounded-lg border text-sm font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-white/40 disabled:cursor-not-allowed disabled:opacity-60';
 
 const variantStyles = {
-  primary: 'border-crm-primary bg-crm-primary text-white hover:bg-crm-primaryMuted',
-  secondary: 'border-crm-border bg-crm-surfaceAlt text-crm-text hover:bg-crm-surface',
+  primary: 'border-crm-text bg-crm-text text-crm-bg font-semibold shadow-sm hover:bg-white hover:border-white',
+  secondary: 'border-crm-border bg-crm-surfaceAlt text-crm-text hover:bg-crm-surface hover:border-crm-textMuted/50',
   danger: 'border-crm-danger bg-crm-danger text-white hover:opacity-90',
   ghost: 'border-transparent bg-transparent text-crm-textMuted hover:bg-crm-surfaceAlt hover:text-crm-text',
 };

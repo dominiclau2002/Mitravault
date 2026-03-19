@@ -364,11 +364,13 @@ function CreateClientModal({ isOpen, onClose, onSubmit, loading }) {
           </div>
           <button
             type="button"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-crm-border bg-transparent text-xl leading-none text-crm-textMuted transition-colors hover:bg-crm-surfaceAlt hover:text-crm-text"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-transparent text-crm-textMuted transition-colors hover:bg-crm-primary/20 hover:text-crm-primary"
             onClick={handleClose}
             aria-label="Close create client modal"
           >
-            x
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
           </button>
         </div>
 

@@ -16,7 +16,6 @@ function AgentManageClientsPage() {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState('');
-  const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState('id');
   const [sortDirection, setSortDirection] = useState('asc');
   const [createOpen, setCreateOpen] = useState(false);
@@ -28,7 +27,6 @@ function AgentManageClientsPage() {
     try {
       const response = await listClients({
         viewer: user,
-        search: query,
         sortBy,
         sortDirection,
       });
@@ -39,7 +37,7 @@ function AgentManageClientsPage() {
     } finally {
       setLoading(false);
     }
-  }, [user, query, sortBy, sortDirection]);
+  }, [user, sortBy, sortDirection]);
 
   useEffect(() => {
     loadClients();
@@ -65,7 +63,7 @@ function AgentManageClientsPage() {
     <div className="space-y-4 p-4">
       <Alert tone="danger" message={error} />
 
-      <section className="min-h-[calc(100vh-112px)] overflow-hidden rounded-panel border border-crm-border bg-crm-surface shadow-panel">
+      <section className="min-h-[calc(100vh-112px)] overflow-hidden">
         <header className="border-b border-crm-border px-4 py-4 sm:px-5">
           <h1 className="text-3xl font-semibold text-crm-text">Client Management</h1>
         </header>
@@ -81,10 +79,8 @@ function AgentManageClientsPage() {
           <ClientList
             clients={clients}
             loading={loading}
-            query={query}
             sortBy={sortBy}
             sortDirection={sortDirection}
-            onQueryChange={setQuery}
             onSortByChange={setSortBy}
             onSortDirectionChange={setSortDirection}
             onOpenClient={(clientId) => navigate(`/clients/${clientId}`)}

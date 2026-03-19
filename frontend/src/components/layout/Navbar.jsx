@@ -1,8 +1,7 @@
 import { Link } from 'react-router-dom';
-import Badge from '../common/Badge';
 import Button from '../common/Button';
 import { APP_NAME } from '../../utils/constants';
-import { ROLES } from '../../config/roles';
+import { ROLE_LABELS, ROLES } from '../../config/roles';
 import logo from '../../assets/logos/crm-mark.svg';
 
 function Navbar({ user, onLogout, onToggleSidebar }) {
@@ -29,9 +28,8 @@ function Navbar({ user, onLogout, onToggleSidebar }) {
         <div className="flex items-center gap-3">
           <div className="hidden text-right sm:block">
             <p className="text-sm font-medium text-crm-text">{user?.email}</p>
-            <p className="text-xs text-crm-textMuted">Signed in</p>
+            <p className="text-xs text-crm-textMuted">{ROLE_LABELS[user?.role] || user?.role || '-'}</p>
           </div>
-          <Badge label={user?.role || '-'} variant="info" />
           <Button variant="secondary" size="sm" onClick={onLogout} aria-label="Log out">
             Logout
           </Button>

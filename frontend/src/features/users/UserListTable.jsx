@@ -2,7 +2,6 @@ import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
 import Button from '../../components/common/Button';
 import Table from '../../components/common/Table';
-import Badge from '../../components/common/Badge';
 import SkeletonRows from '../../components/feedback/SkeletonRows';
 import { ROLES } from '../../config/roles';
 import { formatDateTime } from '../../utils/formatters';
@@ -67,17 +66,12 @@ function UserListTable({
     {
       key: 'role',
       header: 'Role',
-      render: (row) => <Badge label={roleLabelMap[row.role] || row.role} variant="info" />,
+      render: (row) => roleLabelMap[row.role] || row.role,
     },
     {
       key: 'status',
       header: 'Status',
-      render: (row) =>
-        row.isActive ? (
-          <Badge label="Active" variant="success" />
-        ) : (
-          <Badge label="Disabled" variant="danger" />
-        ),
+      render: (row) => (row.isActive ? 'Active' : 'Disabled'),
     },
     {
       key: 'createdAt',
