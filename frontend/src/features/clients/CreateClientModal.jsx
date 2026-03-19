@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
+import Alert from '../../components/feedback/Alert';
 import { hasErrors, isRequired, isValidEmail } from '../../utils/validators';
 
 const defaultForm = {
@@ -275,6 +276,7 @@ function CreateClientModal({ isOpen, onClose, onSubmit, loading }) {
   const [form, setForm] = useState(defaultForm);
   const [errors, setErrors] = useState({});
   const [submitted, setSubmitted] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   useEffect(() => {
     if (!isOpen) {
@@ -310,12 +312,14 @@ function CreateClientModal({ isOpen, onClose, onSubmit, loading }) {
     setForm(defaultForm);
     setErrors({});
     setSubmitted(false);
+    setSubmitError('');
     onClose?.();
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setSubmitted(true);
+    setSubmitError('');
 
     const nextErrors = validateForm(form);
     setErrors(nextErrors);
@@ -323,10 +327,15 @@ function CreateClientModal({ isOpen, onClose, onSubmit, loading }) {
       return;
     }
 
-    await onSubmit(mapFormToPayload(form));
-    setForm(defaultForm);
-    setErrors({});
-    setSubmitted(false);
+    try {
+      await onSubmit(mapFormToPayload(form));
+      setForm(defaultForm);
+      setErrors({});
+      setSubmitted(false);
+      setSubmitError('');
+    } catch (error) {
+      setSubmitError(error?.message || 'Failed to create client.');
+    }
   };
 
   if (!isOpen) {
@@ -364,6 +373,12 @@ function CreateClientModal({ isOpen, onClose, onSubmit, loading }) {
         </div>
 
         <form className="mt-6 space-y-4" onSubmit={handleSubmit} noValidate>
+          <Alert
+            tone="danger"
+            title="Unable to create client"
+            message={submitError}
+          />
+
           <div className="grid gap-3 sm:grid-cols-2">
             <Input
               id="create-client-first-name"

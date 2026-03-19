@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Alert from '../components/feedback/Alert';
-import Button from '../components/common/Button';
 import ClientList from '../features/clients/ClientList';
 import CreateClientModal from '../features/clients/CreateClientModal';
 import useAuth from '../hooks/useAuth';
+import useToast from '../hooks/useToast';
 import { createClient, listClients } from '../services/clientService';
 
 function AgentManageClientsPage() {
   const { user } = useAuth();
+  const { showSuccess } = useToast();
   const navigate = useNavigate();
 
   const [clients, setClients] = useState([]);
@@ -16,10 +17,9 @@ function AgentManageClientsPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [sortBy, setSortBy] = useState('createdAt');
-  const [sortDirection, setSortDirection] = useState('desc');
+  const [sortBy, setSortBy] = useState('id');
+  const [sortDirection, setSortDirection] = useState('asc');
   const [createOpen, setCreateOpen] = useState(false);
-  const [openClientId, setOpenClientId] = useState('');
 
   const loadClients = useCallback(async () => {
     setLoading(true);
@@ -47,14 +47,15 @@ function AgentManageClientsPage() {
 
   const handleCreateClient = async (payload) => {
     setActionLoading(true);
-    setError('');
 
     try {
-      await createClient(payload, user);
+      const created = await createClient(payload, user);
       setCreateOpen(false);
+      setError('');
+      showSuccess(`Client created successfully${created?.id ? ` (ID: ${created.id})` : ''}.`);
       await loadClients();
     } catch (createError) {
-      setError(createError.message || 'Failed to create client.');
+      throw createError;
     } finally {
       setActionLoading(false);
     }
@@ -70,40 +71,6 @@ function AgentManageClientsPage() {
         </header>
 
         <div className="space-y-6 p-4 sm:p-5">
-          <div className="flex flex-wrap items-end gap-2">
-            <Button
-              variant="primary"
-              className="h-10 px-5"
-              onClick={() => setCreateOpen(true)}
-            >
-              Create New Client
-            </Button>
-            <input
-              id="open-client-id"
-              type="text"
-              value={openClientId}
-              onChange={(event) => setOpenClientId(event.target.value)}
-              placeholder="Client ID"
-              className="h-10 min-w-[180px] rounded-md border border-crm-border bg-crm-surface px-3 text-sm text-crm-text placeholder:text-crm-textMuted/80 focus:border-crm-primary focus:outline-none focus:ring-2 focus:ring-crm-primary/50"
-              aria-label="Client ID to open"
-            />
-            <Button
-              variant="secondary"
-              className="h-10 px-5"
-              onClick={() => {
-                const trimmedClientId = openClientId.trim();
-                if (!trimmedClientId) {
-                  return;
-                }
-
-                navigate(`/clients/${trimmedClientId}`);
-                setOpenClientId('');
-              }}
-            >
-              Open by Client ID
-            </Button>
-          </div>
-
           <CreateClientModal
             isOpen={createOpen}
             onClose={() => setCreateOpen(false)}

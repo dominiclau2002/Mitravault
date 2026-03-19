@@ -7,6 +7,7 @@ import Alert from '../components/feedback/Alert';
 import CreateClientModal from '../features/clients/CreateClientModal';
 import AgentActivitiesTable from '../features/logs/AgentActivitiesTable';
 import useAuth from '../hooks/useAuth';
+import useToast from '../hooks/useToast';
 import {
   createClient,
   getClientSummary,
@@ -15,6 +16,7 @@ import {
 
 function AgentDashboardPage() {
   const { user } = useAuth();
+  const { showSuccess } = useToast();
   const navigate = useNavigate();
 
   const [summary, setSummary] = useState({ totalClients: 0, pendingVerificationCount: 0 });
@@ -61,14 +63,15 @@ function AgentDashboardPage() {
 
   const handleCreateClient = async (payload) => {
     setActionLoading(true);
-    setError('');
 
     try {
-      await createClient(payload, user);
+      const created = await createClient(payload, user);
       setCreateOpen(false);
+      setError('');
+      showSuccess(`Client created successfully${created?.id ? ` (ID: ${created.id})` : ''}.`);
       await Promise.all([loadSummary(), loadActivities()]);
     } catch (createError) {
-      setError(createError.message || 'Failed to create client.');
+      throw createError;
     } finally {
       setActionLoading(false);
     }

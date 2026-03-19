@@ -122,6 +122,15 @@ const sortClients = (clients, sortBy, sortDirection) => {
   const direction = sortDirection === 'asc' ? 1 : -1;
 
   return [...clients].sort((a, b) => {
+    if (sortBy === 'id' || sortBy === 'clientId') {
+      const leftNumeric = Number(a[sortBy]);
+      const rightNumeric = Number(b[sortBy]);
+
+      if (Number.isFinite(leftNumeric) && Number.isFinite(rightNumeric)) {
+        return (leftNumeric - rightNumeric) * direction;
+      }
+    }
+
     const left = String(a[sortBy] || '');
     const right = String(b[sortBy] || '');
     return left.localeCompare(right) * direction;
