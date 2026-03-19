@@ -1,5 +1,6 @@
 package com.scrooge.transaction.lambda;
 
+import com.scrooge.transaction.model.Transaction;
 import com.scrooge.transaction.model.Transaction.TransactionStatus;
 import com.scrooge.transaction.model.Transaction.TransactionType;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
@@ -11,39 +12,36 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Shared CSV → DynamoDB ingestion logic. Works on a generic {@link InputStream}
- * so callers can supply data from SFTP, S3, or a local file — zero duplication.
+ * Shared CSV → DynamoDB ingestion logic.
  *
- * <p>Attribute names match the DynamoDB {@code transactions} table schema:
- * transaction_id (PK), timestamp (SK), client_id (GSI), type, amount, status.
+ * <p>Expected CSV columns: transactionId (optional), clientId, type, amount, date, status, country (optional)
+ * <p>Attribute names match {@code TransactionRepository} exactly.
  */
 final class TransactionIngestHelper {
 
     private static final Logger LOG = Logger.getLogger(TransactionIngestHelper.class.getName());
 
-    private static final String ATTR_ID        = "transaction_id";
-    private static final String ATTR_CLIENT_ID = "client_id";
-    private static final String ATTR_TYPE      = "type";
-    private static final String ATTR_AMOUNT    = "amount";
-    private static final String ATTR_DATE      = "timestamp";
-    private static final String ATTR_STATUS    = "status";
+    private static final String ATTR_ID               = "id";
+    private static final String ATTR_CLIENT_ID        = "clientId";
+    private static final String ATTR_TYPE             = "type";
+    private static final String ATTR_AMOUNT           = "amount";
+    private static final String ATTR_DATE             = "date";
+    private static final String ATTR_STATUS           = "status";
+    private static final String ATTR_CREATED_AT       = "createdAt";
+    private static final String ATTR_COUNTRY          = "country";
 
     private TransactionIngestHelper() {}
 
     /**
      * Parses CSV from {@code in} and writes each row to DynamoDB.
      *
-     * @param in        CSV input stream (caller is responsible for closing it)
-     * @param dynamo    DynamoDB client
-     * @param tableName target table
-     * @param fileName  used only in log messages
      * @return number of rows successfully written
      */
     static int ingestStream(InputStream in, DynamoDbClient dynamo,
@@ -68,6 +66,7 @@ final class TransactionIngestHelper {
             int colAmount        = indexOf(headers, "amount");
             int colDate          = indexOf(headers, "date");
             int colStatus        = indexOf(headers, "status");
+            int colCountry       = indexOf(headers, "country");  // optional
 
             if (colClientId < 0 || colType < 0 || colAmount < 0 || colDate < 0 || colStatus < 0) {
                 LOG.severe(() -> "CSV header missing required columns in " + fileName
@@ -85,19 +84,26 @@ final class TransactionIngestHelper {
 
                 try {
                     String[] cols = line.split(",", -1);
+
                     String id = (colTransactionId >= 0 && colTransactionId < cols.length
                             && !cols[colTransactionId].isBlank())
                             ? cols[colTransactionId].trim()
                             : UUID.randomUUID().toString();
 
-                    Map<String, AttributeValue> item = Map.of(
-                            ATTR_ID,        AttributeValue.fromS(id),
-                            ATTR_CLIENT_ID, AttributeValue.fromS(cols[colClientId].trim()),
-                            ATTR_TYPE,      AttributeValue.fromS(normalizeType(cols[colType].trim()).name()),
-                            ATTR_AMOUNT,    AttributeValue.fromN(new BigDecimal(cols[colAmount].trim()).toPlainString()),
-                            ATTR_DATE,      AttributeValue.fromS(LocalDate.parse(cols[colDate].trim()).toString()),
-                            ATTR_STATUS,    AttributeValue.fromS(normalizeStatus(cols[colStatus].trim()).name())
-                    );
+                    String country = (colCountry >= 0 && colCountry < cols.length
+                            && !cols[colCountry].isBlank())
+                            ? cols[colCountry].trim()
+                            : "SG";  // default to Singapore
+
+                    Map<String, AttributeValue> item = new HashMap<>();
+                    item.put(ATTR_ID,         AttributeValue.fromS(id));
+                    item.put(ATTR_CLIENT_ID,  AttributeValue.fromS(cols[colClientId].trim()));
+                    item.put(ATTR_TYPE,       AttributeValue.fromS(normalizeType(cols[colType].trim()).name()));
+                    item.put(ATTR_AMOUNT,     AttributeValue.fromN(new BigDecimal(cols[colAmount].trim()).toPlainString()));
+                    item.put(ATTR_DATE,       AttributeValue.fromS(LocalDate.parse(cols[colDate].trim()).toString()));
+                    item.put(ATTR_STATUS,     AttributeValue.fromS(normalizeStatus(cols[colStatus].trim()).name()));
+                    item.put(ATTR_CREATED_AT, AttributeValue.fromN(String.valueOf(Instant.now().toEpochMilli())));
+                    item.put(ATTR_COUNTRY,    AttributeValue.fromS(country));
 
                     dynamo.putItem(PutItemRequest.builder().tableName(tableName).item(item).build());
                     written++;
@@ -116,6 +122,41 @@ final class TransactionIngestHelper {
             LOG.log(Level.SEVERE, ex, () -> "Failed to ingest " + fileName + ": " + ex.getMessage());
             return 0;
         }
+    }
+
+    /**
+     * Parses a single CSV line into a {@link Transaction} object (without writing to DynamoDB).
+     * Used by SftpIngestHandler when publishing to EventBridge instead of writing directly.
+     */
+    static Transaction parseLine(String[] headers, String[] cols) {
+        int colTransactionId = indexOf(headers, "transactionId");
+        int colClientId      = indexOf(headers, "clientId");
+        int colType          = indexOf(headers, "type");
+        int colAmount        = indexOf(headers, "amount");
+        int colDate          = indexOf(headers, "date");
+        int colStatus        = indexOf(headers, "status");
+        int colCountry       = indexOf(headers, "country");
+
+        String id = (colTransactionId >= 0 && colTransactionId < cols.length
+                && !cols[colTransactionId].isBlank())
+                ? cols[colTransactionId].trim()
+                : UUID.randomUUID().toString();
+
+        String country = (colCountry >= 0 && colCountry < cols.length
+                && !cols[colCountry].isBlank())
+                ? cols[colCountry].trim()
+                : "SG";
+
+        return Transaction.builder()
+                .id(id)
+                .clientId(cols[colClientId].trim())
+                .type(normalizeType(cols[colType].trim()))
+                .amount(new BigDecimal(cols[colAmount].trim()))
+                .date(LocalDate.parse(cols[colDate].trim()))
+                .status(normalizeStatus(cols[colStatus].trim()))
+                .createdAt(Instant.now().toEpochMilli())
+                .country(country)
+                .build();
     }
 
     static TransactionType normalizeType(String raw) {
@@ -137,7 +178,7 @@ final class TransactionIngestHelper {
         };
     }
 
-    private static int indexOf(String[] headers, String name) {
+    static int indexOf(String[] headers, String name) {
         for (int i = 0; i < headers.length; i++) {
             if (headers[i].trim().equalsIgnoreCase(name)) return i;
         }

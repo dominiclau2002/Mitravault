@@ -5,6 +5,8 @@ import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
+import software.amazon.awssdk.services.eventbridge.EventBridgeClient;
+import software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
 import java.net.URI;
@@ -16,8 +18,10 @@ import java.net.URI;
  *
  * <p>Environment variables:
  * <ul>
- *   <li>{@code AWS_REGION} — AWS region (default: ap-southeast-1)</li>
- *   <li>{@code DYNAMODB_ENDPOINT} — override for local dev (e.g. http://localhost:8000)</li>
+ *   <li>{@code AWS_REGION}          — AWS region (default: ap-southeast-1)</li>
+ *   <li>{@code DYNAMODB_ENDPOINT}   — override for DynamoDB Local (e.g. http://localhost:8000)</li>
+ *   <li>{@code SQS_ENDPOINT}        — override for LocalStack SQS (e.g. http://localhost:4566)</li>
+ *   <li>{@code EVENTBRIDGE_ENDPOINT}— override for LocalStack EventBridge (e.g. http://localhost:4566)</li>
  * </ul>
  */
 final class LambdaClientFactory {
@@ -32,8 +36,39 @@ final class LambdaClientFactory {
 
         if (!endpoint.isBlank()) {
             builder.endpointOverride(URI.create(endpoint))
-                   .credentialsProvider(StaticCredentialsProvider.create(
-                           AwsBasicCredentials.create("local", "local")));
+                   .credentialsProvider(localCredentials());
+        } else {
+            builder.credentialsProvider(DefaultCredentialsProvider.create());
+        }
+
+        return builder.build();
+    }
+
+    static SqsClient sqsClient() {
+        String region   = env("AWS_REGION", "ap-southeast-1");
+        String endpoint = env("SQS_ENDPOINT", "");
+
+        var builder = SqsClient.builder().region(Region.of(region));
+
+        if (!endpoint.isBlank()) {
+            builder.endpointOverride(URI.create(endpoint))
+                   .credentialsProvider(localCredentials());
+        } else {
+            builder.credentialsProvider(DefaultCredentialsProvider.create());
+        }
+
+        return builder.build();
+    }
+
+    static EventBridgeClient eventBridgeClient() {
+        String region   = env("AWS_REGION", "ap-southeast-1");
+        String endpoint = env("EVENTBRIDGE_ENDPOINT", "");
+
+        var builder = EventBridgeClient.builder().region(Region.of(region));
+
+        if (!endpoint.isBlank()) {
+            builder.endpointOverride(URI.create(endpoint))
+                   .credentialsProvider(localCredentials());
         } else {
             builder.credentialsProvider(DefaultCredentialsProvider.create());
         }
@@ -53,5 +88,10 @@ final class LambdaClientFactory {
     static String env(String name, String defaultValue) {
         String value = System.getenv(name);
         return (value != null && !value.isBlank()) ? value : defaultValue;
+    }
+
+    private static StaticCredentialsProvider localCredentials() {
+        return StaticCredentialsProvider.create(
+                AwsBasicCredentials.create("local", "local"));
     }
 }
