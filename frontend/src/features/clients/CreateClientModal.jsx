@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
-import { hasErrors, isRequired, isValidEmail, isValidPhone } from '../../utils/validators';
+import { hasErrors, isRequired, isValidEmail } from '../../utils/validators';
 
 const defaultForm = {
   firstName: '',
@@ -25,35 +25,219 @@ const genderOptions = [
   { label: 'Non-binary', value: 'Non-binary' },
 ];
 
-const validateForm = (form) => {
-  const errors = {};
+const NAME_REGEX = /^[A-Za-z ]{2,50}$/;
+const PHONE_DIGITS_REGEX = /^\d{10,15}$/;
+const ALLOWED_GENDERS = new Set(['male', 'female', 'non-binary', 'nonbinary', 'prefer not to say']);
+const COUNTRY_SUMMARY = 'SG, MY, ID, TH, PH, VN, IN, AU, US, CA, GB';
 
-  if (!isRequired(form.firstName)) {
-    errors.firstName = 'First name is required.';
+const countryRules = [
+  {
+    iso2: 'SG',
+    aliases: ['SG', 'Singapore', 'Republic of Singapore'],
+    dialingCode: '65',
+    phoneMinDigits: 10,
+    phoneMaxDigits: 10,
+    postalPattern: /^\d{6}$/,
+    postalFormatDescription: '6 digits',
+  },
+  {
+    iso2: 'MY',
+    aliases: ['MY', 'Malaysia'],
+    dialingCode: '60',
+    phoneMinDigits: 11,
+    phoneMaxDigits: 12,
+    postalPattern: /^\d{5}$/,
+    postalFormatDescription: '5 digits',
+  },
+  {
+    iso2: 'ID',
+    aliases: ['ID', 'Indonesia'],
+    dialingCode: '62',
+    phoneMinDigits: 11,
+    phoneMaxDigits: 13,
+    postalPattern: /^\d{5}$/,
+    postalFormatDescription: '5 digits',
+  },
+  {
+    iso2: 'TH',
+    aliases: ['TH', 'Thailand'],
+    dialingCode: '66',
+    phoneMinDigits: 11,
+    phoneMaxDigits: 11,
+    postalPattern: /^\d{5}$/,
+    postalFormatDescription: '5 digits',
+  },
+  {
+    iso2: 'PH',
+    aliases: ['PH', 'Philippines'],
+    dialingCode: '63',
+    phoneMinDigits: 12,
+    phoneMaxDigits: 13,
+    postalPattern: /^\d{4}$/,
+    postalFormatDescription: '4 digits',
+  },
+  {
+    iso2: 'VN',
+    aliases: ['VN', 'Vietnam'],
+    dialingCode: '84',
+    phoneMinDigits: 11,
+    phoneMaxDigits: 11,
+    postalPattern: /^\d{6}$/,
+    postalFormatDescription: '6 digits',
+  },
+  {
+    iso2: 'IN',
+    aliases: ['IN', 'India'],
+    dialingCode: '91',
+    phoneMinDigits: 12,
+    phoneMaxDigits: 12,
+    postalPattern: /^\d{6}$/,
+    postalFormatDescription: '6 digits',
+  },
+  {
+    iso2: 'AU',
+    aliases: ['AU', 'Australia'],
+    dialingCode: '61',
+    phoneMinDigits: 11,
+    phoneMaxDigits: 11,
+    postalPattern: /^\d{4}$/,
+    postalFormatDescription: '4 digits',
+  },
+  {
+    iso2: 'US',
+    aliases: ['US', 'USA', 'United States', 'United States of America'],
+    dialingCode: '1',
+    phoneMinDigits: 11,
+    phoneMaxDigits: 11,
+    postalPattern: /^\d{5}(?:-\d{4})?$/,
+    postalFormatDescription: '5 digits or ZIP+4',
+  },
+  {
+    iso2: 'CA',
+    aliases: ['CA', 'Canada'],
+    dialingCode: '1',
+    phoneMinDigits: 11,
+    phoneMaxDigits: 11,
+    postalPattern: /^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d$/i,
+    postalFormatDescription: 'A1A 1A1',
+  },
+  {
+    iso2: 'GB',
+    aliases: ['GB', 'UK', 'United Kingdom', 'Great Britain'],
+    dialingCode: '44',
+    phoneMinDigits: 11,
+    phoneMaxDigits: 12,
+    postalPattern:
+      /^(GIR\s?0AA|(?:(?:[A-PR-UWYZ][0-9][0-9]?)|(?:[A-PR-UWYZ][A-HK-Y][0-9][0-9]?)|(?:[A-PR-UWYZ][0-9][A-HJKPSTUW])|(?:[A-PR-UWYZ][A-HK-Y][0-9][ABEHMNPRVWXY]))\s?[0-9][ABD-HJLNP-UW-Z]{2})$/i,
+    postalFormatDescription: 'UK postcode format (for example SW1A 1AA)',
+  },
+];
+
+const normalizeCountry = (value) =>
+  String(value || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, ' ')
+    .trim();
+
+const resolveCountryRule = (value) => {
+  const normalized = normalizeCountry(value);
+  if (!normalized) {
+    return null;
   }
 
-  if (!isRequired(form.lastName)) {
+  return countryRules.find((rule) => rule.aliases.map(normalizeCountry).includes(normalized)) || null;
+};
+
+const normalizePhoneDigits = (value) => String(value || '').replace(/\D/g, '');
+
+const calculateAge = (dateOfBirth) => {
+  const birthDate = new Date(dateOfBirth);
+  if (Number.isNaN(birthDate.getTime())) {
+    return null;
+  }
+
+  const today = new Date();
+  let age = today.getFullYear() - birthDate.getFullYear();
+  const monthDelta = today.getMonth() - birthDate.getMonth();
+  if (monthDelta < 0 || (monthDelta === 0 && today.getDate() < birthDate.getDate())) {
+    age -= 1;
+  }
+
+  return age;
+};
+
+const validateForm = (form) => {
+  const errors = {};
+  const firstName = form.firstName.trim();
+  const lastName = form.lastName.trim();
+  const country = form.country.trim();
+  const countryRule = resolveCountryRule(country);
+  const phoneDigits = normalizePhoneDigits(form.phone);
+  const postalCode = form.postalCode.trim();
+  const address = form.address.trim();
+  const normalizedGender = String(form.gender || '').trim().toLowerCase();
+
+  if (!isRequired(firstName)) {
+    errors.firstName = 'First name is required.';
+  } else if (!NAME_REGEX.test(firstName)) {
+    errors.firstName = 'First name must be 2-50 letters/spaces only.';
+  }
+
+  if (!isRequired(lastName)) {
     errors.lastName = 'Last name is required.';
+  } else if (!NAME_REGEX.test(lastName)) {
+    errors.lastName = 'Last name must be 2-50 letters/spaces only.';
   }
 
   if (!isRequired(form.dateOfBirth)) {
     errors.dateOfBirth = 'Date of birth is required.';
+  } else {
+    const dob = new Date(form.dateOfBirth);
+    if (Number.isNaN(dob.getTime()) || dob >= new Date()) {
+      errors.dateOfBirth = 'Date of birth must be a valid past date.';
+    } else {
+      const age = calculateAge(form.dateOfBirth);
+      if (age === null || age < 18 || age > 100) {
+        errors.dateOfBirth = 'Age must be between 18 and 100.';
+      }
+    }
   }
 
   if (!isRequired(form.gender)) {
     errors.gender = 'Gender is required.';
+  } else if (!ALLOWED_GENDERS.has(normalizedGender)) {
+    errors.gender = 'Gender must be Male, Female, Non-binary, or prefer not to say.';
   }
 
-  if (!isValidEmail(form.email)) {
+  if (!isRequired(form.email)) {
+    errors.email = 'Email is required.';
+  } else if (!isValidEmail(form.email)) {
     errors.email = 'Enter a valid email address.';
   }
 
-  if (!isValidPhone(form.phone)) {
-    errors.phone = 'Enter a valid phone number.';
+  if (!isRequired(country)) {
+    errors.country = 'Country is required.';
+  } else if (!countryRule) {
+    errors.country = `Unsupported country. Supported: ${COUNTRY_SUMMARY}.`;
   }
 
-  if (!isRequired(form.address)) {
+  if (!isRequired(form.phone)) {
+    errors.phone = 'Phone is required.';
+  } else if (!PHONE_DIGITS_REGEX.test(phoneDigits)) {
+    errors.phone = 'Phone must contain 10-15 digits.';
+  } else if (countryRule) {
+    if (!phoneDigits.startsWith(countryRule.dialingCode)) {
+      errors.phone = `Phone must start with country code ${countryRule.dialingCode} for ${countryRule.iso2}.`;
+    } else if (phoneDigits.length < countryRule.phoneMinDigits || phoneDigits.length > countryRule.phoneMaxDigits) {
+      errors.phone = `Phone length for ${countryRule.iso2} must be ${countryRule.phoneMinDigits}-${countryRule.phoneMaxDigits} digits.`;
+    }
+  }
+
+  if (!isRequired(address)) {
     errors.address = 'Address is required.';
+  } else if (address.length < 5 || address.length > 100) {
+    errors.address = 'Address must be between 5 and 100 characters.';
   }
 
   if (!isRequired(form.city)) {
@@ -64,12 +248,10 @@ const validateForm = (form) => {
     errors.state = 'State is required.';
   }
 
-  if (!isRequired(form.country)) {
-    errors.country = 'Country is required.';
-  }
-
-  if (!isRequired(form.postalCode)) {
+  if (!isRequired(postalCode)) {
     errors.postalCode = 'Postal code is required.';
+  } else if (countryRule && !countryRule.postalPattern.test(postalCode)) {
+    errors.postalCode = `Postal code for ${countryRule.iso2} must match ${countryRule.postalFormatDescription}.`;
   }
 
   return errors;
@@ -92,6 +274,7 @@ const mapFormToPayload = (form) => ({
 function CreateClientModal({ isOpen, onClose, onSubmit, loading }) {
   const [form, setForm] = useState(defaultForm);
   const [errors, setErrors] = useState({});
+  const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
     if (!isOpen) {
@@ -108,11 +291,15 @@ function CreateClientModal({ isOpen, onClose, onSubmit, loading }) {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
 
-  const isFormValid = useMemo(() => !hasErrors(validateForm(form)), [form]);
-
   const handleChange = (event) => {
     const { name, value } = event.target;
-    setForm((previous) => ({ ...previous, [name]: value }));
+    setForm((previous) => {
+      const nextForm = { ...previous, [name]: value };
+      if (submitted) {
+        setErrors(validateForm(nextForm));
+      }
+      return nextForm;
+    });
   };
 
   const handleClose = () => {
@@ -122,11 +309,13 @@ function CreateClientModal({ isOpen, onClose, onSubmit, loading }) {
 
     setForm(defaultForm);
     setErrors({});
+    setSubmitted(false);
     onClose?.();
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    setSubmitted(true);
 
     const nextErrors = validateForm(form);
     setErrors(nextErrors);
@@ -137,6 +326,7 @@ function CreateClientModal({ isOpen, onClose, onSubmit, loading }) {
     await onSubmit(mapFormToPayload(form));
     setForm(defaultForm);
     setErrors({});
+    setSubmitted(false);
   };
 
   if (!isOpen) {
@@ -299,7 +489,7 @@ function CreateClientModal({ isOpen, onClose, onSubmit, loading }) {
             <Button type="button" variant="secondary" onClick={handleClose} disabled={loading}>
               Cancel
             </Button>
-            <Button type="submit" loading={loading} disabled={!isFormValid}>
+            <Button type="submit" loading={loading}>
               Create Client
             </Button>
           </div>
