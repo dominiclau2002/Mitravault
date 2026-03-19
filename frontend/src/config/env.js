@@ -14,6 +14,7 @@ const parseNumber = (value, fallback) => {
 export const BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
 export const USE_MOCK = parseBoolean(import.meta.env.VITE_USE_MOCK, true);
 export const USE_CLIENT_API = parseBoolean(import.meta.env.VITE_USE_CLIENT_API, false);
+export const USE_REAL_CLIENT_API = USE_CLIENT_API || !USE_MOCK;
 export const REQUEST_TIMEOUT_MS = parseNumber(import.meta.env.VITE_REQUEST_TIMEOUT_MS, 10000);
 export const CLIENT_API_BASE_PATH = import.meta.env.VITE_CLIENT_API_BASE_PATH || '/api/v1/clients';
 export const DEV_TOKEN_ENDPOINT = import.meta.env.VITE_DEV_TOKEN_ENDPOINT || '/dev-cognito/token';

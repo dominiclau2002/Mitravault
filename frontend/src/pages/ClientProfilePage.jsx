@@ -23,9 +23,9 @@ import {
 } from '../services/clientService';
 import { createAccount, deleteAccount, listAccountsByClient } from '../services/accountService';
 import { DASHBOARD_PATHS } from '../config/roles';
-import { USE_CLIENT_API } from '../config/env';
+import { USE_REAL_CLIENT_API } from '../config/env';
 
-const tabs = USE_CLIENT_API
+const tabs = USE_REAL_CLIENT_API
   ? [{ key: 'profile', label: 'Profile' }]
   : [
       { key: 'profile', label: 'Profile' },
@@ -53,7 +53,7 @@ function ClientProfilePage() {
     setError('');
 
     try {
-      if (USE_CLIENT_API) {
+      if (USE_REAL_CLIENT_API) {
         const clientData = await getClientById(clientId, user);
         setClient(clientData);
         setAccounts([]);
@@ -169,7 +169,7 @@ function ClientProfilePage() {
         </div>
       ) : null}
 
-      {!USE_CLIENT_API && activeTab === 'accounts' ? (
+      {!USE_REAL_CLIENT_API && activeTab === 'accounts' ? (
         <div className="space-y-4">
           <Card title="Create Account" subtitle="Open a new financial account for this client.">
             <CreateAccountForm
@@ -189,7 +189,7 @@ function ClientProfilePage() {
         </div>
       ) : null}
 
-      {!USE_CLIENT_API && activeTab === 'logs' ? (
+      {!USE_REAL_CLIENT_API && activeTab === 'logs' ? (
         <Card title="Activity Logs" subtitle="Audit trail for profile and account actions.">
           <ActivityLogList logs={logs} />
         </Card>
@@ -206,7 +206,7 @@ function ClientProfilePage() {
         }}
       />
 
-      {!USE_CLIENT_API ? (
+      {!USE_REAL_CLIENT_API ? (
         <Modal
           isOpen={Boolean(accountToDelete)}
           title="Delete Account"

@@ -6,7 +6,7 @@ const ToastContext = createContext(null);
 
 function SuccessIcon() {
   return (
-    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-emerald-400/20 text-emerald-200">
+    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-crm-success/35 bg-crm-success/15 text-crm-success">
       <svg viewBox="0 0 16 16" className="h-4 w-4 fill-none stroke-current stroke-[2.5]">
         <path d="M3.5 8.5L6.5 11.5L12.5 4.5" />
       </svg>
@@ -20,7 +20,7 @@ function ToastViewport({ toasts, onDismiss }) {
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className="pointer-events-auto rounded-xl border border-emerald-400/30 bg-gradient-to-br from-slate-900/95 to-slate-800/90 p-4 text-slate-100 shadow-[0_14px_36px_rgba(16,185,129,0.2)] backdrop-blur-md animate-toast-in"
+          className="pointer-events-auto rounded-panel border border-crm-border bg-crm-surface p-4 text-crm-text shadow-panel backdrop-blur-sm animate-toast-in"
           role="status"
           aria-live="polite"
         >
@@ -28,11 +28,11 @@ function ToastViewport({ toasts, onDismiss }) {
             <SuccessIcon />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold">Success</p>
-              <p className="mt-1 text-sm text-slate-200">{toast.message}</p>
+              <p className="mt-1 text-sm text-crm-textMuted">{toast.message}</p>
             </div>
             <button
               type="button"
-              className="rounded-md border border-slate-600/80 px-2 py-0.5 text-xs text-slate-300 transition-colors hover:border-slate-400 hover:text-white"
+              className="rounded-md border border-crm-border bg-crm-surfaceAlt px-2 py-0.5 text-xs text-crm-textMuted transition-colors hover:border-crm-primary/55 hover:text-crm-text"
               onClick={() => onDismiss(toast.id)}
               aria-label="Dismiss notification"
             >
@@ -40,9 +40,9 @@ function ToastViewport({ toasts, onDismiss }) {
             </button>
           </div>
 
-          <div className="mt-3 h-1 overflow-hidden rounded-full bg-emerald-950/70">
+          <div className="mt-3 h-1 overflow-hidden rounded-full bg-crm-surfaceAlt">
             <div
-              className="h-full bg-gradient-to-r from-emerald-300 to-teal-200 animate-toast-progress"
+              className="h-full bg-crm-primary/75 animate-toast-progress"
               style={{ animationDuration: `${toast.duration}ms` }}
             />
           </div>
@@ -96,4 +96,3 @@ export const useToast = () => {
   }
   return context;
 };
-
