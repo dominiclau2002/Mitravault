@@ -36,6 +36,12 @@ public class TransactionDto {
 
         @NotNull(message = "status is required")
         private TransactionStatus status;
+
+        /**
+         * ISO 3166-1 alpha-2 country code (e.g. "SG").
+         * Used by the geo-shift fraud signal. Defaults to "SG" if omitted.
+         */
+        private String country;
     }
 
     @Data
@@ -49,5 +55,9 @@ public class TransactionDto {
         private BigDecimal amount;
         private LocalDate date;
         private TransactionStatus status;
+        private String country;
+        private Long createdAt;
+        private Integer riskScore;
+        private String triggeredSignals;
     }
 }
