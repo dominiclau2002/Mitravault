@@ -1,25 +1,53 @@
-import { USE_MOCK } from '../config/env';
+import {
+  COGNITO_AUDIENCE,
+  COGNITO_ISSUER,
+  DEV_TOKEN_ENDPOINT,
+  USE_COGNITO_AUTH,
+  USE_CLIENT_API,
+  USE_MOCK,
+} from '../config/env';
+import { ROLES } from '../config/roles';
 import { apiRequest, createServiceError } from './apiClient';
+import {
+  completeCognitoLogin as completeCognitoLoginInternal,
+  logoutFromCognito,
+  startCognitoLogin,
+} from './cognitoAuthService';
 import { mockState, sanitizeUser, simulateLatency } from './mockStore';
 
 const buildToken = (userId) => `mock-token-${userId}-${Date.now()}`;
+const mapRoleToGroups = (role) => (role === ROLES.AGENT ? 'AGENT' : 'ADMIN');
 
-const API_TO_UI_ROLE = {
-  ROOT_ADMIN: 'root',
-  ADMIN: 'admin',
-  AGENT: 'agent',
+const getDevClientApiToken = async (user) => {
+  const endpointBase = DEV_TOKEN_ENDPOINT.startsWith('http')
+    ? DEV_TOKEN_ENDPOINT
+    : `${window.location.origin}${DEV_TOKEN_ENDPOINT}`;
+
+  const params = new URLSearchParams({
+    user: user.id,
+    groups: mapRoleToGroups(user.role),
+    issuer: COGNITO_ISSUER,
+    aud: COGNITO_AUDIENCE,
+  });
+
+  const tokenResponse = await apiRequest(`${endpointBase}?${params.toString()}`, {
+    method: 'GET',
+    skipAuth: true,
+  });
+
+  if (!tokenResponse?.access_token) {
+    throw createServiceError('Failed to acquire a client-service JWT from cognito simulator.', 500);
+  }
+
+  return tokenResponse.access_token;
 };
 
-const mapLoginUser = (apiUser) => ({
-  id: apiUser.userId || apiUser.id,
-  firstName: apiUser.firstName,
-  lastName: apiUser.lastName,
-  email: apiUser.email,
-  role: API_TO_UI_ROLE[apiUser.role] || apiUser.role,
-  isActive: apiUser.status === 'ACTIVE',
-});
+export const login = async ({ email, password } = {}) => {
+  if (USE_COGNITO_AUTH) {
+    await startCognitoLogin();
+    return null;
+  }
 
-export const login = async ({ email, password }) => {
   if (USE_MOCK) {
     await simulateLatency();
 
@@ -35,10 +63,14 @@ export const login = async ({ email, password }) => {
     }
 
     user.lastLoginAt = new Date().toISOString();
+    const sanitizedUser = sanitizeUser(user);
+    const token = USE_CLIENT_API
+      ? await getDevClientApiToken(sanitizedUser)
+      : buildToken(user.id);
 
     return {
-      token: buildToken(user.id),
-      user: sanitizeUser(user),
+      token,
+      user: sanitizedUser,
     };
   }
 
@@ -54,7 +86,20 @@ export const login = async ({ email, password }) => {
   };
 };
 
+export const completeCognitoLogin = async ({ code, state }) => {
+  if (!USE_COGNITO_AUTH) {
+    throw createServiceError('Cognito auth is not enabled.', 400);
+  }
+
+  return completeCognitoLoginInternal({ code, state });
+};
+
 export const logout = async () => {
+  if (USE_COGNITO_AUTH) {
+    logoutFromCognito();
+    return { success: true };
+  }
+
   if (USE_MOCK) {
     await simulateLatency(120, 220);
     return { success: true };

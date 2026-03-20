@@ -8,11 +8,14 @@ import com.scrooge.clientservice.repository.LogOutboxRepository;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Writes Logs events to the log outbox table in the same transaction as
- * business operations. A background publisher drains the outbox to SQS.
- * Ensures every action is logged for compliance, even when SQS is temporarily unavailable.
+ * Writes Logs events to the log outbox table.
+ * A background publisher drains the outbox to SQS.
+ * Uses its own writable transaction so READ endpoints can also emit audit logs
+ * even when called from read-only contexts.
  */
 @Service
 @RequiredArgsConstructor
@@ -20,10 +23,8 @@ public class LogService {
     private final LogOutboxRepository outboxRepository;
     private final ObjectMapper objectMapper;
 
-    /**
-     * Persists an Logs event to the outbox. Runs in the caller's transaction;
-     * commits or rolls back with the business operation.
-     */
+    /** Persists an Logs event to the outbox in a dedicated writable transaction. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void log(LogCrudType type, List<LogMessage.Change> changes,
                     String agentId, Long clientId) {
         LogMessage message = LogMessage.of(type, changes, agentId, clientId);

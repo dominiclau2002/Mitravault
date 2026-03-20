@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import Card from '../components/common/Card';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
@@ -7,6 +7,7 @@ import Alert from '../components/feedback/Alert';
 import CreateClientModal from '../features/clients/CreateClientModal';
 import AgentActivitiesTable from '../features/logs/AgentActivitiesTable';
 import useAuth from '../hooks/useAuth';
+import useToast from '../hooks/useToast';
 import {
   createClient,
   getClientSummary,
@@ -15,6 +16,7 @@ import {
 
 function AgentDashboardPage() {
   const { user } = useAuth();
+  const { showSuccess } = useToast();
   const navigate = useNavigate();
 
   const [summary, setSummary] = useState({ totalClients: 0, pendingVerificationCount: 0 });
@@ -61,14 +63,15 @@ function AgentDashboardPage() {
 
   const handleCreateClient = async (payload) => {
     setActionLoading(true);
-    setError('');
 
     try {
-      await createClient(payload, user);
+      const created = await createClient(payload, user);
       setCreateOpen(false);
+      setError('');
+      showSuccess(`Client created successfully${created?.id ? ` (ID: ${created.id})` : ''}.`);
       await Promise.all([loadSummary(), loadActivities()]);
     } catch (createError) {
-      setError(createError.message || 'Failed to create client.');
+      throw createError;
     } finally {
       setActionLoading(false);
     }
@@ -105,11 +108,6 @@ function AgentDashboardPage() {
     <div className="space-y-6 p-4 sm:p-6">
       <Alert tone="danger" message={error} />
 
-      <div className="flex items-center">
-        <Link to="/agent" className="text-xs font-medium uppercase tracking-[0.18em] text-crm-textMuted">
-          Home
-        </Link>
-      </div>
 
       <section className="space-y-4">
         <h1 className="text-3xl font-semibold text-crm-text">Agent Dashboard</h1>
@@ -150,9 +148,10 @@ function AgentDashboardPage() {
               value={activitySearchInput}
               onChange={(event) => setActivitySearchInput(event.target.value)}
               containerClassName="w-full"
+              className="rounded-full"
               aria-label="Search recent activities"
             />
-            <Button type="submit">Search</Button>
+            <Button type="submit" variant="secondary" className="rounded-full">Search</Button>
           </form>
 
           <Button variant="secondary" size="sm" onClick={handleViewActivities}>

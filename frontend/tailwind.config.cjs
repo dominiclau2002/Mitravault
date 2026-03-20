@@ -5,17 +5,17 @@ module.exports = {
     extend: {
       colors: {
         crm: {
-          bg: '#070b13',
-          surface: '#0f1728',
-          surfaceAlt: '#141e33',
-          primary: '#3b82c4',
-          primaryMuted: '#2f6697',
-          border: '#263247',
-          text: '#e6edf7',
-          textMuted: '#9aa9be',
-          success: '#2f8f6b',
-          warning: '#b88a2a',
-          danger: '#ab3f4f'
+          bg: 'rgb(var(--color-bg) / <alpha-value>)',
+          surface: 'rgb(var(--color-surface) / <alpha-value>)',
+          surfaceAlt: 'rgb(var(--color-surface-alt) / <alpha-value>)',
+          primary: 'rgb(var(--color-primary) / <alpha-value>)',
+          primaryMuted: 'rgb(var(--color-primary-muted) / <alpha-value>)',
+          border: 'rgb(var(--color-border) / <alpha-value>)',
+          text: 'rgb(var(--color-text) / <alpha-value>)',
+          textMuted: 'rgb(var(--color-text-muted) / <alpha-value>)',
+          success: 'rgb(var(--color-success) / <alpha-value>)',
+          warning: 'rgb(var(--color-warning) / <alpha-value>)',
+          danger: 'rgb(var(--color-danger) / <alpha-value>)'
         }
       },
       boxShadow: {

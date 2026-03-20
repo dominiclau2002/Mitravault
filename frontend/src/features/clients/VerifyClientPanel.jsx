@@ -6,21 +6,31 @@ import Badge from '../../components/common/Badge';
 
 function VerifyClientPanel({ verificationStatus, onVerify, loading }) {
   const [documentName, setDocumentName] = useState('');
+  const normalizedStatus = String(verificationStatus || '').toLowerCase();
+  const isVerified = normalizedStatus === 'verified';
+  const isRejected = normalizedStatus === 'rejected';
+  const triggerUpdate = (nextStatus) => onVerify({ documentName, verificationStatus: nextStatus });
 
   return (
     <Card
       title="Verification"
-      subtitle="Attach NRIC reference and mark this client as verified."
+      subtitle="Attach NRIC reference and mark this client as verified or rejected."
       actions={
-        verificationStatus === 'verified' ? (
+        isVerified ? (
           <Badge label="Verified" variant="success" />
+        ) : isRejected ? (
+          <Badge label="Rejected" variant="danger" />
         ) : (
           <Badge label="Pending" variant="warning" />
         )
       }
     >
-      {verificationStatus === 'verified' ? (
+      {isVerified ? (
         <p className="text-sm text-crm-textMuted">This client has already completed verification.</p>
+      ) : isRejected ? (
+        <p className="text-sm text-crm-textMuted">
+          This client has been rejected. Verification cannot be changed from this state.
+        </p>
       ) : (
         <div className="space-y-3">
           <Input
@@ -32,9 +42,14 @@ function VerifyClientPanel({ verificationStatus, onVerify, loading }) {
             helperText="Upload is mocked. Enter a file name placeholder for verification logs."
             aria-label="Verification document name"
           />
-          <Button loading={loading} onClick={() => onVerify({ documentName })}>
-            Verify Client
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button loading={loading} onClick={() => triggerUpdate('VERIFIED')}>
+              Verify Client
+            </Button>
+            <Button variant="danger" loading={loading} onClick={() => triggerUpdate('REJECTED')}>
+              Reject Client
+            </Button>
+          </div>
         </div>
       )}
     </Card>

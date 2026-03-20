@@ -1,5 +1,9 @@
 import { createContext, useCallback, useEffect, useMemo, useState } from 'react';
-import { login as authLogin, logout as authLogout } from '../services/authService';
+import {
+  completeCognitoLogin as completeCognitoLoginService,
+  login as authLogin,
+  logout as authLogout,
+} from '../services/authService';
 import { ROLES } from '../config/roles';
 import { configureApiClient } from '../services/apiClient';
 
@@ -32,12 +36,17 @@ const buildInitialState = () => ({
 function AuthProvider({ children }) {
   const [state, setState] = useState(buildInitialState);
 
-  const clearAuth = useCallback(() => {
+  const clearAuth = useCallback(({ redirectToLogin = false } = {}) => {
     localStorage.removeItem(AUTH_STORAGE_KEY);
+    localStorage.removeItem('crm_token');
     setState({ user: null, token: null, loading: false });
+
+    if (redirectToLogin && typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+      window.location.replace('/login');
+    }
   }, []);
 
-  const hydrateFromStorage = useCallback(() => {
+  const hydrateFromStorage = useCallback(() => {    // Hydrate = restore React state from stored data (localStorage)
     try {
       const raw = localStorage.getItem(AUTH_STORAGE_KEY);
       if (!raw) {
@@ -63,6 +72,26 @@ function AuthProvider({ children }) {
 
   const login = useCallback(async (email, password) => {
     const response = await authLogin({ email, password });
+    if (!response) {
+      return null;
+    }
+
+    const normalizedUser = normalizeRootUserRole(response.user);
+
+    const nextState = {
+      user: normalizedUser,
+      token: response.token,
+      loading: false,
+    };
+
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextState));
+    setState(nextState);
+
+    return normalizedUser;
+  }, []);
+
+  const completeCognitoLogin = useCallback(async (code, stateParam) => {
+    const response = await completeCognitoLoginService({ code, state: stateParam });
     const normalizedUser = normalizeRootUserRole(response.user);
 
     const nextState = {
@@ -78,11 +107,8 @@ function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
-    try {
-      await authLogout();
-    } finally {
-      clearAuth();
-    }
+    clearAuth();
+    await authLogout();
   }, [clearAuth]);
 
   useEffect(() => {
@@ -92,7 +118,8 @@ function AuthProvider({ children }) {
   useEffect(() => {
     configureApiClient({
       getToken: () => state.token || JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) || '{}')?.token,
-      onUnauthorized: () => clearAuth(),
+      // Ensure expired/invalid tokens always force a clean sign-out and login redirect.
+      onUnauthorized: () => clearAuth({ redirectToLogin: true }),
     });
   }, [state.token, clearAuth]);
 
@@ -104,10 +131,11 @@ function AuthProvider({ children }) {
       loading: state.loading,
       isAuthenticated: Boolean(state.user && state.token),
       login,
+      completeCognitoLogin,
       logout,
       hydrateFromStorage,
     }),
-    [state, login, logout, hydrateFromStorage]
+    [state, login, completeCognitoLogin, logout, hydrateFromStorage]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -66,19 +66,4 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-# Todo+
-*.todo
-# Temporary files
-tmp/
-temp/
-*.tmp
-
-# Build artifacts
-dist/
-build/
-node_modules/
-
-.claude/
-
-# Lambda deployment artifacts (binary JARs built by Maven, not committed)
-infrastructure/terraform/lambda-artifacts/
+.env

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Breadcrumb from './Breadcrumb';
 import Navbar from './Navbar';
 import Sidebar from './Sidebar';
 
@@ -14,8 +15,11 @@ function AppLayout({ user, onLogout, children }) {
       />
 
       <div className="mx-auto flex w-full max-w-[1600px]">
-        <Sidebar role={user?.role} open={isSidebarOpen} onNavigate={() => setSidebarOpen(false)} />
-        <main className="min-h-[calc(100vh-56px)] flex-1">{children}</main>
+        <Sidebar user={user} role={user?.role} open={isSidebarOpen} onNavigate={() => setSidebarOpen(false)} />
+        <main className="min-h-[calc(100vh-56px)] flex-1">
+          <Breadcrumb />
+          {children}
+        </main>
       </div>
     </div>
   );

@@ -1,9 +1,9 @@
 function Table({ columns, rows, keyField = 'id', emptyState, rowClassName = '' }) {
   return (
-    <div className="overflow-hidden rounded-panel border border-crm-border bg-crm-surface">
+    <div className="overflow-hidden rounded-panel border border-crm-border bg-transparent">
       <div className="overflow-x-auto">
         <table className="min-w-full divide-y divide-crm-border text-sm">
-          <thead className="bg-crm-surfaceAlt">
+          <thead className="bg-transparent">
             <tr>
               {columns.map((column) => (
                 <th
