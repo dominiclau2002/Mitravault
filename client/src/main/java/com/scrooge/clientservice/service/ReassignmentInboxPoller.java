@@ -1,21 +1,24 @@
 package com.scrooge.clientservice.service;
 
+import java.time.Instant;
+
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scrooge.clientservice.config.ReassignmentProperties;
 import com.scrooge.clientservice.entity.ClientReassignmentInboxEntity;
 import com.scrooge.clientservice.entity.ReassignmentInboxStatus;
 import com.scrooge.clientservice.repository.ClientReassignmentInboxRepository;
-import java.time.Instant;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Service;
 import software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.sqs.model.DeleteMessageRequest;
-import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
+import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 
 /**
  * Polls reassignment events from SQS and stores them in the local inbox table.
@@ -53,7 +56,9 @@ public class ReassignmentInboxPoller {
                 if (event.eventId() == null || event.eventId().isBlank()) {
                     throw new IllegalArgumentException("eventId is required");
                 }
+                // save msg to postgresql before deleting from sqs
                 persistInboxEvent(event.eventId().trim(), msg.body());
+
                 sqsClient.deleteMessage(DeleteMessageRequest.builder()
                         .queueUrl(queueUrl)
                         .receiptHandle(msg.receiptHandle())

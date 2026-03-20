@@ -1,0 +1,203 @@
+import pytest
+from datetime import datetime, timezone, timedelta
+from fastapi import HTTPException
+from src.models.user_entity import UserRole, UserStatus, User
+from src.models.user_schemas import CreateUserRequest, UpdateUserRequest, ChangeRoleRequest, TokenClaims
+from src.business import user_service
+from src.repository import user_repo
+
+
+def _caller(role: UserRole, user_id: str = "caller-id") -> TokenClaims:
+    return TokenClaims(userId=user_id, role=role)
+
+
+def _create_agent(email: str = "agent@example.com") -> str:
+    """Helper: creates an AGENT via root_admin caller; returns userId."""
+    caller = _caller(UserRole.ROOT_ADMIN)
+    body = CreateUserRequest(email=email, firstName="Test", lastName="Agent", role=UserRole.AGENT)
+    resp = user_service.create_user(body, caller)
+    return resp.userId
+
+
+def _seed_root_admin(user_id: str = "root-id") -> None:
+    """Helper: writes a ROOT_ADMIN directly to DynamoDB, bypassing the API."""
+    now = datetime.now(timezone.utc).isoformat()
+    root = User(
+        userId=user_id, email="root@example.com", firstName="Root", lastName="Admin",
+        role=UserRole.ROOT_ADMIN, status=UserStatus.ACTIVE,
+        createdAt=now, updatedAt=now,
+        ttl=int((datetime.now(timezone.utc) + timedelta(days=730)).timestamp()),
+    )
+    user_repo.create(root)
+
+
+def test_create_agent_as_root_admin(dynamodb_table: None) -> None:
+    caller = _caller(UserRole.ROOT_ADMIN)
+    body = CreateUserRequest(email="agent@example.com", firstName="Bob", lastName="Lee", role=UserRole.AGENT)
+    resp = user_service.create_user(body, caller)
+    assert resp.email == "agent@example.com"
+    assert resp.role == UserRole.AGENT
+    assert resp.status == UserStatus.ACTIVE
+
+
+def test_create_admin_as_root_admin(dynamodb_table: None) -> None:
+    caller = _caller(UserRole.ROOT_ADMIN)
+    body = CreateUserRequest(email="admin@example.com", firstName="A", lastName="B", role=UserRole.ADMIN)
+    resp = user_service.create_user(body, caller)
+    assert resp.role == UserRole.ADMIN
+
+
+def test_create_agent_as_admin(dynamodb_table: None) -> None:
+    caller = _caller(UserRole.ADMIN)
+    body = CreateUserRequest(email="agent@example.com", firstName="X", lastName="Y", role=UserRole.AGENT)
+    resp = user_service.create_user(body, caller)
+    assert resp.role == UserRole.AGENT
+
+
+def test_create_admin_as_admin_forbidden(dynamodb_table: None) -> None:
+    caller = _caller(UserRole.ADMIN)
+    body = CreateUserRequest(email="admin2@example.com", firstName="X", lastName="Y", role=UserRole.ADMIN)
+    with pytest.raises(HTTPException) as exc:
+        user_service.create_user(body, caller)
+    assert exc.value.status_code == 403
+
+
+def test_create_user_forbidden_for_agent(dynamodb_table: None) -> None:
+    caller = _caller(UserRole.AGENT)
+    body = CreateUserRequest(email="x@example.com", firstName="X", lastName="Y", role=UserRole.AGENT)
+    with pytest.raises(HTTPException) as exc:
+        user_service.create_user(body, caller)
+    assert exc.value.status_code == 403
+
+
+def test_create_user_duplicate_email(dynamodb_table: None) -> None:
+    _create_agent("dup@example.com")
+    caller = _caller(UserRole.ROOT_ADMIN)
+    body = CreateUserRequest(email="dup@example.com", firstName="X", lastName="Y", role=UserRole.AGENT)
+    with pytest.raises(HTTPException) as exc:
+        user_service.create_user(body, caller)
+    assert exc.value.status_code == 409
+
+
+def test_get_user_as_admin(dynamodb_table: None) -> None:
+    uid = _create_agent()
+    resp = user_service.get_user(uid, _caller(UserRole.ADMIN))
+    assert resp.userId == uid
+
+
+def test_get_user_self_as_agent(dynamodb_table: None) -> None:
+    uid = _create_agent()
+    resp = user_service.get_user(uid, _caller(UserRole.AGENT, user_id=uid))
+    assert resp.userId == uid
+
+
+def test_get_user_other_as_agent_forbidden(dynamodb_table: None) -> None:
+    uid = _create_agent()
+    with pytest.raises(HTTPException) as exc:
+        user_service.get_user(uid, _caller(UserRole.AGENT, user_id="different-id"))
+    assert exc.value.status_code == 403
+
+
+def test_get_user_not_found(dynamodb_table: None) -> None:
+    with pytest.raises(HTTPException) as exc:
+        user_service.get_user("ghost", _caller(UserRole.ADMIN))
+    assert exc.value.status_code == 404
+
+
+def test_get_root_admin_as_admin_forbidden(dynamodb_table: None) -> None:
+    _seed_root_admin()
+    with pytest.raises(HTTPException) as exc:
+        user_service.get_user("root-id", _caller(UserRole.ADMIN))
+    assert exc.value.status_code == 403
+
+
+def test_get_root_admin_as_root_admin(dynamodb_table: None) -> None:
+    _seed_root_admin()
+    resp = user_service.get_user("root-id", _caller(UserRole.ROOT_ADMIN))
+    assert resp.userId == "root-id"
+
+
+def test_list_users_as_admin(dynamodb_table: None) -> None:
+    _create_agent("a@example.com")
+    _create_agent("b@example.com")
+    users = user_service.list_users(_caller(UserRole.ADMIN))
+    assert len(users) == 2
+
+
+def test_list_users_forbidden_for_agent(dynamodb_table: None) -> None:
+    with pytest.raises(HTTPException) as exc:
+        user_service.list_users(_caller(UserRole.AGENT))
+    assert exc.value.status_code == 403
+
+
+def test_update_user_name(dynamodb_table: None) -> None:
+    uid = _create_agent()
+    body = UpdateUserRequest(firstName="Updated")
+    resp = user_service.update_user(uid, body, _caller(UserRole.ADMIN))
+    assert resp.firstName == "Updated"
+
+
+def test_update_user_role_field_ignored(dynamodb_table: None) -> None:
+    """Role field is not in UpdateUserRequest — the model itself prevents it."""
+    uid = _create_agent()
+    body = UpdateUserRequest(firstName="New")
+    resp = user_service.update_user(uid, body, _caller(UserRole.ADMIN))
+    assert resp.role == UserRole.AGENT  # unchanged
+
+
+def test_change_role_root_admin_only(dynamodb_table: None) -> None:
+    uid = _create_agent()
+    body = ChangeRoleRequest(role=UserRole.ADMIN)
+    with pytest.raises(HTTPException) as exc:
+        user_service.change_role(uid, body, _caller(UserRole.ADMIN))
+    assert exc.value.status_code == 403
+
+
+def test_change_role_success(dynamodb_table: None) -> None:
+    uid = _create_agent()
+    body = ChangeRoleRequest(role=UserRole.ADMIN)
+    resp = user_service.change_role(uid, body, _caller(UserRole.ROOT_ADMIN))
+    assert resp.role == UserRole.ADMIN
+
+
+def test_disable_user(dynamodb_table: None) -> None:
+    uid = _create_agent()
+    resp = user_service.disable_user(uid, _caller(UserRole.ADMIN))
+    assert resp.status == UserStatus.DISABLED
+
+
+def test_enable_user(dynamodb_table: None) -> None:
+    uid = _create_agent()
+    user_service.disable_user(uid, _caller(UserRole.ADMIN))
+    resp = user_service.enable_user(uid, _caller(UserRole.ADMIN))
+    assert resp.status == UserStatus.ACTIVE
+
+
+def test_delete_user(dynamodb_table: None) -> None:
+    uid = _create_agent()
+    user_service.delete_user(uid, _caller(UserRole.ADMIN))
+    with pytest.raises(HTTPException) as exc:
+        user_service.get_user(uid, _caller(UserRole.ADMIN))
+    assert exc.value.status_code == 404
+
+
+def test_cannot_disable_root_admin(dynamodb_table: None) -> None:
+    _seed_root_admin()
+    with pytest.raises(HTTPException) as exc:
+        user_service.disable_user("root-id", _caller(UserRole.ADMIN))
+    assert exc.value.status_code == 403
+
+
+def test_cannot_delete_root_admin(dynamodb_table: None) -> None:
+    _seed_root_admin()
+    with pytest.raises(HTTPException) as exc:
+        user_service.delete_user("root-id", _caller(UserRole.ADMIN))
+    assert exc.value.status_code == 403
+
+
+def test_cannot_change_root_admin_role(dynamodb_table: None) -> None:
+    _seed_root_admin()
+    body = ChangeRoleRequest(role=UserRole.AGENT)
+    with pytest.raises(HTTPException) as exc:
+        user_service.change_role("root-id", body, _caller(UserRole.ROOT_ADMIN))
+    assert exc.value.status_code == 403

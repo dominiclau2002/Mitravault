@@ -4,30 +4,13 @@ import Button from '../../components/common/Button';
 import Table from '../../components/common/Table';
 import SkeletonRows from '../../components/feedback/SkeletonRows';
 import { ROLES } from '../../config/roles';
+import { USE_MOCK } from '../../config/env';
 import { formatDateTime } from '../../utils/formatters';
 
 const roleLabelMap = {
   [ROLES.ROOT]: 'root',
   [ROLES.ADMIN]: 'admin',
   [ROLES.AGENT]: 'agent',
-};
-
-const toIntegerUserId = (value) => {
-  if (value === null || value === undefined) {
-    return '-';
-  }
-
-  const normalized = String(value).trim();
-  if (!normalized) {
-    return '-';
-  }
-
-  const digits = normalized.match(/\d+/g)?.join('') || '';
-  if (!digits) {
-    return normalized;
-  }
-
-  return Number.parseInt(digits, 10);
 };
 
 function UserListTable({
@@ -46,7 +29,7 @@ function UserListTable({
     {
       key: 'id',
       header: 'User ID',
-      render: (row) => toIntegerUserId(row.id),
+      render: (row) => row.id || '-',
     },
     {
       key: 'firstName',
@@ -98,7 +81,7 @@ function UserListTable({
               variant="secondary"
               size="sm"
               onClick={() => onResetPassword(row)}
-              disabled={actionLoading}
+              disabled={actionLoading || !USE_MOCK}
             >
               Reset Password
             </Button>

@@ -1,3 +1,20 @@
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+*.tfvars
+!environments/*/*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
 # Workspace and editor
 *.code-workspace
 .cursor/
@@ -33,6 +50,12 @@ application-local.yml
 
 # Node (cognito-simulator)
 node_modules/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
 
 # Python
 __pycache__/

@@ -1,0 +1,316 @@
+import json
+import logging
+import os
+import uuid
+from datetime import datetime, timezone, timedelta
+from typing import Any
+
+import boto3
+from botocore.exceptions import ClientError
+from fastapi import HTTPException
+
+_log = logging.getLogger(__name__)
+
+from src.models.user_entity import User, UserRole, UserStatus
+from src.models.user_schemas import (
+    CreateUserRequest,
+    UpdateUserRequest,
+    ChangeRoleRequest,
+    UserResponse,
+    TokenClaims,
+)
+from src.repository import user_repo
+from src import config
+
+# GDPR Article 5: retain user profiles for 2 years
+_RETENTION_YEARS = 2
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _ttl() -> int:
+    expiry = datetime.now(timezone.utc) + timedelta(days=365 * _RETENTION_YEARS)
+    return int(expiry.timestamp())
+
+
+def _require_roles(caller: TokenClaims, *allowed: UserRole) -> None:
+    if caller.role not in allowed:
+        raise HTTPException(status_code=403, detail="Insufficient permissions")
+
+
+def _get_or_404(user_id: str) -> User:
+    user = user_repo.get_by_id(user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return user
+
+
+def _guard_root_admin(target: User, action: str) -> None:
+    """Prevent any mutation on the ROOT_ADMIN account."""
+    if target.role == UserRole.ROOT_ADMIN:
+        raise HTTPException(status_code=403, detail=f"Cannot {action} ROOT_ADMIN")
+
+
+# ── Cognito helpers ───────────────────────────────────────────────────────────
+
+def _get_cognito() -> Any:
+    """
+    Returns a boto3 cognito-idp client.
+    - In Docker (local dev): points to moto-server via COGNITO_ENDPOINT env var.
+    - In Lambda (production): COGNITO_ENDPOINT is unset; boto3 uses the real AWS
+      endpoint and resolves credentials from the Lambda execution role.
+    """
+    endpoint = os.environ.get("COGNITO_ENDPOINT", "")
+    kwargs: dict = {
+        "region_name": os.environ.get("AWS_REGION", config.AWS_REGION),
+    }
+    if endpoint:
+        # Local dev — moto-server requires explicit fake credentials
+        kwargs["endpoint_url"] = endpoint
+        kwargs["aws_access_key_id"] = "test"
+        kwargs["aws_secret_access_key"] = "test"
+    return boto3.client("cognito-idp", **kwargs)
+
+
+def _get_sqs() -> Any:
+    """
+    Returns a boto3 SQS client.
+    - In Docker (local dev): points to LocalStack via SQS_ENDPOINT env var.
+    - In Lambda (production): SQS_ENDPOINT is unset; boto3 uses real AWS.
+    """
+    endpoint = os.environ.get("SQS_ENDPOINT", config.SQS_ENDPOINT)
+    # SQS_REGION allows the SQS region to differ from AWS_REGION (e.g. when
+    # client-service's LocalStack uses ap-southeast-1 but user-service defaults us-east-1).
+    sqs_region = os.environ.get("SQS_REGION") or os.environ.get("AWS_REGION", config.AWS_REGION)
+    kwargs: dict = {"region_name": sqs_region}
+    if endpoint:
+        kwargs["endpoint_url"] = endpoint
+        kwargs["aws_access_key_id"] = "test"
+        kwargs["aws_secret_access_key"] = "test"
+    return boto3.client("sqs", **kwargs)
+
+
+def _publish_reassignment_event(disabled_agent_id: str, caller_id: str) -> None:
+    """
+    Publishes an AgentDisabledReassignmentEvent to SQS so the client service
+    can reassign all clients that belonged to the disabled agent.
+    Skips silently if no queue URL is configured or no active agents exist.
+    """
+    queue_url = os.environ.get("REASSIGNMENT_SQS_QUEUE_URL", config.REASSIGNMENT_SQS_QUEUE_URL)
+    if not queue_url:
+        _log.warning("REASSIGNMENT_SQS_QUEUE_URL not configured — skipping reassignment event publish")
+        return
+
+    # get all other active agents as possible replacement agents
+    active_agents = user_repo.get_active_agents()
+    replacements = [u for u in active_agents if u.userId != disabled_agent_id]
+
+    if not replacements:
+        _log.warning(
+            "No active agents available to reassign clients from disabled agent %s — "
+            "clients will remain orphaned until a new agent is enabled",
+            disabled_agent_id,
+        )
+        return
+
+    replacement_ids = [u.userId for u in replacements]
+    # agentEmails: agentId -> email so client-service can notify agents by email
+    agent_emails = {u.userId: u.email for u in replacements}
+
+    event = {
+        "eventId": str(uuid.uuid4()),
+        "disabledAgentId": disabled_agent_id,
+        "replacementAgentIds": replacement_ids,
+        "agentEmails": agent_emails,
+        "changedBy": caller_id,
+        "changeReason": "agent_disabled",
+        "occurredAt": _now_iso(),
+    }
+    try:
+        sqs = _get_sqs()
+        sqs.send_message(QueueUrl=queue_url, MessageBody=json.dumps(event))
+        _log.info(
+            "Published reassignment event: eventId=%s disabledAgentId=%s replacementCount=%d",
+            event["eventId"], disabled_agent_id, len(replacement_ids),
+        )
+    except Exception as e:
+        # Log but do not fail the disable operation — SQS is best-effort here.
+        _log.error("Failed to publish reassignment event for agent %s: %s", disabled_agent_id, e)
+
+
+def _get_pool_id() -> str:
+    """
+    Read pool ID at call time (not at import time) so the unit test fixture
+    can override COGNITO_USER_POOL_ID after moto creates the pool, and
+    start.sh can export it before uvicorn starts.
+    """
+    return os.environ.get("COGNITO_USER_POOL_ID", config.COGNITO_USER_POOL_ID)
+
+
+# ── Service functions ─────────────────────────────────────────────────────────
+
+def create_user(body: CreateUserRequest, caller: TokenClaims) -> UserResponse:
+    _require_roles(caller, UserRole.ROOT_ADMIN, UserRole.ADMIN)
+
+    # ADMIN can only create AGENTs — only ROOT_ADMIN can create ADMINs
+    if caller.role == UserRole.ADMIN and body.role != UserRole.AGENT:
+        raise HTTPException(status_code=403, detail="Admins can only create agents")
+
+    if user_repo.get_by_email(body.email):
+        raise HTTPException(status_code=409, detail="Email already in use")
+
+    # ── Cognito: create identity + assign role group ──────────────────────────
+    cognito = _get_cognito()
+    pool_id = _get_pool_id()
+    try:
+        cog_response = cognito.admin_create_user(
+            UserPoolId=pool_id,
+            Username=body.email,
+            UserAttributes=[
+                {"Name": "email", "Value": body.email},
+                {"Name": "email_verified", "Value": "true"},
+            ],
+            MessageAction="SUPPRESS",  # no welcome email in dev
+        )
+    except ClientError as e:
+        code = e.response["Error"]["Code"]
+        if code == "UsernameExistsException":
+            raise HTTPException(status_code=409, detail="Email already in use")
+        raise HTTPException(status_code=500, detail=f"Cognito error: {code}")
+
+    # Use the Cognito-generated sub as userId so DynamoDB and Cognito stay in sync
+    attrs = {a["Name"]: a["Value"] for a in cog_response["User"]["Attributes"]}
+    user_id: str = attrs.get("sub", str(uuid.uuid4()))
+
+    cognito.admin_add_user_to_group(
+        UserPoolId=pool_id,
+        Username=body.email,
+        GroupName=body.role.value,
+    )
+
+    # ── DynamoDB: store profile ───────────────────────────────────────────────
+    now = _now_iso()
+    user = User(
+        userId=user_id,
+        email=body.email,
+        firstName=body.firstName,
+        lastName=body.lastName,
+        role=body.role,
+        status=UserStatus.ACTIVE,
+        createdAt=now,
+        updatedAt=now,
+        ttl=_ttl(),
+    )
+    user_repo.create(user)
+    return UserResponse.from_user(user)
+
+
+def get_user(user_id: str, caller: TokenClaims) -> UserResponse:
+    user = _get_or_404(user_id)
+
+    if caller.role == UserRole.AGENT and caller.userId != user_id:
+        raise HTTPException(status_code=403, detail="Agents can only view their own profile")
+    if caller.role == UserRole.ADMIN and user.role == UserRole.ROOT_ADMIN:
+        raise HTTPException(status_code=403, detail="Insufficient permissions")
+
+    return UserResponse.from_user(user)
+
+
+def list_users(caller: TokenClaims) -> list[UserResponse]:
+    _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
+    users = user_repo.get_all()
+    return [UserResponse.from_user(u) for u in users]
+
+
+def update_user(user_id: str, body: UpdateUserRequest, caller: TokenClaims) -> UserResponse:
+    _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
+    _get_or_404(user_id)  # 404 check
+
+    updates: dict = {"updatedAt": _now_iso()}
+    if body.firstName is not None:
+        updates["firstName"] = body.firstName
+    if body.lastName is not None:
+        updates["lastName"] = body.lastName
+
+    updated = user_repo.update(user_id, updates)
+    if not updated:
+        raise HTTPException(status_code=404, detail="User not found")
+    return UserResponse.from_user(updated)
+
+
+def change_role(user_id: str, body: ChangeRoleRequest, caller: TokenClaims) -> UserResponse:
+    _require_roles(caller, UserRole.ROOT_ADMIN)
+    target = _get_or_404(user_id)
+    _guard_root_admin(target, "change the role of")
+
+    # ── Cognito: move user between groups ─────────────────────────────────────
+    cognito = _get_cognito()
+    pool_id = _get_pool_id()
+    cognito.admin_remove_user_from_group(
+        UserPoolId=pool_id,
+        Username=target.email,
+        GroupName=target.role.value,
+    )
+    cognito.admin_add_user_to_group(
+        UserPoolId=pool_id,
+        Username=target.email,
+        GroupName=body.role.value,
+    )
+
+    updates = {"role": body.role.value, "updatedAt": _now_iso()}
+    updated = user_repo.update(user_id, updates)
+    if not updated:
+        raise HTTPException(status_code=404, detail="User not found")
+    return UserResponse.from_user(updated)
+
+
+def disable_user(user_id: str, caller: TokenClaims) -> UserResponse:
+    _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
+    target = _get_or_404(user_id)
+    _guard_root_admin(target, "disable")
+
+    # ── Cognito: invalidate sessions + block new logins ───────────────────────
+    cognito = _get_cognito()
+    cognito.admin_disable_user(UserPoolId=_get_pool_id(), Username=target.email)
+
+    updates = {"status": UserStatus.DISABLED.value, "updatedAt": _now_iso()}
+    updated = user_repo.update(user_id, updates)
+    if not updated:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    # Publish reassignment event so client service redistributes this agent's clients
+    if target.role == UserRole.AGENT:
+        _publish_reassignment_event(user_id, caller.userId)
+
+    return UserResponse.from_user(updated)
+
+
+def enable_user(user_id: str, caller: TokenClaims) -> UserResponse:
+    _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
+    target = _get_or_404(user_id)
+
+    # ── Cognito: re-allow logins ──────────────────────────────────────────────
+    cognito = _get_cognito()
+    cognito.admin_enable_user(UserPoolId=_get_pool_id(), Username=target.email)
+
+    updates = {"status": UserStatus.ACTIVE.value, "updatedAt": _now_iso()}
+    updated = user_repo.update(user_id, updates)
+    if not updated:
+        raise HTTPException(status_code=404, detail="User not found")
+    return UserResponse.from_user(updated)
+
+
+def delete_user(user_id: str, caller: TokenClaims) -> None:
+    _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
+    target = _get_or_404(user_id)
+    _guard_root_admin(target, "delete")
+
+    # ── Cognito: permanently remove identity ──────────────────────────────────
+    cognito = _get_cognito()
+    cognito.admin_delete_user(UserPoolId=_get_pool_id(), Username=target.email)
+
+    deleted = user_repo.delete(user_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="User not found")

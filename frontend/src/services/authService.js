@@ -74,33 +74,16 @@ export const login = async ({ email, password } = {}) => {
     };
   }
 
-  try {
-    const data = await apiRequest('/api/auth', {
-      method: 'POST',
-      body: { email, password },
-      skipAuth: true,
-    });
+  const data = await apiRequest('/api/auth', {
+    method: 'POST',
+    body: { email, password },
+    skipAuth: true,
+  });
 
-    return {
-      token: data.token,
-      user: data.user,
-    };
-  } catch (primaryError) {
-    if (primaryError.status && primaryError.status !== 404) {
-      throw primaryError;
-    }
-
-    const fallback = await apiRequest('/api/users/authenticate', {
-      method: 'POST',
-      body: { email, password },
-      skipAuth: true,
-    });
-
-    return {
-      token: fallback.token,
-      user: fallback.user,
-    };
-  }
+  return {
+    token: data.token,
+    user: mapLoginUser(data.user),
+  };
 };
 
 export const completeCognitoLogin = async ({ code, state }) => {

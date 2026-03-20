@@ -24,6 +24,7 @@ import com.scrooge.clientservice.service.LogService;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -45,6 +46,9 @@ class ClientReassignmentServiceTest {
     @Mock
     private ClientReadCache clientReadCache;
 
+    @Mock
+    private JavaMailSender mailSender;
+
     private ClientReassignmentService service;
 
     @BeforeEach
@@ -53,13 +57,14 @@ class ClientReassignmentServiceTest {
                 clientRepository,
                 assignmentHistoryRepository,
                 logService,
-                clientReadCache);
+                clientReadCache,
+                mailSender);
     }
 
     @Test
     void distributesToLeastLoadedTargetsAndPersistsHistory() {
         AgentDisabledReassignmentEvent event = new AgentDisabledReassignmentEvent(
-                "evt-1", "agent-disabled", List.of("agent-B", "agent-A"), "admin-1", "agent_disabled", null);
+                "evt-1", "agent-disabled", List.of("agent-B", "agent-A"), null, "admin-1", "agent_disabled", null);
         ClientEntity c1 = client(1L, "agent-disabled");
         ClientEntity c2 = client(2L, "agent-disabled");
         ClientEntity c3 = client(3L, "agent-disabled");
@@ -93,7 +98,7 @@ class ClientReassignmentServiceTest {
     @Test
     void invalidPayloadWithoutTargetsThrows() {
         AgentDisabledReassignmentEvent event = new AgentDisabledReassignmentEvent(
-                "evt-3", "agent-disabled", List.of(), "admin-1", "agent_disabled", null);
+                "evt-3", "agent-disabled", List.of(), null, "admin-1", "agent_disabled", null);
 
         IllegalArgumentException ex = org.junit.jupiter.api.Assertions.assertThrows(
                 IllegalArgumentException.class,
@@ -105,7 +110,7 @@ class ClientReassignmentServiceTest {
     @Test
     void recordsHistoryWithSourceEventId() {
         AgentDisabledReassignmentEvent event = new AgentDisabledReassignmentEvent(
-                "evt-4", "agent-disabled", List.of("agent-A"), "admin-1", "agent_disabled", null);
+                "evt-4", "agent-disabled", List.of("agent-A"), null, "admin-1", "agent_disabled", null);
         ClientEntity c1 = client(101L, "agent-disabled");
         when(clientRepository.findByAgentId("agent-disabled")).thenReturn(List.of(c1));
         when(clientRepository.countByAgentId("agent-A")).thenReturn(0L);
@@ -129,7 +134,7 @@ class ClientReassignmentServiceTest {
     @Test
     void blankEventIdThrows() {
         AgentDisabledReassignmentEvent event = new AgentDisabledReassignmentEvent(
-                "  ", "agent-disabled", List.of("agent-A"), "admin-1", "agent_disabled", null);
+                "  ", "agent-disabled", List.of("agent-A"), null, "admin-1", "agent_disabled", null);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.reassign(event));
         assertEquals("eventId is required", ex.getMessage());
@@ -138,7 +143,7 @@ class ClientReassignmentServiceTest {
     @Test
     void blankDisabledAgentThrows() {
         AgentDisabledReassignmentEvent event = new AgentDisabledReassignmentEvent(
-                "evt-x", "  ", List.of("agent-A"), "admin-1", "agent_disabled", null);
+                "evt-x", "  ", List.of("agent-A"), null, "admin-1", "agent_disabled", null);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.reassign(event));
         assertEquals("disabledAgentId is required", ex.getMessage());
@@ -147,7 +152,7 @@ class ClientReassignmentServiceTest {
     @Test
     void targetsContainingDisabledAgentThrows() {
         AgentDisabledReassignmentEvent event = new AgentDisabledReassignmentEvent(
-                "evt-x", "agent-disabled", List.of("agent-A", " agent-disabled "), "admin-1", "agent_disabled", null);
+                "evt-x", "agent-disabled", List.of("agent-A", " agent-disabled "), null, "admin-1", "agent_disabled", null);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.reassign(event));
         assertEquals("replacementAgentIds must not include disabledAgentId", ex.getMessage());
@@ -156,7 +161,7 @@ class ClientReassignmentServiceTest {
     @Test
     void allBlankTargetsThrowValidationError() {
         AgentDisabledReassignmentEvent event = new AgentDisabledReassignmentEvent(
-                "evt-x", "agent-disabled", List.of(" ", "", "\t"), "admin-1", "agent_disabled", null);
+                "evt-x", "agent-disabled", List.of(" ", "", "\t"), null, "admin-1", "agent_disabled", null);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.reassign(event));
         assertEquals("replacementAgentIds must contain at least one non-blank value", ex.getMessage());
@@ -165,7 +170,7 @@ class ClientReassignmentServiceTest {
     @Test
     void noClientsToReassignReturnsZeroAndSkipsWrites() {
         AgentDisabledReassignmentEvent event = new AgentDisabledReassignmentEvent(
-                "evt-empty", "agent-disabled", List.of("agent-A"), "admin-1", "agent_disabled", null);
+                "evt-empty", "agent-disabled", List.of("agent-A"), null, "admin-1", "agent_disabled", null);
         when(clientRepository.findByAgentId("agent-disabled")).thenReturn(List.of());
         when(clientRepository.countByAgentId("agent-A")).thenReturn(2L);
 
@@ -181,7 +186,7 @@ class ClientReassignmentServiceTest {
     @Test
     void trimsAndDeduplicatesTargetsBeforeDistribution() {
         AgentDisabledReassignmentEvent event = new AgentDisabledReassignmentEvent(
-                "evt-norm", "agent-disabled", List.of(" agent-B ", "agent-A", "agent-A"), "admin-1", "agent_disabled", null);
+                "evt-norm", "agent-disabled", List.of(" agent-B ", "agent-A", "agent-A"), null, "admin-1", "agent_disabled", null);
         ClientEntity c1 = client(1L, "agent-disabled");
         ClientEntity c2 = client(2L, "agent-disabled");
         when(clientRepository.findByAgentId("agent-disabled")).thenReturn(List.of(c1, c2));
@@ -199,7 +204,7 @@ class ClientReassignmentServiceTest {
     @Test
     void blankReasonAndChangedByUseDefaults() {
         AgentDisabledReassignmentEvent event = new AgentDisabledReassignmentEvent(
-                "evt-defaults", "agent-disabled", List.of("agent-A"), "  ", "  ", null);
+                "evt-defaults", "agent-disabled", List.of("agent-A"), null, "  ", "  ", null);
         ClientEntity c1 = client(1L, "agent-disabled");
         when(clientRepository.findByAgentId("agent-disabled")).thenReturn(List.of(c1));
         when(clientRepository.countByAgentId("agent-A")).thenReturn(0L);
@@ -220,6 +225,7 @@ class ClientReassignmentServiceTest {
                 "evt-mixed-targets",
                 "agent-disabled",
                 Arrays.asList(null, " ", "agent-A", "\t", "agent-A"),
+                null,
                 "admin-1",
                 "agent_disabled",
                 null);
@@ -236,7 +242,7 @@ class ClientReassignmentServiceTest {
     @Test
     void nonBlankReasonAndChangedByAreTrimmedNotDefaulted() {
         AgentDisabledReassignmentEvent event = new AgentDisabledReassignmentEvent(
-                "evt-trim-meta", "agent-disabled", List.of("agent-A"), "  admin-9  ", "  manual_transfer  ", null);
+                "evt-trim-meta", "agent-disabled", List.of("agent-A"), null, "  admin-9  ", "  manual_transfer  ", null);
         ClientEntity c1 = client(1L, "agent-disabled");
         when(clientRepository.findByAgentId("agent-disabled")).thenReturn(List.of(c1));
         when(clientRepository.countByAgentId("agent-A")).thenReturn(0L);
@@ -257,6 +263,7 @@ class ClientReassignmentServiceTest {
                 "evt-unique-targets",
                 "agent-disabled",
                 Arrays.asList(" agent-B ", "agent-A", null, "agent-A", " "),
+                null,
                 "admin-1",
                 "agent_disabled",
                 null);
