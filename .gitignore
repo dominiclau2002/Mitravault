@@ -66,4 +66,21 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
+# Todo+
+*.todo
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Build artifacts
+dist/
+build/
+node_modules/
+
+.claude/
+infrastructure/terraform/*.json
+infrastructure/terraform/import-preserved-resources.sh
+infrastructure/terraform/tfplan
+infrastructure/terraform/tfplan*.out
 .env

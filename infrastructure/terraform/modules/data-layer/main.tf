@@ -80,7 +80,7 @@ resource "aws_rds_cluster" "primary" {
   count              = var.create_rds_cluster ? 1 : 0
   cluster_identifier = "${var.project_name}-${var.environment}-aurora"
   engine             = "aurora-postgresql"
-  engine_version     = "15.4"
+  engine_version     = "15.10"
   database_name      = var.rds_database_name
   master_username    = "crmadmin"
   master_password    = random_password.rds_master.result
@@ -104,8 +104,9 @@ resource "aws_rds_cluster" "primary" {
   # enables fine-grained DB access control via IAM roles (not a replacement for passwords)
   iam_database_authentication_enabled = true
 
-  # CKV_AWS_324: export PostgreSQL and upgrade logs to CloudWatch for audit and diagnostics
-  enabled_cloudwatch_logs_exports = ["postgresql", "upgrade"]
+  # CKV_AWS_324: export PostgreSQL logs to CloudWatch for audit and diagnostics
+  # Note: "upgrade" log type is not supported for aurora-postgresql 15.x
+  enabled_cloudwatch_logs_exports = ["postgresql"]
 
   deletion_protection = var.rds_deletion_protection
 

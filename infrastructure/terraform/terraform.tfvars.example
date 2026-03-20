@@ -8,7 +8,7 @@
 # --- Core Identity (Phase 1) ---
 aws_region   = "ap-southeast-1"
 environment  = "dev"
-profile      = "dominic-admin"
+profile      = "itsa-g1t2"
 project_name      = "itsa-testing-setup"
 enable_encryption = true  # Must remain true in prod; disabling breaks KMS-backed encryption on all data stores
 
@@ -49,9 +49,17 @@ lambda_log_retention_days  = 30  # Dev: 30 days (cost savings). Prod: set 365 (C
 sftp_schedule_expression   = "rate(1 hour)"
 
 # --- Frontend & CDN (Phase 9) ---
-domain_name          = ""              # Empty = CloudFront default cert; set "crm.example.com" for custom domain
+domain_name            = ""              # Subdomain served by CloudFront + ALB (e.g. "crm.example.com"). Empty = CloudFront default cert, no HTTPS/R53 resources created.
+route53_zone_name      = ""              # Root hosted zone (e.g. "example.com"). Must be one level above domain_name. Leave empty only if domain_name is itself a root zone.
 cloudfront_price_class = "PriceClass_All"
 
 # --- Monitoring (Phase 10) ---
 alarm_email = "" # Empty = no email subscription; set "ops@example.com" to enable
+
+# --- Multi-Environment Variables ---
+cost_center                  = "CS301"
+created_date                 = "2026-02-21"
+dynamodb_deletion_protection = false # Set true for prod
+ecs_min_capacity             = 1
+ecs_max_capacity             = 3
 

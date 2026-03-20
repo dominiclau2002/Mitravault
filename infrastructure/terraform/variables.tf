@@ -18,7 +18,7 @@ variable "environment" {
 variable "profile" {
   description = "AWS profile name"
   type        = string
-  default     = "dominic-admin"
+  default     = "itsa-g1t2"
 }
 
 variable "project_name" {
@@ -261,6 +261,12 @@ variable "sftp_user_ssh_public_key" {
 
 variable "domain_name" {
   description = "Custom domain name for CloudFront and ALB (e.g. crm.example.com). Empty string (default) skips HTTPS listeners, ACM certs, and Route 53 records  -  CDN uses CloudFront default certificate."
+  type        = string
+  default     = ""
+}
+
+variable "route53_zone_name" {
+  description = "Root Route 53 hosted zone name (e.g. itsag1t2.com). Must be one level up from domain_name. Used to look up the zone ID for ACM DNS validation and CloudFront alias records. Leave empty to use domain_name as zone lookup (only valid when domain_name is itself a root domain)."
   type        = string
   default     = ""
 }

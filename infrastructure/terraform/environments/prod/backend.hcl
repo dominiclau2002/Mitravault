@@ -1,3 +1,4 @@
 bucket  = "g1t2-scrooge-bank-prod-terraform-state"
 key     = "prod/terraform.tfstate"
-profile = "dominic-admin"
+region = "ap-southeast-1"
+profile = "itsa-g1t2"

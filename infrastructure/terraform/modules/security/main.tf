@@ -16,6 +16,8 @@
 # Recomputed from project_name + environment (same formulas as root locals.tf).
 # Modules do not inherit root locals  -  must be defined locally.
 # =============================================================================
+
+
 locals {
   # DynamoDB table names
   dynamodb_table_accounts_name     = "${var.project_name}-${var.environment}-table-accounts"
@@ -145,19 +147,17 @@ resource "aws_security_group_rule" "alb_egress_ecs_client_secondary" {
   description              = "Forward requests to Client Service secondary tasks in AZ-1b"
 }
 
-# Temporary HTTP ingress for ALB  -  replace with HTTPS-only (443) in Phase 9 when ACM certificate is available
+# HTTP ingress restricted to CloudFront edge nodes only - prevents WAF bypass via direct ALB DNS access.
+# The claim that two prefix-list references would exceed the 60-rule limit is incorrect: each prefix-list
+# reference counts as exactly 1 rule regardless of how many CIDRs the list contains.
 resource "aws_security_group_rule" "alb_ingress_http_cloudfront" {
   type              = "ingress"
   from_port         = 80
   to_port           = 80
   protocol          = "tcp"
-  cidr_blocks       = ["0.0.0.0/0"]
+  prefix_list_ids   = [data.aws_ec2_managed_prefix_list.cloudfront.id]
   security_group_id = aws_security_group.alb.id
-  # HTTP:80 allows 0.0.0.0/0 rather than the CloudFront prefix list because the HTTPS
-  # ingress rule already references the prefix list (weight ~55 entries). Two prefix list
-  # references would exceed the 60-rule inbound limit. Port 80 is redirect-only
-  # (no sensitive data) so broad ingress is acceptable here.
-  description = "HTTP from any - redirect to HTTPS only, no sensitive data on port 80"
+  description       = "HTTP from CloudFront edge nodes only - redirect to HTTPS, WAF bypass prevention"
 }
 
 # =============================================================================
@@ -182,16 +182,6 @@ resource "aws_security_group_rule" "ecs_account_primary_ingress_alb" {
   source_security_group_id = aws_security_group.alb.id
   security_group_id        = aws_security_group.ecs_account_primary.id
   description              = "Receive application traffic from ALB only"
-}
-
-resource "aws_security_group_rule" "ecs_account_primary_egress_alb" {
-  type                     = "egress"
-  from_port                = var.app_port
-  to_port                  = var.app_port
-  protocol                 = "tcp"
-  source_security_group_id = aws_security_group.alb.id
-  security_group_id        = aws_security_group.ecs_account_primary.id
-  description              = "Stateful return path to ALB (health checks and response routing)"
 }
 
 resource "aws_security_group_rule" "ecs_account_primary_egress_elasticache" {
@@ -248,16 +238,6 @@ resource "aws_security_group_rule" "ecs_account_secondary_ingress_alb" {
   description              = "Receive application traffic from ALB only"
 }
 
-resource "aws_security_group_rule" "ecs_account_secondary_egress_alb" {
-  type                     = "egress"
-  from_port                = var.app_port
-  to_port                  = var.app_port
-  protocol                 = "tcp"
-  source_security_group_id = aws_security_group.alb.id
-  security_group_id        = aws_security_group.ecs_account_secondary.id
-  description              = "Stateful return path to ALB (health checks and response routing)"
-}
-
 resource "aws_security_group_rule" "ecs_account_secondary_egress_elasticache" {
   type                     = "egress"
   from_port                = 6379
@@ -310,16 +290,6 @@ resource "aws_security_group_rule" "ecs_client_primary_ingress_alb" {
   source_security_group_id = aws_security_group.alb.id
   security_group_id        = aws_security_group.ecs_client_primary.id
   description              = "Receive application traffic from ALB only"
-}
-
-resource "aws_security_group_rule" "ecs_client_primary_egress_alb" {
-  type                     = "egress"
-  from_port                = var.app_port
-  to_port                  = var.app_port
-  protocol                 = "tcp"
-  source_security_group_id = aws_security_group.alb.id
-  security_group_id        = aws_security_group.ecs_client_primary.id
-  description              = "Stateful return path to ALB (health checks and response routing)"
 }
 
 resource "aws_security_group_rule" "ecs_client_primary_egress_rds_primary" {
@@ -386,15 +356,6 @@ resource "aws_security_group_rule" "ecs_client_secondary_ingress_alb" {
   description              = "Receive application traffic from ALB only"
 }
 
-resource "aws_security_group_rule" "ecs_client_secondary_egress_alb" {
-  type                     = "egress"
-  from_port                = var.app_port
-  to_port                  = var.app_port
-  protocol                 = "tcp"
-  source_security_group_id = aws_security_group.alb.id
-  security_group_id        = aws_security_group.ecs_client_secondary.id
-  description              = "Stateful return path to ALB (health checks and response routing)"
-}
 
 resource "aws_security_group_rule" "ecs_client_secondary_egress_rds_primary" {
   type                     = "egress"

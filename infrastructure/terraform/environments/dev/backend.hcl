@@ -1,3 +1,4 @@
-bucket  = "itsa-testing-setup-dev-terraform-state"
+bucket  = "itsa-setup-dev-tf-state"
 key     = "dev/terraform.tfstate"
-profile = "dominic-admin"
+region = "ap-southeast-1"
+profile = "itsa-g1t2"
