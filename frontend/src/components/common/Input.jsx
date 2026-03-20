@@ -1,3 +1,5 @@
+import DatePicker from './DatePicker';
+
 function Input({
   id,
   label,
@@ -7,6 +9,20 @@ function Input({
   containerClassName = '',
   ...props
 }) {
+  if (props.type === 'date') {
+    return (
+      <DatePicker
+        id={id}
+        label={label}
+        error={error}
+        helperText={helperText}
+        className={className}
+        containerClassName={containerClassName}
+        {...props}
+      />
+    );
+  }
+
   return (
     <div className={`space-y-1 ${containerClassName}`}>
       {label ? (
@@ -29,3 +45,4 @@ function Input({
 }
 
 export default Input;
+

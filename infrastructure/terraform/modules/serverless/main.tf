@@ -338,35 +338,36 @@ resource "aws_lambda_function" "user" {
   }
 }
 
-# SFTP Fetch Lambda  -  runs on the EventBridge schedule; reads new transaction files
-# from the SFTP S3 bucket (transactions/ prefix), parses them, emits
-# transaction-for-review events to EventBridge for downstream anomaly scoring.
-# 512 MB  -  parsing large CSV/XLSX transaction files is memory-intensive.
-# 300 s timeout (5 min)  -  handles large batch files with multiple records.
+# SFTP Fetch Lambda  -  runs on the EventBridge schedule; reads new transaction CSV
+# files from the SFTP S3 bucket (transactions/incoming/ prefix), parses them,
+# writes rows to the DynamoDB Transactions table, and moves processed files to
+# the transactions/processed/ prefix for idempotency.
+# Java 17 runtime  -  deployed as a fat JAR built from the transaction service.
+# 1024 MB  -  Java cold start and CSV parsing are more memory-intensive than Python.
+# 300 s timeout (5 min)  -  handles large batch files with thousands of records.
 resource "aws_lambda_function" "sftp_fetch" {
   function_name = local.lambda_sftp_fetch_name
   role          = var.iam_role_lambda_sftp_fetch_arn
 
-  runtime          = "python3.12"
-  handler          = "index.handler"
-  filename         = data.archive_file.lambda_placeholder.output_path
-  source_code_hash = data.archive_file.lambda_placeholder.output_base64sha256
+  runtime          = "java17"
+  handler          = "com.scrooge.transaction.lambda.S3IngestHandler::handleRequest"
+  filename         = var.lambda_sftp_fetch_jar_path
+  source_code_hash = filebase64sha256(var.lambda_sftp_fetch_jar_path)
   publish          = true
 
-  # 300 s  -  large SFTP batch files may contain thousands of transaction records
   timeout     = 300
-  memory_size = 512
+  memory_size = 1024
 
-  # sftp_fetch = 1 minimum  -  this Lambda is schedule-triggered (one invocation at a time)
   reserved_concurrent_executions = var.lambda_reserved_concurrency["sftp_fetch"]
 
   environment {
     variables = {
-      ENVIRONMENT          = var.environment
-      S3_BUCKET_SFTP       = var.s3_sftp_bucket_name
-      EVENTBRIDGE_BUS_NAME = "default"
-      # Secrets Manager prefix for any SFTP-related credentials (e.g. PGP keys)
-      SFTP_SECRET_PREFIX = "${var.project_name}/${var.environment}/sftp"
+      ENVIRONMENT                 = var.environment
+      S3_BUCKET_SFTP              = var.s3_sftp_bucket_name
+      S3_INCOMING_PREFIX          = var.s3_incoming_prefix
+      S3_PROCESSED_PREFIX         = var.s3_processed_prefix
+      DYNAMODB_TABLE_TRANSACTIONS = var.dynamodb_table_transactions_name
+      AWS_REGION_OVERRIDE         = var.aws_region
     }
   }
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Button from '../../components/common/Button';
 import EmptyState from '../../components/feedback/EmptyState';
 import SkeletonRows from '../../components/feedback/SkeletonRows';
+import { formatPhone } from '../../utils/formatters';
 
 const DEFAULT_ROWS_PER_PAGE = 10;
 
@@ -13,48 +14,65 @@ const splitName = (fullName = '') => {
   };
 };
 
-const getStatusLabel = (status = '') => (status === 'verified' ? 'VERIFIED' : 'UNVERIFIED');
+const getStatusLabel = (status = '') => {
+  const normalized = String(status).toLowerCase();
+
+  if (normalized === 'verified') {
+    return 'Verified';
+  }
+
+  if (normalized === 'rejected') {
+    return 'Rejected';
+  }
+
+  if (normalized === 'pending') {
+    return 'Pending';
+  }
+
+  return 'Unknown';
+};
 
 function SortIcon({ active, direction }) {
-  const strokeClass = active ? 'stroke-crm-text' : 'stroke-crm-textMuted';
+  const upStrokeClass = active && direction === 'asc' ? 'stroke-crm-primary' : 'stroke-crm-textMuted/70';
+  const downStrokeClass = active && direction === 'desc' ? 'stroke-crm-primary' : 'stroke-crm-textMuted/70';
 
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 12 12"
-      className={`h-3.5 w-3.5 ${strokeClass}`}
+      className="h-3.5 w-3.5 fill-none"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
     >
-      <path d="M4 2L2.5 3.5L1 2" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M2.5 3.5V10" strokeWidth="1.2" strokeLinecap="round" />
-      <path d="M8 10L9.5 8.5L11 10" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M9.5 8.5V2" strokeWidth="1.2" strokeLinecap="round" />
-      {active && direction === 'asc' ? (
-        <path d="M0.9 1.95L2.5 0.4L4.1 1.95" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-      ) : null}
-      {active && direction === 'desc' ? (
-        <path d="M7.9 10.05L9.5 11.6L11.1 10.05" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-      ) : null}
+      <path
+        d="M3 4.5L6 1.5L9 4.5"
+        className={upStrokeClass}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M3 7.5L6 10.5L9 7.5"
+        className={downStrokeClass}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
 
 function ViewIcon() {
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      className="h-4 w-4 stroke-current"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
+    <svg 
+      xmlns="http://www.w3.org/2000/svg" 
+      fill="none" 
+      viewBox="0 0 24 24" 
+      strokeWidth={1.7} 
+      stroke="currentColor" 
+      className="h-4 w-4"
     >
-      <line x1="3" y1="4" x2="13" y2="4" strokeWidth="1.4" strokeLinecap="round" />
-      <line x1="3" y1="8" x2="13" y2="8" strokeWidth="1.4" strokeLinecap="round" />
-      <line x1="3" y1="12" x2="13" y2="12" strokeWidth="1.4" strokeLinecap="round" />
-      <circle cx="6" cy="4" r="1.2" strokeWidth="1.2" />
-      <circle cx="10" cy="8" r="1.2" strokeWidth="1.2" />
-      <circle cx="7" cy="12" r="1.2" strokeWidth="1.2" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75" />
     </svg>
   );
 }
@@ -115,40 +133,53 @@ function DownChevron() {
 function ClientList({
   clients,
   loading,
-  query,
   sortBy,
   sortDirection,
-  onQueryChange,
   onSortByChange,
   onSortDirectionChange,
   onOpenClient,
   onCreateClient,
 }) {
-  const [searchInput, setSearchInput] = useState(query);
+  const [searchInput, setSearchInput] = useState('');
   const [rowsPerPage, setRowsPerPage] = useState(DEFAULT_ROWS_PER_PAGE);
   const [page, setPage] = useState(1);
 
-  useEffect(() => {
-    setSearchInput(query);
-  }, [query]);
+  const filteredClients = useMemo(() => {
+    const normalizedSearch = searchInput.trim().toLowerCase();
+
+    if (!normalizedSearch) {
+      return clients;
+    }
+
+    return clients.filter((client) => {
+      const normalizedName = String(client.fullName || '').trim().toLowerCase();
+      if (!normalizedName) {
+        return false;
+      }
+
+      if (normalizedName.startsWith(normalizedSearch)) {
+        return true;
+      }
+
+      return normalizedName
+        .split(/\s+/)
+        .filter(Boolean)
+        .some((part) => part.startsWith(normalizedSearch));
+    });
+  }, [clients, searchInput]);
 
   useEffect(() => {
     setPage(1);
-  }, [clients.length, rowsPerPage]);
+  }, [searchInput, filteredClients.length, rowsPerPage]);
 
   const totalPages = useMemo(
-    () => Math.max(1, Math.ceil(clients.length / rowsPerPage)),
-    [clients.length, rowsPerPage]
+    () => Math.max(1, Math.ceil(filteredClients.length / rowsPerPage)),
+    [filteredClients.length, rowsPerPage]
   );
 
   const currentPage = Math.min(page, totalPages);
   const startIndex = (currentPage - 1) * rowsPerPage;
-  const visibleClients = clients.slice(startIndex, startIndex + rowsPerPage);
-
-  const handleSearch = () => {
-    setPage(1);
-    onQueryChange(searchInput.trim());
-  };
+  const visibleClients = filteredClients.slice(startIndex, startIndex + rowsPerPage);
 
   const handleSort = (field) => {
     if (sortBy === field) {
@@ -167,31 +198,30 @@ function ClientList({
     <div className="space-y-5">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
-          <input
-            id="client-search"
-            value={searchInput}
-            placeholder="Search clients..."
-            onChange={(event) => setSearchInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                handleSearch();
-              }
-            }}
-            aria-label="Search clients"
-            className="h-10 w-full rounded-md border border-crm-border bg-crm-surface px-3 text-sm text-crm-text placeholder:text-crm-textMuted/80 focus:border-crm-primary focus:outline-none focus:ring-2 focus:ring-crm-primary/50 sm:w-[240px]"
-          />
+          <div className="relative w-full sm:w-[260px]">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
+              <svg className="h-4 w-4 text-crm-textMuted" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </div>
+            <input
+              id="client-search"
+              value={searchInput}
+              placeholder="Search clients..."
+              onChange={(event) => setSearchInput(event.target.value)}
+              aria-label="Search clients"
+              className="h-10 w-full rounded-full border border-crm-border bg-crm-surface pl-10 pr-4 text-sm text-crm-text placeholder:text-crm-textMuted/80 transition-shadow focus:border-crm-primary focus:outline-none focus:ring-2 focus:ring-crm-primary/50"
+            />
+          </div>
 
           <Button
-            variant="primary"
-            onClick={handleSearch}
-            className="h-10 shrink-0 px-6"
+            variant="secondary"
+            onClick={onCreateClient}
+            className="h-10 shrink-0 rounded-full px-5"
           >
-            Search
+            Create New Client
           </Button>
 
-          <div className="inline-flex h-10 items-center rounded-md border border-crm-border bg-crm-surface px-4 text-sm font-medium text-crm-text">
-            Columns: Client ID, Email, First Name
-          </div>
         </div>
 
         <div className="flex justify-start xl:justify-end">
@@ -208,14 +238,26 @@ function ClientList({
 
       {loading ? <SkeletonRows rows={6} columns={7} /> : null}
 
-      {!loading && clients.length > 0 ? (
+      {!loading && filteredClients.length > 0 ? (
         <>
-          <div className="overflow-hidden rounded-panel border border-crm-border bg-crm-surface shadow-panel">
+          <div className="overflow-hidden rounded-panel border border-crm-border bg-transparent">
             <div className="overflow-x-auto">
               <table className="min-w-[1020px] w-full text-sm">
                 <thead className="border-b border-crm-border">
                   <tr>
-                    <th className="w-[32%] px-4 py-4 text-left text-sm font-semibold text-crm-text">Client ID</th>
+                    <th
+                      className="w-[32%] px-4 py-4 text-left text-sm font-semibold text-crm-text"
+                      aria-sort={sortBy === 'id' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    >
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-2 text-left transition-colors hover:text-crm-primary"
+                        onClick={() => handleSort('id')}
+                      >
+                        Client ID
+                        <SortIcon active={sortBy === 'id'} direction={sortDirection} />
+                      </button>
+                    </th>
                     <th
                       className="w-[12%] px-4 py-4 text-left text-sm font-semibold text-crm-text"
                       aria-sort={sortBy === 'fullName' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
@@ -255,7 +297,6 @@ function ClientList({
                 <tbody className="divide-y divide-crm-border">
                   {visibleClients.map((client) => {
                     const nameParts = splitName(client.fullName);
-                    const isVerified = client.verificationStatus === 'verified';
 
                     return (
                       <tr key={client.id} className="transition-colors hover:bg-crm-surfaceAlt/50">
@@ -263,17 +304,9 @@ function ClientList({
                         <td className="px-4 py-3.5 align-top text-crm-text">{nameParts.firstName}</td>
                         <td className="px-4 py-3.5 align-top text-crm-text">{nameParts.lastName}</td>
                         <td className="px-4 py-3.5 align-top text-crm-text">{client.email}</td>
-                        <td className="px-4 py-3.5 align-top text-crm-text">{client.phone}</td>
-                        <td className="px-4 py-3.5 align-top">
-                          <span
-                            className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold tracking-wide ${
-                              isVerified
-                                ? 'border-crm-success/40 bg-crm-success/20 text-crm-text'
-                                : 'border-crm-border bg-crm-surfaceAlt text-crm-text'
-                            }`}
-                          >
-                            {getStatusLabel(client.verificationStatus)}
-                          </span>
+                        <td className="px-4 py-3.5 align-top text-crm-text">{formatPhone(client.phone)}</td>
+                        <td className="px-4 py-3.5 align-top text-crm-text">
+                          {getStatusLabel(client.verificationStatus)}
                         </td>
                         <td className="px-4 py-3.5 text-right align-top">
                           <button
@@ -300,12 +333,12 @@ function ClientList({
                 <select
                   value={rowsPerPage}
                   onChange={(event) => setRowsPerPage(Number(event.target.value))}
-                  className="h-9 appearance-none rounded-md border border-crm-border bg-crm-surface py-0 pl-3 pr-8 text-sm text-crm-text focus:border-crm-primary focus:outline-none focus:ring-2 focus:ring-crm-primary/50"
+                  className="h-9 appearance-none rounded-lg border border-crm-border bg-crm-surface py-0 pl-3 pr-9 text-sm font-semibold text-crm-text transition-colors hover:bg-crm-surfaceAlt focus:border-crm-primary focus:outline-none focus:ring-2 focus:ring-crm-primary/50"
                   aria-label="Rows per page"
                 >
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
+                  <option value={10} className="bg-crm-surface text-crm-text">10</option>
+                  <option value={20} className="bg-crm-surface text-crm-text">20</option>
+                  <option value={50} className="bg-crm-surface text-crm-text">50</option>
                 </select>
                 <span className="pointer-events-none absolute inset-y-0 right-2 inline-flex items-center text-crm-textMuted">
                   <DownChevron />
@@ -317,49 +350,33 @@ function ClientList({
               Page {currentPage} of {totalPages}
             </p>
 
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setPage(1)}
-                disabled={!canGoPrev}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-crm-border bg-crm-surface text-crm-textMuted transition-colors hover:bg-crm-surfaceAlt hover:text-crm-text disabled:cursor-not-allowed disabled:opacity-40"
-                aria-label="First page"
-              >
-                <ChevronIcon direction="left" double />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-                disabled={!canGoPrev}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-crm-border bg-crm-surface text-crm-textMuted transition-colors hover:bg-crm-surfaceAlt hover:text-crm-text disabled:cursor-not-allowed disabled:opacity-40"
-                aria-label="Previous page"
-              >
-                <ChevronIcon direction="left" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
-                disabled={!canGoNext}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-crm-border bg-crm-surface text-crm-textMuted transition-colors hover:bg-crm-surfaceAlt hover:text-crm-text disabled:cursor-not-allowed disabled:opacity-40"
-                aria-label="Next page"
-              >
-                <ChevronIcon direction="right" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPage(totalPages)}
-                disabled={!canGoNext}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-crm-border bg-crm-surface text-crm-textMuted transition-colors hover:bg-crm-surfaceAlt hover:text-crm-text disabled:cursor-not-allowed disabled:opacity-40"
-                aria-label="Last page"
-              >
-                <ChevronIcon direction="right" double />
-              </button>
-            </div>
+            {totalPages > 1 ? (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                  disabled={!canGoPrev}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-crm-border bg-crm-surface text-crm-textMuted transition-colors hover:bg-crm-surfaceAlt hover:text-crm-text disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Previous page"
+                >
+                  <ChevronIcon direction="left" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
+                  disabled={!canGoNext}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-crm-border bg-crm-surface text-crm-textMuted transition-colors hover:bg-crm-surfaceAlt hover:text-crm-text disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Next page"
+                >
+                  <ChevronIcon direction="right" />
+                </button>
+              </div>
+            ) : null}
           </div>
         </>
       ) : null}
 
-      {!loading && clients.length === 0 ? (
+      {!loading && filteredClients.length === 0 ? (
         <EmptyState
           title="No clients yet"
           message="Create your first client profile to begin account onboarding."

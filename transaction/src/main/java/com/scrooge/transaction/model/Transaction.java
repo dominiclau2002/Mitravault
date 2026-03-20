@@ -21,6 +21,23 @@ public class Transaction {
     private LocalDate date;
     private TransactionStatus status;
 
+    /** Epoch milliseconds — used as the sort key on ClientTimeIndex GSI. */
+    private Long createdAt;
+
+    /**
+     * ISO 3166-1 alpha-2 country code (e.g. "SG", "US").
+     * Used by the geo-shift anomaly signal.
+     */
+    private String country;
+
+    // ── Risk / fraud fields (written by FraudDetectionHandler) ──────────────
+
+    /** Risk score 0–100 assigned by anomaly detection. Null until evaluated. */
+    private Integer riskScore;
+
+    /** Comma-separated triggered signals, e.g. "Z_SCORE,VELOCITY". Null until evaluated. */
+    private String triggeredSignals;
+
     public enum TransactionType {
         D, // Deposit
         W  // Withdrawal
@@ -29,6 +46,9 @@ public class Transaction {
     public enum TransactionStatus {
         COMPLETED,
         PENDING,
-        FAILED
+        FAILED,
+        APPROVED,       // Passed fraud check
+        PENDING_REVIEW, // Flagged, awaiting agent decision
+        REJECTED        // Blocked by agent
     }
 }

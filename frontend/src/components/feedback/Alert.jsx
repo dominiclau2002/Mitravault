@@ -13,7 +13,7 @@ function Alert({ tone = 'info', title, message }) {
   return (
     <div className={`rounded-md border px-3 py-2 text-sm ${toneStyles[tone]}`} role="alert">
       {title ? <p className="font-semibold">{title}</p> : null}
-      <p>{message}</p>
+      <p className="whitespace-pre-line">{message}</p>
     </div>
   );
 }

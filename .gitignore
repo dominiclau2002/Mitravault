@@ -83,3 +83,4 @@ infrastructure/terraform/*.json
 infrastructure/terraform/import-preserved-resources.sh
 infrastructure/terraform/tfplan
 infrastructure/terraform/tfplan*.out
+.env

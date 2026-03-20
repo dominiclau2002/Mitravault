@@ -3,12 +3,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import PageShell from '../components/layout/PageShell';
 import Button from '../components/common/Button';
 import Card from '../components/common/Card';
-import Badge from '../components/common/Badge';
 import Modal from '../components/common/Modal';
 import Alert from '../components/feedback/Alert';
 import Spinner from '../components/feedback/Spinner';
 import ClientProfileView from '../features/clients/ClientProfileView';
-import VerifyClientPanel from '../features/clients/VerifyClientPanel';
 import DeleteClientConfirm from '../features/clients/DeleteClientConfirm';
 import AccountList from '../features/accounts/AccountList';
 import CreateAccountForm from '../features/accounts/CreateAccountForm';
@@ -23,12 +21,15 @@ import {
 } from '../services/clientService';
 import { createAccount, deleteAccount, listAccountsByClient } from '../services/accountService';
 import { DASHBOARD_PATHS } from '../config/roles';
+import { USE_REAL_CLIENT_API } from '../config/env';
 
-const tabs = [
-  { key: 'profile', label: 'Profile' },
-  { key: 'accounts', label: 'Accounts' },
-  { key: 'logs', label: 'Activity Logs' },
-];
+const tabs = USE_REAL_CLIENT_API
+  ? [{ key: 'profile', label: 'Profile' }]
+  : [
+      { key: 'profile', label: 'Profile' },
+      { key: 'accounts', label: 'Accounts' },
+      { key: 'logs', label: 'Activity Logs' },
+    ];
 
 function ClientProfilePage() {
   const { clientId } = useParams();
@@ -50,6 +51,14 @@ function ClientProfilePage() {
     setError('');
 
     try {
+      if (USE_REAL_CLIENT_API) {
+        const clientData = await getClientById(clientId, user);
+        setClient(clientData);
+        setAccounts([]);
+        setLogs([]);
+        return;
+      }
+
       const [clientData, accountsData, logData] = await Promise.all([
         getClientById(clientId, user),
         listAccountsByClient(clientId, user),
@@ -108,11 +117,11 @@ function ClientProfilePage() {
       subtitle={`Client ID: ${client.id}`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <Badge
-            label={client.verificationStatus}
-            variant={client.verificationStatus === 'verified' ? 'success' : 'warning'}
-          />
-          <Button variant="danger" onClick={() => setShowDeleteClient(true)}>
+          <Button
+            variant="secondary"
+            className="border-crm-danger/45 bg-transparent text-rose-300 hover:border-crm-danger/70 hover:bg-crm-danger/15 hover:text-rose-200"
+            onClick={() => setShowDeleteClient(true)}
+          >
             Delete Client
           </Button>
         </div>
@@ -120,22 +129,24 @@ function ClientProfilePage() {
     >
       <Alert tone="danger" message={error} />
 
-      <div className="flex flex-wrap gap-2 border-b border-crm-border pb-3">
-        {tabs.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
-              activeTab === tab.key
-                ? 'bg-crm-primary text-white'
-                : 'bg-crm-surfaceAlt text-crm-textMuted hover:text-crm-text'
-            }`}
-            onClick={() => setActiveTab(tab.key)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {tabs.length > 1 && (
+        <div className="flex flex-wrap gap-2 border-b border-crm-border pb-3">
+          {tabs.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                activeTab === tab.key
+                  ? 'bg-crm-primary text-white'
+                  : 'bg-crm-surfaceAlt text-crm-textMuted hover:text-crm-text'
+              }`}
+              onClick={() => setActiveTab(tab.key)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {activeTab === 'profile' ? (
         <div className="space-y-4">
@@ -143,16 +154,12 @@ function ClientProfilePage() {
             client={client}
             loading={actionLoading}
             onSave={(payload) => runAction(() => updateClient(client.id, payload, user))}
-          />
-          <VerifyClientPanel
-            verificationStatus={client.verificationStatus}
-            loading={actionLoading}
             onVerify={(payload) => runAction(() => verifyClient(client.id, payload, user))}
           />
         </div>
       ) : null}
 
-      {activeTab === 'accounts' ? (
+      {!USE_REAL_CLIENT_API && activeTab === 'accounts' ? (
         <div className="space-y-4">
           <Card title="Create Account" subtitle="Open a new financial account for this client.">
             <CreateAccountForm
@@ -172,7 +179,7 @@ function ClientProfilePage() {
         </div>
       ) : null}
 
-      {activeTab === 'logs' ? (
+      {!USE_REAL_CLIENT_API && activeTab === 'logs' ? (
         <Card title="Activity Logs" subtitle="Audit trail for profile and account actions.">
           <ActivityLogList logs={logs} />
         </Card>
@@ -189,19 +196,21 @@ function ClientProfilePage() {
         }}
       />
 
-      <Modal
-        isOpen={Boolean(accountToDelete)}
-        title="Delete Account"
-        description={`Delete account ${accountToDelete?.id || ''}? All related transactions will be removed.`}
-        confirmLabel="Delete"
-        confirmVariant="danger"
-        onCancel={() => setAccountToDelete(null)}
-        onConfirm={async () => {
-          await runAction(() => deleteAccount(accountToDelete.id, user));
-          setAccountToDelete(null);
-        }}
-        isLoading={actionLoading}
-      />
+      {!USE_REAL_CLIENT_API ? (
+        <Modal
+          isOpen={Boolean(accountToDelete)}
+          title="Delete Account"
+          description={`Delete account ${accountToDelete?.id || ''}? All related transactions will be removed.`}
+          confirmLabel="Delete"
+          confirmVariant="danger"
+          onCancel={() => setAccountToDelete(null)}
+          onConfirm={async () => {
+            await runAction(() => deleteAccount(accountToDelete.id, user));
+            setAccountToDelete(null);
+          }}
+          isLoading={actionLoading}
+        />
+      ) : null}
     </PageShell>
   );
 }

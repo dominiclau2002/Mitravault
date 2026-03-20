@@ -7,7 +7,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Read-through cache for ownership-scoped client lookups.
@@ -20,7 +19,6 @@ public class ClientReadCache {
 
     private final ClientRepository clientRepository;
 
-    @Transactional(readOnly = true)
     @Cacheable(cacheNames = OWNED_CLIENT_CACHE, key = "#agentId + ':' + #clientId")
     public ClientEntity getOwnedClient(String agentId, Long clientId) {
         return clientRepository.findByClientIdAndAgentId(clientId, agentId)

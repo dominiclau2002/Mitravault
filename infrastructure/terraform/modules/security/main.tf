@@ -1557,8 +1557,9 @@ data "aws_iam_policy_document" "lambda_policy_sftp_fetch" {
     effect = "Allow"
     actions = [
       "s3:GetObject",
-      "s3:GetObjectTagging",
-      "s3:PutObjectTagging",
+      "s3:PutObject",
+      "s3:DeleteObject",
+      "s3:CopyObject",
     ]
     resources = [
       "arn:aws:s3:::${local.s3_bucket_sftp_name}/transactions/*",
@@ -1579,11 +1580,27 @@ data "aws_iam_policy_document" "lambda_policy_sftp_fetch" {
   }
 
   statement {
-    sid     = "EventBridgePublishTransactions"
-    effect  = "Allow"
-    actions = ["events:PutEvents"]
+    sid    = "DynamoDBTransactionsWrite"
+    effect = "Allow"
+    actions = [
+      "dynamodb:PutItem",
+      "dynamodb:BatchWriteItem",
+    ]
     resources = [
-      "arn:aws:events:${var.aws_region}:${data.aws_caller_identity.current.account_id}:event-bus/default",
+      "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_transactions_name}",
+    ]
+  }
+
+  statement {
+    sid    = "KMSAccessDynamoDB"
+    effect = "Allow"
+    actions = [
+      "kms:Decrypt",
+      "kms:GenerateDataKey*",
+      "kms:DescribeKey",
+    ]
+    resources = [
+      aws_kms_key.dynamodb.arn,
     ]
   }
 }

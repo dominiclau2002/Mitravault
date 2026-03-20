@@ -1,5 +1,31 @@
 :root {
   color-scheme: dark;
+  --color-bg: 7 11 19;
+  --color-surface: 15 23 40;
+  --color-surface-alt: 20 30 51;
+  --color-primary: 59 130 196;
+  --color-primary-muted: 47 102 151;
+  --color-border: 38 50 71;
+  --color-text: 230 237 247;
+  --color-text-muted: 154 169 190;
+  --color-success: 47 143 107;
+  --color-warning: 184 138 42;
+  --color-danger: 171 63 79;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-bg: 248 250 252;
+  --color-surface: 255 255 255;
+  --color-surface-alt: 241 245 249;
+  --color-primary: 59 130 196;
+  --color-primary-muted: 107 154 193;
+  --color-border: 226 232 240;
+  --color-text: 15 23 42;
+  --color-text-muted: 71 85 105;
+  --color-success: 22 163 74;
+  --color-warning: 217 119 6;
+  --color-danger: 220 38 38;
 }
 
 * {
@@ -15,8 +41,8 @@ body,
 body {
   margin: 0;
   font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
-  background: #070b13;
-  color: #e6edf7;
+  background: rgb(var(--color-bg));
+  color: rgb(var(--color-text));
 }
 
 a {
@@ -30,14 +56,46 @@ a {
 }
 
 ::-webkit-scrollbar-track {
-  background: #0f1728;
+  background: rgb(var(--color-surface));
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #263247;
+  background: rgb(var(--color-border));
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #2f6697;
+  background: rgb(var(--color-primary-muted));
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) translateX(16px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) translateX(0) scale(1);
+  }
+}
+
+@keyframes toast-progress {
+  from {
+    width: 100%;
+  }
+
+  to {
+    width: 0;
+  }
+}
+
+.animate-toast-in {
+  animation: toast-in 220ms ease-out;
+}
+
+.animate-toast-progress {
+  animation-name: toast-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
 }

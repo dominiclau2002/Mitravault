@@ -17,7 +17,9 @@ services:
       - "9999:9999"
 
   account-service:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
     image: account_service:latest
     container_name: account-service
     ports:
@@ -25,5 +27,3 @@ services:
     depends_on:
       - dynamodb-local
       - cognito-simulator
-    profiles:
-      - "app" # Assign to the app profile
