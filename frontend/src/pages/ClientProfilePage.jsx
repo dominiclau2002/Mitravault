@@ -3,12 +3,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import PageShell from '../components/layout/PageShell';
 import Button from '../components/common/Button';
 import Card from '../components/common/Card';
-import Badge from '../components/common/Badge';
 import Modal from '../components/common/Modal';
 import Alert from '../components/feedback/Alert';
 import Spinner from '../components/feedback/Spinner';
 import ClientProfileView from '../features/clients/ClientProfileView';
-import VerifyClientPanel from '../features/clients/VerifyClientPanel';
 import DeleteClientConfirm from '../features/clients/DeleteClientConfirm';
 import AccountList from '../features/accounts/AccountList';
 import CreateAccountForm from '../features/accounts/CreateAccountForm';
@@ -119,17 +117,11 @@ function ClientProfilePage() {
       subtitle={`Client ID: ${client.id}`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <Badge
-            label={String(client.verificationStatus || '').toUpperCase() || 'PENDING'}
-            variant={
-              client.verificationStatus === 'verified'
-                ? 'success'
-                : client.verificationStatus === 'rejected'
-                  ? 'danger'
-                  : 'warning'
-            }
-          />
-          <Button variant="danger" onClick={() => setShowDeleteClient(true)}>
+          <Button
+            variant="secondary"
+            className="border-crm-danger/45 bg-transparent text-rose-300 hover:border-crm-danger/70 hover:bg-crm-danger/15 hover:text-rose-200"
+            onClick={() => setShowDeleteClient(true)}
+          >
             Delete Client
           </Button>
         </div>
@@ -137,22 +129,24 @@ function ClientProfilePage() {
     >
       <Alert tone="danger" message={error} />
 
-      <div className="flex flex-wrap gap-2 border-b border-crm-border pb-3">
-        {tabs.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
-              activeTab === tab.key
-                ? 'bg-crm-primary text-white'
-                : 'bg-crm-surfaceAlt text-crm-textMuted hover:text-crm-text'
-            }`}
-            onClick={() => setActiveTab(tab.key)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {tabs.length > 1 && (
+        <div className="flex flex-wrap gap-2 border-b border-crm-border pb-3">
+          {tabs.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                activeTab === tab.key
+                  ? 'bg-crm-primary text-white'
+                  : 'bg-crm-surfaceAlt text-crm-textMuted hover:text-crm-text'
+              }`}
+              onClick={() => setActiveTab(tab.key)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {activeTab === 'profile' ? (
         <div className="space-y-4">
@@ -160,10 +154,6 @@ function ClientProfilePage() {
             client={client}
             loading={actionLoading}
             onSave={(payload) => runAction(() => updateClient(client.id, payload, user))}
-          />
-          <VerifyClientPanel
-            verificationStatus={client.verificationStatus}
-            loading={actionLoading}
             onVerify={(payload) => runAction(() => verifyClient(client.id, payload, user))}
           />
         </div>

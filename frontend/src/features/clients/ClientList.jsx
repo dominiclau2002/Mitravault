@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Button from '../../components/common/Button';
 import EmptyState from '../../components/feedback/EmptyState';
 import SkeletonRows from '../../components/feedback/SkeletonRows';
+import { formatPhone } from '../../utils/formatters';
 
 const DEFAULT_ROWS_PER_PAGE = 10;
 
@@ -303,7 +304,7 @@ function ClientList({
                         <td className="px-4 py-3.5 align-top text-crm-text">{nameParts.firstName}</td>
                         <td className="px-4 py-3.5 align-top text-crm-text">{nameParts.lastName}</td>
                         <td className="px-4 py-3.5 align-top text-crm-text">{client.email}</td>
-                        <td className="px-4 py-3.5 align-top text-crm-text">{client.phone}</td>
+                        <td className="px-4 py-3.5 align-top text-crm-text">{formatPhone(client.phone)}</td>
                         <td className="px-4 py-3.5 align-top text-crm-text">
                           {getStatusLabel(client.verificationStatus)}
                         </td>

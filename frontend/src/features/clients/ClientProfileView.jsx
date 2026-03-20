@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
-import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
 import TextArea from '../../components/common/TextArea';
 import Select from '../../components/common/Select';
-import { formatDate } from '../../utils/formatters';
+import { formatDate, formatPhone } from '../../utils/formatters';
 import { hasErrors, isRequired, isValidEmail } from '../../utils/validators';
 
 const genderOptions = [
@@ -272,7 +271,21 @@ const validateProfileForm = (form) => {
   return errors;
 };
 
-function ClientProfileView({ client, onSave, loading }) {
+const getVerificationStatusMeta = (status = '') => {
+  const normalized = String(status || '').toLowerCase();
+
+  if (normalized === 'verified') {
+    return { label: 'Verified', variant: 'success' };
+  }
+
+  if (normalized === 'rejected') {
+    return { label: 'Rejected', variant: 'danger' };
+  }
+
+  return { label: 'Pending', variant: 'warning' };
+};
+
+function ClientProfileView({ client, onSave, onVerify, loading }) {
   const [isEditMode, setEditMode] = useState(false);
   const [form, setForm] = useState(buildFormState(client));
   const [errors, setErrors] = useState({});
@@ -322,12 +335,14 @@ function ClientProfileView({ client, onSave, loading }) {
     setEditMode(false);
   };
 
+  const verificationStatus = getVerificationStatusMeta(client.verificationStatus);
+  const canVerifyClient =
+    String(client.verificationStatus || '').toLowerCase() === 'pending' && typeof onVerify === 'function';
+
   return (
-    <Card
-      title="Client Profile"
-      subtitle="Review and maintain client KYC details."
-      actions={
-        isEditMode ? (
+    <section>
+      <header className="mb-4 flex flex-wrap items-center justify-end gap-3">
+        {isEditMode ? (
           <div className="flex gap-2">
             <Button variant="ghost" onClick={cancelEdit}>
               Cancel
@@ -338,9 +353,8 @@ function ClientProfileView({ client, onSave, loading }) {
           </div>
         ) : (
           <Button onClick={() => setEditMode(true)}>Edit</Button>
-        )
-      }
-    >
+        )}
+      </header>
       {isEditMode ? (
         <div className="grid gap-3 md:grid-cols-2">
           <Input
@@ -452,7 +466,7 @@ function ClientProfileView({ client, onSave, loading }) {
           </div>
           <div>
             <dt className="text-xs uppercase tracking-wide text-crm-textMuted">Phone</dt>
-            <dd className="mt-1 text-sm text-crm-text">{client.phone || '-'}</dd>
+            <dd className="mt-1 text-sm text-crm-text">{formatPhone(client.phone)}</dd>
           </div>
           <div>
             <dt className="text-xs uppercase tracking-wide text-crm-textMuted">Date of Birth</dt>
@@ -461,6 +475,17 @@ function ClientProfileView({ client, onSave, loading }) {
           <div>
             <dt className="text-xs uppercase tracking-wide text-crm-textMuted">Last Updated</dt>
             <dd className="mt-1 text-sm text-crm-text">{formatDate(client.updatedAt)}</dd>
+          </div>
+          <div>
+            <dt className="text-xs uppercase tracking-wide text-crm-textMuted">Verification Status</dt>
+            <dd className="mt-1 flex flex-wrap items-center gap-2 text-sm text-crm-text">
+              <span>{verificationStatus.label}</span>
+              {canVerifyClient ? (
+                <Button loading={loading} size="sm" onClick={() => onVerify({ verificationStatus: 'VERIFIED' })}>
+                  Verify Client
+                </Button>
+              ) : null}
+            </dd>
           </div>
           <div>
             <dt className="text-xs uppercase tracking-wide text-crm-textMuted">City</dt>
@@ -484,7 +509,7 @@ function ClientProfileView({ client, onSave, loading }) {
           </div>
         </dl>
       )}
-    </Card>
+    </section>
   );
 }
 

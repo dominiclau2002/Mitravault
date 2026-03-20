@@ -1,4 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
+import useAuth from '../../hooks/useAuth';
+import { DASHBOARD_PATHS, ROLES } from '../../config/roles';
 
 /**
  * Maps known path segments to user-friendly labels.
@@ -30,6 +32,9 @@ function ChevronSeparator() {
 
 function Breadcrumb() {
   const { pathname } = useLocation();
+  const { role } = useAuth();
+  
+  const dashboardPath = DASHBOARD_PATHS[role] || '/';
 
   // Split the path into segments, filtering out empty strings
   const segments = pathname.split('/').filter(Boolean);
@@ -50,7 +55,15 @@ function Breadcrumb() {
   const crumbs = filteredSegments.map((segment, index) => {
     // Rebuild the actual path including role segments for correct linking
     const segmentIndex = segments.indexOf(segment);
-    const path = '/' + segments.slice(0, segmentIndex + 1).join('/');
+    let path = '/' + segments.slice(0, segmentIndex + 1).join('/');
+
+    // Handle missing parent routes for top-level entities
+    if (path === '/clients') {
+      path = role === ROLES.AGENT ? '/agent/clients' : '/admin/users';
+    } else if (path === '/accounts') {
+      path = role === ROLES.AGENT ? '/agent/clients' : '/admin/users';
+    }
+
     const label = SEGMENT_LABELS[segment] || decodeURIComponent(segment);
     const isLast = index === filteredSegments.length - 1;
 
@@ -65,7 +78,7 @@ function Breadcrumb() {
       <ol className="flex items-center gap-2 text-sm">
         <li className="flex items-center gap-2">
           <Link
-            to="/"
+            to={dashboardPath}
             className="text-crm-textMuted transition-colors hover:text-crm-text"
           >
             Dashboard
