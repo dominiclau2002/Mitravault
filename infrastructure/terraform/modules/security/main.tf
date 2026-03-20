@@ -97,16 +97,6 @@ resource "aws_security_group" "alb" {
   }
 }
 
-resource "aws_security_group_rule" "alb_ingress_https_cloudfront" {
-  type              = "ingress"
-  from_port         = 443
-  to_port           = 443
-  protocol          = "tcp"
-  prefix_list_ids   = [data.aws_ec2_managed_prefix_list.cloudfront.id]
-  security_group_id = aws_security_group.alb.id
-  description       = "HTTPS from CloudFront edge nodes only - WAF bypass prevention"
-}
-
 resource "aws_security_group_rule" "alb_egress_ecs_account_primary" {
   type                     = "egress"
   from_port                = var.app_port
@@ -147,17 +137,21 @@ resource "aws_security_group_rule" "alb_egress_ecs_client_secondary" {
   description              = "Forward requests to Client Service secondary tasks in AZ-1b"
 }
 
-# HTTP ingress restricted to CloudFront edge nodes only - prevents WAF bypass via direct ALB DNS access.
-# The claim that two prefix-list references would exceed the 60-rule limit is incorrect: each prefix-list
-# reference counts as exactly 1 rule regardless of how many CIDRs the list contains.
+# Web ingress (HTTP + HTTPS) restricted to CloudFront edge nodes only - prevents WAF bypass via
+# direct ALB DNS access. A single rule covering ports 80-443 is used intentionally:
+# AWS counts each entry in a managed prefix list against the SG inbound rule limit (60 default).
+# The CloudFront prefix list (pl-31a34658) has 45 entries; two separate rules (port 80 + port 443)
+# would consume 45+45=90 slots, exceeding the limit. One rule with from_port=80/to_port=443
+# uses 45 slots. Ports 81-442 are technically open from CloudFront IPs but the ALB only
+# listens on 80 and 443, so no traffic reaches those intermediate ports in practice.
 resource "aws_security_group_rule" "alb_ingress_http_cloudfront" {
   type              = "ingress"
   from_port         = 80
-  to_port           = 80
+  to_port           = 443
   protocol          = "tcp"
   prefix_list_ids   = [data.aws_ec2_managed_prefix_list.cloudfront.id]
   security_group_id = aws_security_group.alb.id
-  description       = "HTTP from CloudFront edge nodes only - redirect to HTTPS, WAF bypass prevention"
+  description       = "HTTP(80) and HTTPS(443) from CloudFront edge nodes only - WAF bypass prevention"
 }
 
 # =============================================================================
