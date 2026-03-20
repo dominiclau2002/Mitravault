@@ -79,7 +79,7 @@ public class ClientApplicationService {
             throw new ValidationException("clientId is required");
         }
         String agentId = requireAgent(actor);
-        ClientEntity client = loadOwnedClientFromDb(clientId, agentId);
+        ClientEntity client = clientReadCache.getOwnedClient(agentId, clientId);
         logService.log(LogCrudType.READ, List.of(),
                 actor.subject(), clientId);
         return client;
