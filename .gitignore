@@ -79,3 +79,7 @@ build/
 node_modules/
 
 .claude/
+infrastructure/terraform/*.json
+infrastructure/terraform/import-preserved-resources.sh
+infrastructure/terraform/tfplan
+infrastructure/terraform/tfplan*.out
