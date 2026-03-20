@@ -8,7 +8,9 @@ import com.scrooge.transaction.repository.TransactionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -27,6 +29,8 @@ public class TransactionService {
                 .amount(request.getAmount())
                 .date(request.getDate())
                 .status(request.getStatus())
+                .createdAt(Instant.now().toEpochMilli())
+                .country(StringUtils.hasText(request.getCountry()) ? request.getCountry() : "SG")
                 .build();
 
         transactionRepository.save(transaction);
@@ -54,7 +58,7 @@ public class TransactionService {
         log.info("Deleted transaction id={}", id);
     }
 
-    private Response toResponse(Transaction t) {
+    public Response toResponse(Transaction t) {
         return Response.builder()
                 .id(t.getId())
                 .clientId(t.getClientId())
@@ -62,6 +66,10 @@ public class TransactionService {
                 .amount(t.getAmount())
                 .date(t.getDate())
                 .status(t.getStatus())
+                .country(t.getCountry())
+                .createdAt(t.getCreatedAt())
+                .riskScore(t.getRiskScore())
+                .triggeredSignals(t.getTriggeredSignals())
                 .build();
     }
 }

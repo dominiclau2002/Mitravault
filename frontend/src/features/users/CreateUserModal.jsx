@@ -3,10 +3,9 @@ import Modal from '../../components/common/Modal';
 import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
 import { ROLES } from '../../config/roles';
-import { isIntegerId, isRequired, isValidEmail } from '../../utils/validators';
+import { isRequired, isValidEmail } from '../../utils/validators';
 
 const defaultForm = {
-  id: '',
   firstName: '',
   lastName: '',
   email: '',
@@ -19,7 +18,6 @@ function CreateUserModal({ isOpen, onClose, onSubmit, loading }) {
 
   const isFormValid = useMemo(
     () =>
-      isIntegerId(form.id) &&
       isRequired(form.firstName) &&
       isRequired(form.lastName) &&
       isValidEmail(form.email) &&
@@ -34,10 +32,6 @@ function CreateUserModal({ isOpen, onClose, onSubmit, loading }) {
 
   const validate = () => {
     const nextErrors = {};
-
-    if (!isIntegerId(form.id)) {
-      nextErrors.id = 'User ID must be an integer.';
-    }
 
     if (!isRequired(form.firstName)) {
       nextErrors.firstName = 'First name is required.';
@@ -66,7 +60,6 @@ function CreateUserModal({ isOpen, onClose, onSubmit, loading }) {
 
     await onSubmit({
       ...form,
-      id: String(Number.parseInt(form.id.trim(), 10)),
       firstName: form.firstName.trim(),
       lastName: form.lastName.trim(),
     });
@@ -95,17 +88,6 @@ function CreateUserModal({ isOpen, onClose, onSubmit, loading }) {
       isLoading={loading}
     >
       <div className="space-y-3">
-        <Input
-          id="create-user-id"
-          label="User ID"
-          name="id"
-          value={form.id}
-          onChange={handleChange}
-          error={errors.id}
-          helperText="Use whole numbers only (e.g., 4)."
-          inputMode="numeric"
-          aria-label="Create user ID"
-        />
         <Input
           id="create-user-first-name"
           label="First Name"

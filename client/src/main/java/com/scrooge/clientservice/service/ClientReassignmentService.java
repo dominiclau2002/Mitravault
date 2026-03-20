@@ -14,6 +14,9 @@ import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.mail.MailException;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +37,7 @@ public class ClientReassignmentService {
     private final ClientAgentAssignmentHistoryRepository assignmentHistoryRepository;
     private final LogService logService;
     private final ClientReadCache clientReadCache;
+    private final JavaMailSender mailSender;
 
     /**
      * Main reassignment method
@@ -93,7 +97,8 @@ public class ClientReassignmentService {
                     changedBy,
                     client.getClientId());
             
-            //TODO: send a message to email service's SQS to trigger notification email to the new agent about this reassignment
+            // Notify the client by email that their assigned agent has changed.
+            sendReassignmentEmail(client);
 
             // Update running load counters so subsequent picks reflect this reassignment.
             loadByAgent.put(targetAgent, loadByAgent.get(targetAgent) + 1L);
@@ -103,6 +108,17 @@ public class ClientReassignmentService {
 
         // Persist all client owner changes in a single batch for efficiency.
         clientRepository.saveAll(clients);
+
+        // Notify each agent that received clients with a summary email.
+        Map<String, String> agentEmails = event.agentEmails();
+        for (Map.Entry<String, Integer> entry : assignedInBatch.entrySet()) {
+            if (entry.getValue() > 0 && agentEmails != null) {
+                String agentEmail = agentEmails.get(entry.getKey());
+                if (agentEmail != null) {
+                    sendAgentAssignmentEmail(agentEmail, entry.getValue());
+                }
+            }
+        }
 
         log.info("Processed reassignment event: eventId={} disabledAgentId={} reassignedCount={} targets={}",
                 eventId, disabledAgentId, reassignedCount, targets.size());
@@ -172,6 +188,59 @@ public class ClientReassignmentService {
                         .thenComparing(Map.Entry::getKey))
                 .map(Map.Entry::getKey)
                 .orElseThrow(() -> new IllegalStateException("No target agents available"));
+    }
+
+    /**
+     * Sends an email notification to the client informing them their assigned agent has changed.
+     * Email failure is non-fatal — it is logged and the reassignment proceeds.
+     */
+    private void sendReassignmentEmail(ClientEntity client) {
+        if (client.getEmail() == null || client.getEmail().isBlank()) {
+            log.warn("Client {} has no email address — skipping reassignment notification", client.getClientId());
+            return;
+        }
+        try {
+            SimpleMailMessage message = new SimpleMailMessage();
+            message.setFrom("noreply@scroogebank.com");
+            message.setTo(client.getEmail());
+            message.setSubject("Your CRM Agent Has Been Updated");
+            message.setText(
+                "Dear " + client.getFirstName() + ",\n\n" +
+                "We would like to inform you that your assigned CRM agent has been updated " +
+                "as part of an internal account change.\n\n" +
+                "Your client services will continue without interruption. " +
+                "If you have any questions, please contact us.\n\n" +
+                "Regards,\nScrooge Global Bank"
+            );
+            mailSender.send(message);
+            log.debug("Reassignment notification sent to client {}", client.getClientId());
+        } catch (MailException e) {
+            log.error("Failed to send reassignment email to client {}: {}", client.getClientId(), e.getMessage());
+        }
+    }
+
+    /**
+     * Sends a summary email to an agent informing them how many new clients they received.
+     * Email failure is non-fatal — it is logged and the reassignment proceeds.
+     */
+    private void sendAgentAssignmentEmail(String agentEmail, int clientCount) {
+        try {
+            SimpleMailMessage message = new SimpleMailMessage();
+            message.setFrom("noreply@scroogebank.com");
+            message.setTo(agentEmail);
+            message.setSubject("New Clients Assigned to You");
+            message.setText(
+                "Hello,\n\n" +
+                "You have been assigned " + clientCount + " new client" + (clientCount > 1 ? "s" : "") +
+                " as part of an internal account change.\n\n" +
+                "Please log in to the CRM to view your updated client list.\n\n" +
+                "Regards,\nScrooge Global Bank"
+            );
+            mailSender.send(message);
+            log.debug("Agent assignment notification sent to {}", agentEmail);
+        } catch (MailException e) {
+            log.error("Failed to send agent assignment email to {}: {}", agentEmail, e.getMessage());
+        }
     }
 
     /**
