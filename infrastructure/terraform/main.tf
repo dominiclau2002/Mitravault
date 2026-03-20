@@ -14,7 +14,7 @@
 
 data "aws_route53_zone" "main" {
   count        = var.domain_name != "" ? 1 : 0
-  name         = var.domain_name
+  name         = var.route53_zone_name != "" ? var.route53_zone_name : var.domain_name
   private_zone = false
 }
 
@@ -54,23 +54,30 @@ resource "aws_acm_certificate" "alb" {
 }
 
 # Route 53 DNS validation records  -  shared by both certs (same domain = same CNAME record)
+#
+# for_each uses var.domain_name-derived static keys so Terraform can always resolve
+# resource instance addresses, even when state is empty (e.g. during terraform import).
+# The record values (resource_record_name/type/value) are apply-time attributes from
+# the CloudFront cert and remain unknown until apply — that is acceptable; only keys
+# must be statically resolvable.
 locals {
-  domain_validation_options = var.domain_name != "" ? {
-    for dvo in aws_acm_certificate.cloudfront[0].domain_validation_options : dvo.domain_name => {
-      name   = dvo.resource_record_name
-      type   = dvo.resource_record_type
-      record = dvo.resource_record_value
-    }
+  # Static set of domains that need validation records — derived from input variables only.
+  validation_domains = var.domain_name != "" ? toset([var.domain_name, "www.${var.domain_name}"]) : toset([])
+
+  # Map of domain -> cert DVO object, used to look up record details inside the resource block.
+  cloudfront_cert_dvo = var.domain_name != "" ? {
+    for dvo in aws_acm_certificate.cloudfront[0].domain_validation_options :
+      dvo.domain_name => dvo
   } : {}
 }
 
 resource "aws_route53_record" "acm_validation" {
-  for_each        = local.domain_validation_options
+  for_each        = local.validation_domains
   zone_id         = data.aws_route53_zone.main[0].zone_id
-  name            = each.value.name
-  type            = each.value.type
+  name            = local.cloudfront_cert_dvo[each.value].resource_record_name
+  type            = local.cloudfront_cert_dvo[each.value].resource_record_type
   ttl             = 60
-  records         = [each.value.record]
+  records         = [local.cloudfront_cert_dvo[each.value].resource_record_value]
   allow_overwrite = true
 }
 
@@ -334,11 +341,14 @@ module "monitoring" {
   rds_cluster_identifier = module.data-layer.rds_cluster_identifier
 
   # DynamoDB alarm dimensions (all 4 table names for SystemErrors coverage)
+  # Static strings derived from input variables only — not module outputs — so that
+  # for_each keys in the monitoring module are always resolvable (even when state is
+  # empty during terraform import). Names follow the same convention as data-layer.
   dynamodb_table_names = [
-    module.data-layer.dynamodb_table_accounts_name,
-    module.data-layer.dynamodb_table_logs_name,
-    module.data-layer.dynamodb_table_users_name,
-    module.data-layer.dynamodb_table_transactions_name,
+    "${var.project_name}-${var.environment}-table-accounts",
+    "${var.project_name}-${var.environment}-table-logs",
+    "${var.project_name}-${var.environment}-table-users",
+    "${var.project_name}-${var.environment}-table-transactions",
   ]
 
   # ElastiCache alarm dimension (from data-layer module)

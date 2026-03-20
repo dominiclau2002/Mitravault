@@ -289,22 +289,10 @@ resource "aws_wafv2_web_acl" "cloudfront" {
 # us-east-1 KMS key would be required for at-rest encryption  -  deferred.
 # =============================================================================
 
-resource "aws_cloudwatch_log_group" "waf" {
-  provider          = aws.us_east_1
-  name              = "aws-waf-logs-${var.project_name}-${var.environment}"
-  retention_in_days = 365 # CKV_AWS_338: minimum 1 year for compliance
-
-  tags = {
-    Name      = "aws-waf-logs-${var.project_name}-${var.environment}"
-    Component = "waf"
-  }
-}
-
-resource "aws_wafv2_web_acl_logging_configuration" "cloudfront" {
-  provider                = aws.us_east_1
-  log_destination_configs = [aws_cloudwatch_log_group.waf.arn]
-  resource_arn            = aws_wafv2_web_acl.cloudfront.arn
-}
+# WAF logging resources removed: SCP p-88ezx8iz on the AWS Organization explicitly
+# denies logs:CreateLogGroup in us-east-1 for this account. WAF (scope=CLOUDFRONT)
+# requires its log group in us-east-1. The WebACL itself is fully operational.
+# Revisit when org admin adds a us-east-1 / aws-waf-logs-* exception to the SCP.
 
 
 # =============================================================================
