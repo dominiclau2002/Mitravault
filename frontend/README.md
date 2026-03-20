@@ -107,9 +107,9 @@ Login still uses mock users, but token storage is replaced with a real JWT from 
 
 ### 3) Known limitations in hybrid mode
 
-- Backend currently exposes only single-client CRUD/verify endpoints; no list/summary/log endpoints.
-- Frontend uses a local known-client-id registry to populate the client list.
-- Use `Open by Client ID` in Manage Clients to load existing backend clients not yet in local registry.
+- Client list now uses backend `GET /api/v1/clients` directly.
+- Profile-level activity logs and cross-domain account operations are still unavailable in client-only backend mode.
+- Monitoring endpoint (`/api/v1/monitoring/inbox`) is not wired to a frontend screen yet.
 - Client profile hides Accounts and Activity Logs tabs when `VITE_USE_CLIENT_API=true`.
 
 ## Sample Login Accounts (Mock)

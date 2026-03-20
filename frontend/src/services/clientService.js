@@ -57,6 +57,14 @@ const buildFullName = ({ firstName, lastName, fullName }) => {
 
 const trimIfString = (value) => (typeof value === 'string' ? value.trim() : value);
 const toUiVerificationStatus = (value) => String(value || '').toLowerCase() || CLIENT_VERIFICATION_STATUS.PENDING;
+const toApiVerificationStatus = (value) => {
+  const normalized = String(value || '').trim().toUpperCase();
+  if (normalized === 'VERIFIED' || normalized === 'REJECTED') {
+    return normalized;
+  }
+
+  return null;
+};
 
 const toClientShape = (client) => clone(client);
 
@@ -289,30 +297,9 @@ export const listClients = async ({ search = '', sortBy = 'createdAt', sortDirec
     };
   }
 
-  const knownClientIds = getKnownClientIds();
-  if (!knownClientIds.length) {
-    return { items: [], total: 0 };
-  }
-
-  const clients = (
-    await Promise.all(
-      knownClientIds.map(async (clientId) => {
-        try {
-          const data = await fetchClientFromApi(clientId);
-          const normalized = toUiClient(data);
-          rememberClientId(normalized.id);
-          return normalized;
-        } catch (error) {
-          if (error.status === 404 || error.status === 403) {
-            forgetClientId(clientId);
-            return null;
-          }
-
-          throw error;
-        }
-      })
-    )
-  ).filter(Boolean);
+  const response = await apiRequest(CLIENT_API_BASE_PATH);
+  const clients = Array.isArray(response) ? response.map(toUiClient) : [];
+  setKnownClientIds(clients.map((client) => client.id));
 
   const filtered = clients.filter((client) => shouldIncludeClient(client, normalizedSearch));
 
@@ -452,19 +439,27 @@ export const updateClient = async (clientId, payload, viewer) => {
 };
 
 export const verifyClient = async (clientId, payload, viewer) => {
+  const requestedStatus = toApiVerificationStatus(payload?.verificationStatus || payload?.status || 'VERIFIED');
+  if (!requestedStatus) {
+    throw createServiceError('verificationStatus must be VERIFIED or REJECTED.', 400);
+  }
+
   if (!USE_REAL_CLIENT_API && USE_MOCK) {
     await simulateLatency();
 
     const client = mockState.clients.find((item) => String(item.id) === String(clientId));
     assertClientAccess(client, viewer);
 
-    client.verificationStatus = CLIENT_VERIFICATION_STATUS.VERIFIED;
+    client.verificationStatus = toUiVerificationStatus(requestedStatus);
     client.updatedAt = new Date().toISOString();
 
     addLog({
       clientId,
-      action: 'client_verified',
-      message: `Client verified with docs: ${payload?.documentName || 'nric-front.jpg'}`,
+      action: requestedStatus === 'VERIFIED' ? 'client_verified' : 'client_rejected',
+      message:
+        requestedStatus === 'VERIFIED'
+          ? `Client verified with docs: ${payload?.documentName || 'nric-front.jpg'}`
+          : `Client rejected with docs: ${payload?.documentName || 'nric-front.jpg'}`,
       actorId: viewer?.id || null,
     });
 
@@ -473,7 +468,7 @@ export const verifyClient = async (clientId, payload, viewer) => {
 
   const updated = await apiRequest(`${CLIENT_API_BASE_PATH}/${clientId}/verify`, {
     method: 'PATCH',
-    body: { verificationStatus: 'VERIFIED' },
+    body: { verificationStatus: requestedStatus },
   });
 
   const client = toUiClient(updated);

@@ -9,11 +9,12 @@ function VerifyClientPanel({ verificationStatus, onVerify, loading }) {
   const normalizedStatus = String(verificationStatus || '').toLowerCase();
   const isVerified = normalizedStatus === 'verified';
   const isRejected = normalizedStatus === 'rejected';
+  const triggerUpdate = (nextStatus) => onVerify({ documentName, verificationStatus: nextStatus });
 
   return (
     <Card
       title="Verification"
-      subtitle="Attach NRIC reference and mark this client as verified."
+      subtitle="Attach NRIC reference and mark this client as verified or rejected."
       actions={
         isVerified ? (
           <Badge label="Verified" variant="success" />
@@ -41,9 +42,14 @@ function VerifyClientPanel({ verificationStatus, onVerify, loading }) {
             helperText="Upload is mocked. Enter a file name placeholder for verification logs."
             aria-label="Verification document name"
           />
-          <Button loading={loading} onClick={() => onVerify({ documentName })}>
-            Verify Client
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button loading={loading} onClick={() => triggerUpdate('VERIFIED')}>
+              Verify Client
+            </Button>
+            <Button variant="danger" loading={loading} onClick={() => triggerUpdate('REJECTED')}>
+              Reject Client
+            </Button>
+          </div>
         </div>
       )}
     </Card>
