@@ -351,8 +351,8 @@ resource "aws_lambda_function" "sftp_fetch" {
 
   runtime          = "java17"
   handler          = "com.scrooge.transaction.lambda.S3IngestHandler::handleRequest"
-  filename         = var.lambda_sftp_fetch_jar_path
-  source_code_hash = filebase64sha256(var.lambda_sftp_fetch_jar_path)
+  filename         = fileexists(var.lambda_sftp_fetch_jar_path) ? var.lambda_sftp_fetch_jar_path : data.archive_file.lambda_placeholder.output_path
+  source_code_hash = try(filebase64sha256(var.lambda_sftp_fetch_jar_path), data.archive_file.lambda_placeholder.output_base64sha256)
   publish          = true
 
   timeout     = 300
