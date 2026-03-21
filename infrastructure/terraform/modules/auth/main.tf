@@ -19,11 +19,18 @@ data "aws_caller_identity" "current" {}
 resource "aws_cognito_user_pool" "main" {
   name = "${var.project_name}-${var.environment}-user-pool"
 
-  # MFA is required for all users (TOTP only  -  no SMS to avoid SNS complexity)
+  # MFA is required for all users (Admin and Agent staff only  -  clients are not in this pool)
+  # Supports both TOTP (authenticator app) and email OTP  -  users choose at setup
   mfa_configuration = "ON"
 
   software_token_mfa_configuration {
     enabled = true
+  }
+
+  # Email OTP MFA  -  one-time code sent to verified email address as alternative to TOTP
+  email_mfa_configuration {
+    message = "Your CRM verification code is {####}. Do not share this code."
+    subject = "Your CRM Login Verification Code"
   }
 
   # Password policy  -  enforced server-side by Cognito using SRP protocol
