@@ -28,9 +28,18 @@ resource "aws_cognito_user_pool" "main" {
   }
 
   # Email OTP MFA  -  one-time code sent to verified email address as alternative to TOTP
+  # Requires email_sending_account = "DEVELOPER" (SES) — AWS blocks email MFA on COGNITO_DEFAULT mailer
   email_mfa_configuration {
     message = "Your CRM verification code is {####}. Do not share this code."
     subject = "Your CRM Login Verification Code"
+  }
+
+  # SES email sending  -  required for email MFA; COGNITO_DEFAULT mailer cannot send MFA codes
+  # source_arn must reference a verified SES identity; check SES console if email delivery fails
+  email_configuration {
+    email_sending_account = "DEVELOPER"
+    source_arn            = "arn:aws:ses:${var.aws_region}:${data.aws_caller_identity.current.account_id}:identity/${var.ses_sender_email}"
+    from_email_address    = var.ses_sender_email
   }
 
   # Password policy  -  enforced server-side by Cognito using SRP protocol
@@ -49,11 +58,17 @@ resource "aws_cognito_user_pool" "main" {
   # Auto-verify email on signup (Cognito sends verification code)
   auto_verified_attributes = ["email"]
 
-  # Account recovery via verified email only
+  # Account recovery: email (primary) + phone (secondary).
+  # AWS requires at least one mechanism other than verified_email when email MFA is enabled,
+  # to prevent a single-point-of-failure where a compromised email breaks both MFA and recovery.
   account_recovery_setting {
     recovery_mechanism {
       name     = "verified_email"
       priority = 1
+    }
+    recovery_mechanism {
+      name     = "verified_phone_number"
+      priority = 2
     }
   }
 
