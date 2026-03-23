@@ -156,9 +156,7 @@ jobs:
           context: ./client
           file: ./client/Dockerfile
           push: true
-          tags: |
-            ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_CLIENT_SERVICE }}:${{ github.sha }}
-            ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_CLIENT_SERVICE }}:latest
+          tags: ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_CLIENT_SERVICE }}:${{ github.sha }}
 
       - name: Build and push account service image
         uses: docker/build-push-action@v7
@@ -166,6 +164,4 @@ jobs:
           context: ./account_service
           file: ./account_service/Dockerfile
           push: true
-          tags: |
-            ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_ACCOUNT_SERVICE }}:${{ github.sha }}
-            ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_ACCOUNT_SERVICE }}:latest
+          tags: ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_ACCOUNT_SERVICE }}:${{ github.sha }}
