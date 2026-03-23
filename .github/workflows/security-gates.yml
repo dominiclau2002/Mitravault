@@ -1,0 +1,19 @@
+name: Security Gates
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Security placeholder
+        run: echo "Run GitGuardian / Sonar / Checkov / dependency checks here"
