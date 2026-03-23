@@ -19,3 +19,54 @@ jobs:
         uses: GitGuardian/ggshield/actions/secret@v1.37.0
         env:
           GITGUARDIAN_API_KEY: ${{ secrets.GITGUARDIAN_API_KEY }}
+
+  # (to be configured): SAST with SonarQube.
+  # Re-enable once repo admins configure SONAR_TOKEN and SONAR_HOST_URL.
+  # sonarqube:
+  #   needs: security
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - name: Checkout
+  #       uses: actions/checkout@v5
+  #       with:
+  #         fetch-depth: 0
+  #
+  #     - name: SonarQube Scan
+  #       uses: SonarSource/sonarqube-scan-action@v5
+  #       env:
+  #         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+  #         SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+
+  # Dependency scan (CI gate)
+  dependency-scan:
+    needs: security
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Restore Trivy cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/trivy
+          key: trivy-deps-${{ runner.os }}-${{ github.ref_name }}
+          restore-keys: |
+            trivy-deps-${{ runner.os }}-
+
+      - name: Scan dependency vulnerabilities from manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${{ github.workspace }}/.cache/trivy"
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace" \
+            -v "${{ github.workspace }}/.cache/trivy:/tmp/trivy-cache" \
+            aquasec/trivy:0.69.3 fs /workspace \
+            --cache-dir /tmp/trivy-cache \
+            --format table \
+            --exit-code 1 \
+            --ignore-unfixed \
+            --pkg-types library \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --skip-dirs /workspace/.git,/workspace/node_modules,/workspace/frontend/node_modules,/workspace/cognito-simulator/node_modules
