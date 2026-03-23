@@ -29,6 +29,9 @@ npm start
 
 Simulator runs at `http://localhost:9999`.
 
+On first startup, the simulator generates `private.pem` and `public.pem` locally if missing.
+These files are gitignored and must not be committed.
+
 ## User-style token (`GET /token`)
 
 Query params:

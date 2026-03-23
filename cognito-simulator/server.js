@@ -14,6 +14,7 @@ import express from 'express';
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { generateKeyPairSync } from 'crypto';
 import * as jose from 'jose';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -29,9 +30,8 @@ const DEFAULT_CLIENT_ID = process.env.CLIENT_CREDENTIALS_CLIENT_ID || 'metrics-c
 const DEFAULT_CLIENT_SECRET = process.env.CLIENT_CREDENTIALS_CLIENT_SECRET || 'metrics-checker-local-secret';
 const DEFAULT_SERVICE_SCOPE = process.env.CLIENT_CREDENTIALS_SCOPE || 'monitoring.inbox.read';
 
-// Load RS256 key pair from pre-generated PEM files (stable across restarts)
-const privatePem = await fs.readFile(path.join(__dirname, 'private.pem'), 'utf-8');
-const publicPem = await fs.readFile(path.join(__dirname, 'public.pem'), 'utf-8');
+// Load RS256 key pair from local PEM files when available; otherwise generate fresh keys for local dev.
+const { privatePem, publicPem, source: keySource } = await loadOrCreateKeyPair(__dirname);
 const privateKey = await jose.importPKCS8(privatePem, 'RS256');
 const publicKey = await jose.importSPKI(publicPem, 'RS256');
 
@@ -202,7 +202,7 @@ app.post('/verify', async (req, res) => {
 app.listen(PORT, HOST, () => {
   console.log(`Cognito Simulator running at ${BASE_URL}`);
   console.log(`  Issuer: ${defaultIssuer()} (matches how client-service sees us — set ISSUER in Docker)`);
-  console.log(`  Keys:   private.pem, public.pem (fixed; tokens valid across restarts)`);
+  console.log(`  Keys:   private.pem, public.pem (${keySource})`);
   console.log(`  JWKS:   ${BASE_URL}/.well-known/jwks.json`);
   console.log(`  Token:  ${BASE_URL}/token?user=agent-1&groups=AGENT`);
   console.log(`  OAuth2: ${BASE_URL}/oauth2/token (client_credentials)`);
@@ -314,5 +314,31 @@ async function loadDotEnv(filePath) {
     if (!Object.prototype.hasOwnProperty.call(process.env, key)) {
       process.env[key] = value;
     }
+  }
+}
+
+async function loadOrCreateKeyPair(baseDir) {
+  const privatePath = path.join(baseDir, 'private.pem');
+  const publicPath = path.join(baseDir, 'public.pem');
+
+  try {
+    const [privatePem, publicPem] = await Promise.all([
+      fs.readFile(privatePath, 'utf-8'),
+      fs.readFile(publicPath, 'utf-8'),
+    ]);
+    return { privatePem, publicPem, source: 'loaded from local files' };
+  } catch {
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+
+    await Promise.all([
+      fs.writeFile(privatePath, privateKey, 'utf-8'),
+      fs.writeFile(publicPath, publicKey, 'utf-8'),
+    ]);
+
+    return { privatePem: privateKey, publicPem: publicKey, source: 'generated at startup' };
   }
 }
