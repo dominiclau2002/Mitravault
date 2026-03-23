@@ -39,65 +39,65 @@ jobs:
   #         SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
 
   # Dependency scan (CI gate)
-  # dependency-scan:
-  #   needs: security # to be changed to sonarqube after it is configured
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - name: Checkout
-  #       uses: actions/checkout@v5
+  dependency-scan:
+    needs: security # to be changed to sonarqube after it is configured
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
 
-  #     - name: Restore Trivy cache
-  #       uses: actions/cache@v5
-  #       with:
-  #         path: .cache/trivy
-  #         key: trivy-deps-${{ runner.os }}-${{ github.ref_name }}
-  #         restore-keys: |
-  #           trivy-deps-${{ runner.os }}-
+      - name: Restore Trivy cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/trivy
+          key: trivy-deps-${{ runner.os }}-${{ github.ref_name }}
+          restore-keys: |
+            trivy-deps-${{ runner.os }}-
 
-  #     - name: Scan dependency vulnerabilities from manifests
-  #       shell: bash
-  #       run: |
-  #         set -euo pipefail
-  #         mkdir -p "${{ github.workspace }}/.cache/trivy"
-  #         docker run --rm \
-  #           -v "${{ github.workspace }}:/workspace" \
-  #           -v "${{ github.workspace }}/.cache/trivy:/tmp/trivy-cache" \
-  #           aquasec/trivy:0.69.3 fs /workspace \
-  #           --cache-dir /tmp/trivy-cache \
-  #           --format table \
-  #           --exit-code 1 \
-  #           --ignore-unfixed \
-  #           --pkg-types library \
-  #           --scanners vuln \
-  #           --severity HIGH,CRITICAL \
-  #           --skip-dirs /workspace/.git,/workspace/node_modules,/workspace/frontend/node_modules,/workspace/cognito-simulator/node_modules
+      - name: Scan dependency vulnerabilities from manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${{ github.workspace }}/.cache/trivy"
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace" \
+            -v "${{ github.workspace }}/.cache/trivy:/tmp/trivy-cache" \
+            aquasec/trivy:0.69.3 fs /workspace \
+            --cache-dir /tmp/trivy-cache \
+            --format table \
+            --exit-code 1 \
+            --ignore-unfixed \
+            --pkg-types library \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --skip-dirs /workspace/.git,/workspace/node_modules,/workspace/frontend/node_modules,/workspace/cognito-simulator/node_modules
 
   # IaC scans with Checkov.
   # Start with soft_fail=true (warn mode), then switch to false once team has remediated findings.
-  # iac-scan:
-  #   needs: dependency-scan
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - name: Checkout
-  #       uses: actions/checkout@v5
+  iac-scan:
+    needs: dependency-scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
 
-  #     - name: Checkov Terraform Scan
-  #       uses: bridgecrewio/checkov-action@v12
-  #       with:
-  #         directory: infrastructure/terraform
-  #         framework: terraform
-  #         soft_fail: true
+      - name: Checkov Terraform Scan
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: infrastructure/terraform
+          framework: terraform
+          soft_fail: true
 
-  #     - name: Checkov Dockerfile Scan
-  #       uses: bridgecrewio/checkov-action@v12
-  #       with:
-  #         directory: .
-  #         framework: dockerfile
-  #         soft_fail: true
+      - name: Checkov Dockerfile Scan
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: .
+          framework: dockerfile
+          soft_fail: true
 
   # Build Docker images in CI
   build-docker-images:
-    needs: security
+    needs: iac-scan
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -124,32 +124,12 @@ jobs:
           push: false
           tags: local/account-service:${{ github.sha }}
 
-      - name: Build transaction service image
-        uses: docker/build-push-action@v7
-        with:
-          context: ./transaction
-          file: ./transaction/Dockerfile
-          load: true
-          push: false
-          tags: local/transaction-service:${{ github.sha }}
-
-      - name: Build user service image (dev Dockerfile)
-        uses: docker/build-push-action@v7
-        with:
-          context: ./user-service
-          file: ./user-service/Dockerfile.dev
-          load: true
-          push: false
-          tags: local/user-service:${{ github.sha }}
-
   # Push to ECR (triggers ECR scan-on-push automatically)
   # Required repo secrets/variables:
   # - secrets.AWS_ROLE_TO_ASSUME (OIDC role with ECR push permissions)
   # - vars.AWS_REGION (e.g. ap-southeast-1)
   # - vars.ECR_REPO_CLIENT_SERVICE
   # - vars.ECR_REPO_ACCOUNT_SERVICE
-  # - vars.ECR_REPO_TRANSACTION_SERVICE
-  # - vars.ECR_REPO_USER_SERVICE
   push-ecr:
     needs: build-docker-images
     runs-on: ubuntu-latest
@@ -189,25 +169,3 @@ jobs:
           tags: |
             ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_ACCOUNT_SERVICE }}:${{ github.sha }}
             ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_ACCOUNT_SERVICE }}:latest
-
-      - name: Build and push transaction service image
-        if: ${{ false }} # Temporarily disabled until ECR_REPO_TRANSACTION_SERVICE exists
-        uses: docker/build-push-action@v7
-        with:
-          context: ./transaction
-          file: ./transaction/Dockerfile
-          push: true
-          tags: |
-            ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_TRANSACTION_SERVICE }}:${{ github.sha }}
-            ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_TRANSACTION_SERVICE }}:latest
-
-      - name: Build and push user service image
-        if: ${{ false }} # Temporarily disabled until ECR_REPO_USER_SERVICE exists
-        uses: docker/build-push-action@v7
-        with:
-          context: ./user-service
-          file: ./user-service/Dockerfile.dev
-          push: true
-          tags: |
-            ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_USER_SERVICE }}:${{ github.sha }}
-            ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_USER_SERVICE }}:latest
