@@ -73,7 +73,7 @@ public class FraudDetectionHandler implements RequestHandler<ScheduledEvent, Str
             // EventBridge stores the detail as Map<String, Object>
             Transaction incoming = parseTransaction(event.getDetail());
             LOG.info(() -> String.format("FraudDetectionHandler — txId=%s clientId=%s amount=%s",
-                    incoming.getId(), incoming.getClientId(), incoming.getAmount()));
+                    incoming.getTransactionId(), incoming.getClientId(), incoming.getAmount()));
 
             // 1. Fetch baseline
             List<Transaction> baseline = repository.findRecentByClientId(
@@ -83,7 +83,7 @@ public class FraudDetectionHandler implements RequestHandler<ScheduledEvent, Str
             FraudAnalysisResult result = AnomalyDetector.analyse(incoming, baseline);
             LOG.info(() -> String.format("Risk score=%d level=%s signals=%s for txId=%s",
                     result.getRiskScore(), result.riskLevel(),
-                    result.triggeredSignalsAsString(), incoming.getId()));
+                    result.triggeredSignalsAsString(), incoming.getTransactionId()));
 
             // 3. Determine status
             TransactionStatus status = result.riskLevel() == RiskLevel.LOW
@@ -102,7 +102,7 @@ public class FraudDetectionHandler implements RequestHandler<ScheduledEvent, Str
             }
 
             return String.format("txId=%s status=%s riskScore=%d",
-                    incoming.getId(), status, result.getRiskScore());
+                    incoming.getTransactionId(), status, result.getRiskScore());
 
         } catch (Exception ex) {
             LOG.log(Level.SEVERE, ex, () -> "FraudDetectionHandler failed: " + ex.getMessage());

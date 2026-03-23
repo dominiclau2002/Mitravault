@@ -24,24 +24,23 @@ public class TransactionRepository {
     @Value("${aws.dynamodb.table-name}")
     private String tableName;
 
-    private static final String ATTR_ID               = "id";
-    private static final String ATTR_CLIENT_ID        = "clientId";
-    private static final String ATTR_TYPE             = "type";
-    private static final String ATTR_AMOUNT           = "amount";
-    private static final String ATTR_DATE             = "date";
-    private static final String ATTR_STATUS           = "status";
-    private static final String ATTR_CREATED_AT       = "createdAt";
-    private static final String ATTR_COUNTRY          = "country";
-    private static final String ATTR_RISK_SCORE       = "riskScore";
+    private static final String ATTR_ID                = "transaction_id";
+    private static final String ATTR_CLIENT_ID         = "client_id";
+    private static final String ATTR_TYPE              = "type";
+    private static final String ATTR_AMOUNT            = "amount";
+    private static final String ATTR_DATE              = "date";
+    private static final String ATTR_STATUS            = "status";
+    private static final String ATTR_TIMESTAMP         = "timestamp";
+    private static final String ATTR_COUNTRY           = "country";
+    private static final String ATTR_RISK_SCORE        = "riskScore";
     private static final String ATTR_TRIGGERED_SIGNALS = "triggeredSignals";
 
-    private static final String GSI_CLIENT_ID         = "clientId-index";
-    private static final String GSI_CLIENT_TIME       = "ClientTimeIndex";
+    private static final String GSI_CLIENT_TIME        = "ClientTimeIndex";
 
     // ── Write ────────────────────────────────────────────────────────────────
 
     public void save(Transaction transaction) {
-        log.debug("Saving transaction id={}", transaction.getId());
+        log.debug("Saving transaction id={}", transaction.getTransactionId());
         dynamoDbClient.putItem(PutItemRequest.builder()
                 .tableName(tableName)
                 .item(toAttributeMap(transaction))
@@ -50,21 +49,29 @@ public class TransactionRepository {
 
     // ── Read ─────────────────────────────────────────────────────────────────
 
+    /**
+     * Finds a transaction by its partition key (transaction_id) using a Query,
+     * since the table has a composite key and we do not always have the sort key.
+     */
     public Optional<Transaction> findById(String id) {
         log.debug("Finding transaction id={}", id);
-        var response = dynamoDbClient.getItem(GetItemRequest.builder()
+        var response = dynamoDbClient.query(QueryRequest.builder()
                 .tableName(tableName)
-                .key(Map.of(ATTR_ID, AttributeValue.fromS(id)))
+                .keyConditionExpression("transaction_id = :id")
+                .expressionAttributeValues(Map.of(":id", AttributeValue.fromS(id)))
+                .limit(1)
                 .build());
-        return response.hasItem() ? Optional.of(fromAttributeMap(response.item())) : Optional.empty();
+        return response.items().isEmpty()
+                ? Optional.empty()
+                : Optional.of(fromAttributeMap(response.items().get(0)));
     }
 
     public List<Transaction> findByClientId(String clientId) {
         log.debug("Querying transactions for clientId={}", clientId);
         var response = dynamoDbClient.query(QueryRequest.builder()
                 .tableName(tableName)
-                .indexName(GSI_CLIENT_ID)
-                .keyConditionExpression("clientId = :clientId")
+                .indexName(GSI_CLIENT_TIME)
+                .keyConditionExpression("client_id = :clientId")
                 .expressionAttributeValues(Map.of(
                         ":clientId", AttributeValue.fromS(clientId)
                 ))
@@ -74,7 +81,7 @@ public class TransactionRepository {
 
     /**
      * Returns the last {@code limit} transactions for a client ordered by
-     * createdAt DESC. Uses the ClientTimeIndex GSI (partition=clientId, sort=createdAt).
+     * timestamp DESC. Uses the ClientTimeIndex GSI (partition=client_id, sort=timestamp).
      * Used by FraudDetectionHandler to build the anomaly-detection baseline.
      */
     public List<Transaction> findRecentByClientId(String clientId, int limit) {
@@ -82,7 +89,7 @@ public class TransactionRepository {
         var response = dynamoDbClient.query(QueryRequest.builder()
                 .tableName(tableName)
                 .indexName(GSI_CLIENT_TIME)
-                .keyConditionExpression("clientId = :clientId")
+                .keyConditionExpression("client_id = :clientId")
                 .expressionAttributeValues(Map.of(
                         ":clientId", AttributeValue.fromS(clientId)
                 ))
@@ -113,14 +120,24 @@ public class TransactionRepository {
 
     /**
      * Partial update — sets status, riskScore, triggeredSignals on an existing item.
+     * Queries first to obtain the sort key (timestamp) needed for the composite key.
      * Called by FraudDetectionHandler and FraudReviewService.
      */
     public void updateFraudFields(String id, TransactionStatus status,
                                    Integer riskScore, String triggeredSignals) {
         log.debug("Updating fraud fields for id={} status={}", id, status);
+        Optional<Transaction> existing = findById(id);
+        if (existing.isEmpty()) {
+            log.warn("updateFraudFields: transaction not found id={}", id);
+            return;
+        }
+        Transaction t = existing.get();
         dynamoDbClient.updateItem(UpdateItemRequest.builder()
                 .tableName(tableName)
-                .key(Map.of(ATTR_ID, AttributeValue.fromS(id)))
+                .key(Map.of(
+                        ATTR_ID,        AttributeValue.fromS(t.getTransactionId()),
+                        ATTR_TIMESTAMP, AttributeValue.fromS(String.valueOf(t.getTimestamp()))
+                ))
                 .updateExpression("SET #s = :status, riskScore = :rs, triggeredSignals = :ts")
                 .expressionAttributeNames(Map.of("#s", ATTR_STATUS))
                 .expressionAttributeValues(Map.of(
@@ -137,12 +154,21 @@ public class TransactionRepository {
 
     // ── Delete ───────────────────────────────────────────────────────────────
 
+    /**
+     * Queries first to obtain the sort key (timestamp) needed for the composite key,
+     * then issues a DeleteItem with the full composite key.
+     */
     public boolean deleteById(String id) {
         log.debug("Deleting transaction id={}", id);
-        if (findById(id).isEmpty()) return false;
+        Optional<Transaction> existing = findById(id);
+        if (existing.isEmpty()) return false;
+        Transaction t = existing.get();
         dynamoDbClient.deleteItem(DeleteItemRequest.builder()
                 .tableName(tableName)
-                .key(Map.of(ATTR_ID, AttributeValue.fromS(id)))
+                .key(Map.of(
+                        ATTR_ID,        AttributeValue.fromS(t.getTransactionId()),
+                        ATTR_TIMESTAMP, AttributeValue.fromS(String.valueOf(t.getTimestamp()))
+                ))
                 .build());
         return true;
     }
@@ -151,16 +177,14 @@ public class TransactionRepository {
 
     private Map<String, AttributeValue> toAttributeMap(Transaction t) {
         Map<String, AttributeValue> map = new HashMap<>();
-        map.put(ATTR_ID,        AttributeValue.fromS(t.getId()));
+        map.put(ATTR_ID,        AttributeValue.fromS(t.getTransactionId()));
         map.put(ATTR_CLIENT_ID, AttributeValue.fromS(t.getClientId()));
         map.put(ATTR_TYPE,      AttributeValue.fromS(t.getType().name()));
         map.put(ATTR_AMOUNT,    AttributeValue.fromN(t.getAmount().toPlainString()));
         map.put(ATTR_DATE,      AttributeValue.fromS(t.getDate().toString()));
         map.put(ATTR_STATUS,    AttributeValue.fromS(t.getStatus().name()));
+        map.put(ATTR_TIMESTAMP, AttributeValue.fromS(String.valueOf(t.getTimestamp())));
 
-        if (t.getCreatedAt() != null) {
-            map.put(ATTR_CREATED_AT, AttributeValue.fromN(String.valueOf(t.getCreatedAt())));
-        }
         if (t.getCountry() != null) {
             map.put(ATTR_COUNTRY, AttributeValue.fromS(t.getCountry()));
         }
@@ -175,14 +199,14 @@ public class TransactionRepository {
 
     private Transaction fromAttributeMap(Map<String, AttributeValue> item) {
         return Transaction.builder()
-                .id(item.get(ATTR_ID).s())
+                .transactionId(item.get(ATTR_ID).s())
                 .clientId(item.get(ATTR_CLIENT_ID).s())
                 .type(TransactionType.valueOf(item.get(ATTR_TYPE).s()))
                 .amount(new BigDecimal(item.get(ATTR_AMOUNT).n()))
                 .date(LocalDate.parse(item.get(ATTR_DATE).s()))
                 .status(TransactionStatus.valueOf(item.get(ATTR_STATUS).s()))
-                .createdAt(item.containsKey(ATTR_CREATED_AT)
-                        ? Long.parseLong(item.get(ATTR_CREATED_AT).n()) : null)
+                .timestamp(item.containsKey(ATTR_TIMESTAMP)
+                        ? Long.parseLong(item.get(ATTR_TIMESTAMP).s()) : null)
                 .country(item.containsKey(ATTR_COUNTRY)
                         ? item.get(ATTR_COUNTRY).s() : null)
                 .riskScore(item.containsKey(ATTR_RISK_SCORE)

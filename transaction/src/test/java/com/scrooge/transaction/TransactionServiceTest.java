@@ -56,7 +56,7 @@ class TransactionServiceTest {
     @Test
     void getTransactionById_shouldReturnResponse_whenFound() {
         var transaction = Transaction.builder()
-                .id("txn-001").clientId("client-001")
+                .transactionId("txn-001").clientId("client-001")
                 .type(TransactionType.W).amount(new BigDecimal("100.00"))
                 .date(LocalDate.now()).status(TransactionStatus.PENDING)
                 .build();
@@ -79,7 +79,7 @@ class TransactionServiceTest {
     @Test
     void getTransactionsByClientId_shouldReturnList() {
         var transaction = Transaction.builder()
-                .id("txn-001").clientId("client-001")
+                .transactionId("txn-001").clientId("client-001")
                 .type(TransactionType.D).amount(new BigDecimal("250.00"))
                 .date(LocalDate.now()).status(TransactionStatus.COMPLETED)
                 .build();
