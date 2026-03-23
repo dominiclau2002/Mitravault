@@ -258,7 +258,7 @@ variable "container_image_client" {
 variable "health_check_path" {
   description = "Health check path for ALB target groups"
   type        = string
-  default     = "/health"
+  default     = "/actuator/health"
 }
 
 variable "ecs_log_retention_days" {
