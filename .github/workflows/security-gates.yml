@@ -15,5 +15,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Security placeholder
-        run: echo "Run GitGuardian / Sonar / Checkov / dependency checks here"
+      - name: GitGuardian Secret Scan
+        uses: GitGuardian/ggshield/actions/secret@v1.37.0
+        env:
+          GITGUARDIAN_API_KEY: ${{ secrets.GITGUARDIAN_API_KEY }}
