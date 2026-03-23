@@ -796,6 +796,7 @@ resource "aws_ecs_service" "account_primary" {
   desired_count        = 1
   launch_type          = "FARGATE"
   force_new_deployment = true # Ensures task replacement on task definition revision change
+  health_check_grace_period_seconds = 120
 
   network_configuration {
     subnets          = [var.private_app_subnet_1_id] # AZ-1a only
@@ -825,6 +826,7 @@ resource "aws_ecs_service" "account_secondary" {
   desired_count        = 1
   launch_type          = "FARGATE"
   force_new_deployment = true
+  health_check_grace_period_seconds = 120
 
   network_configuration {
     subnets          = [var.private_app_subnet_2_id] # AZ-1b only
@@ -854,6 +856,7 @@ resource "aws_ecs_service" "client_primary" {
   desired_count        = 1
   launch_type          = "FARGATE"
   force_new_deployment = true
+  health_check_grace_period_seconds = 120
 
   network_configuration {
     subnets          = [var.private_app_subnet_1_id] # AZ-1a only
@@ -883,6 +886,7 @@ resource "aws_ecs_service" "client_secondary" {
   desired_count        = 1
   launch_type          = "FARGATE"
   force_new_deployment = true
+  health_check_grace_period_seconds = 120
 
   network_configuration {
     subnets          = [var.private_app_subnet_2_id] # AZ-1b only

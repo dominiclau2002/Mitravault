@@ -40,7 +40,7 @@ ecs_task_cpu             = 256   # 0.25 vCPU (dev); 1024+ for prod
 ecs_task_memory          = 512   # MiB; must be compatible with cpu
 container_image_account  = "public.ecr.aws/docker/library/httpd:2.4" # Replace with ECR image
 container_image_client   = "public.ecr.aws/docker/library/httpd:2.4" # Replace with ECR image
-health_check_path        = "/health"
+health_check_path        = "/actuator/health"
 ecs_log_retention_days   = 30  # Dev: 30 days (cost savings). Prod: set 365 (CKV_AWS_338 compliance baseline)
 alb_deletion_protection  = false # Set true for prod
 
