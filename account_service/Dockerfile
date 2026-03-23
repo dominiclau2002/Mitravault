@@ -3,7 +3,7 @@ FROM eclipse-temurin:21-jdk-ubi9-minimal
 COPY / /usr/src/account-service
 WORKDIR /usr/src/account-service
 
-RUN ./gradlew clean bootJar
+RUN chmod +x gradlew && ./gradlew clean bootJar --no-daemon
 
 EXPOSE 8080
 

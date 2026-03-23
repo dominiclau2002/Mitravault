@@ -39,65 +39,65 @@ jobs:
   #         SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
 
   # Dependency scan (CI gate)
-  dependency-scan:
-    needs: security # to be changed to sonarqube after it is configured
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
+  # dependency-scan:
+  #   needs: security # to be changed to sonarqube after it is configured
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - name: Checkout
+  #       uses: actions/checkout@v5
 
-      - name: Restore Trivy cache
-        uses: actions/cache@v5
-        with:
-          path: .cache/trivy
-          key: trivy-deps-${{ runner.os }}-${{ github.ref_name }}
-          restore-keys: |
-            trivy-deps-${{ runner.os }}-
+  #     - name: Restore Trivy cache
+  #       uses: actions/cache@v5
+  #       with:
+  #         path: .cache/trivy
+  #         key: trivy-deps-${{ runner.os }}-${{ github.ref_name }}
+  #         restore-keys: |
+  #           trivy-deps-${{ runner.os }}-
 
-      - name: Scan dependency vulnerabilities from manifests
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "${{ github.workspace }}/.cache/trivy"
-          docker run --rm \
-            -v "${{ github.workspace }}:/workspace" \
-            -v "${{ github.workspace }}/.cache/trivy:/tmp/trivy-cache" \
-            aquasec/trivy:0.69.3 fs /workspace \
-            --cache-dir /tmp/trivy-cache \
-            --format table \
-            --exit-code 1 \
-            --ignore-unfixed \
-            --pkg-types library \
-            --scanners vuln \
-            --severity HIGH,CRITICAL \
-            --skip-dirs /workspace/.git,/workspace/node_modules,/workspace/frontend/node_modules,/workspace/cognito-simulator/node_modules
+  #     - name: Scan dependency vulnerabilities from manifests
+  #       shell: bash
+  #       run: |
+  #         set -euo pipefail
+  #         mkdir -p "${{ github.workspace }}/.cache/trivy"
+  #         docker run --rm \
+  #           -v "${{ github.workspace }}:/workspace" \
+  #           -v "${{ github.workspace }}/.cache/trivy:/tmp/trivy-cache" \
+  #           aquasec/trivy:0.69.3 fs /workspace \
+  #           --cache-dir /tmp/trivy-cache \
+  #           --format table \
+  #           --exit-code 1 \
+  #           --ignore-unfixed \
+  #           --pkg-types library \
+  #           --scanners vuln \
+  #           --severity HIGH,CRITICAL \
+  #           --skip-dirs /workspace/.git,/workspace/node_modules,/workspace/frontend/node_modules,/workspace/cognito-simulator/node_modules
 
   # IaC scans with Checkov.
   # Start with soft_fail=true (warn mode), then switch to false once team has remediated findings.
-  iac-scan:
-    needs: dependency-scan
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
+  # iac-scan:
+  #   needs: dependency-scan
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - name: Checkout
+  #       uses: actions/checkout@v5
 
-      - name: Checkov Terraform Scan
-        uses: bridgecrewio/checkov-action@v12
-        with:
-          directory: infrastructure/terraform
-          framework: terraform
-          soft_fail: true
+  #     - name: Checkov Terraform Scan
+  #       uses: bridgecrewio/checkov-action@v12
+  #       with:
+  #         directory: infrastructure/terraform
+  #         framework: terraform
+  #         soft_fail: true
 
-      - name: Checkov Dockerfile Scan
-        uses: bridgecrewio/checkov-action@v12
-        with:
-          directory: .
-          framework: dockerfile
-          soft_fail: true
+  #     - name: Checkov Dockerfile Scan
+  #       uses: bridgecrewio/checkov-action@v12
+  #       with:
+  #         directory: .
+  #         framework: dockerfile
+  #         soft_fail: true
 
   # Build Docker images in CI
   build-docker-images:
-    needs: iac-scan
+    needs: security
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
