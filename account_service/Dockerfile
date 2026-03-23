@@ -7,4 +7,4 @@ RUN ./gradlew clean bootJar
 
 EXPOSE 8080
 
-CMD ["java", "-jar", "build/libs/account-service.jar"]
+CMD ["sh", "-c", "java -jar build/libs/*.jar"]

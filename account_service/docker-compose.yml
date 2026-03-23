@@ -19,7 +19,7 @@ services:
   account-service:
     build:
       context: .
-      dockerfile: Dockerfile.dev
+      dockerfile: Dockerfile
     image: account_service:latest
     container_name: account-service
     ports:
