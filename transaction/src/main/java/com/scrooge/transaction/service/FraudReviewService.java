@@ -91,14 +91,14 @@ public class FraudReviewService {
             riskLevel = computeRiskLevel(t.getRiskScore()).name();
         }
         return PendingResponse.builder()
-                .id(t.getId())
+                .id(t.getTransactionId())
                 .clientId(t.getClientId())
                 .type(t.getType())
                 .amount(t.getAmount())
                 .date(t.getDate())
                 .status(t.getStatus())
                 .country(t.getCountry())
-                .createdAt(t.getCreatedAt())
+                .createdAt(t.getTimestamp())
                 .riskScore(t.getRiskScore())
                 .riskLevel(riskLevel)
                 .triggeredSignals(t.getTriggeredSignals())

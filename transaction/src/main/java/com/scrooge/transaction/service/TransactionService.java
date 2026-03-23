@@ -23,18 +23,18 @@ public class TransactionService {
 
     public Response createTransaction(CreateRequest request) {
         var transaction = Transaction.builder()
-                .id(UUID.randomUUID().toString())
+                .transactionId(UUID.randomUUID().toString())
                 .clientId(request.getClientId())
                 .type(request.getType())
                 .amount(request.getAmount())
                 .date(request.getDate())
                 .status(request.getStatus())
-                .createdAt(Instant.now().toEpochMilli())
+                .timestamp(Instant.now().toEpochMilli())
                 .country(StringUtils.hasText(request.getCountry()) ? request.getCountry() : "SG")
                 .build();
 
         transactionRepository.save(transaction);
-        log.info("Created transaction id={} for clientId={}", transaction.getId(), transaction.getClientId());
+        log.info("Created transaction id={} for clientId={}", transaction.getTransactionId(), transaction.getClientId());
         return toResponse(transaction);
     }
 
@@ -60,14 +60,14 @@ public class TransactionService {
 
     public Response toResponse(Transaction t) {
         return Response.builder()
-                .id(t.getId())
+                .id(t.getTransactionId())
                 .clientId(t.getClientId())
                 .type(t.getType())
                 .amount(t.getAmount())
                 .date(t.getDate())
                 .status(t.getStatus())
                 .country(t.getCountry())
-                .createdAt(t.getCreatedAt())
+                .createdAt(t.getTimestamp())
                 .riskScore(t.getRiskScore())
                 .triggeredSignals(t.getTriggeredSignals())
                 .build();
