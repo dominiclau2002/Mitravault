@@ -1046,6 +1046,16 @@ data "aws_iam_policy_document" "ecs_execution_policy_account" {
     actions   = ["secretsmanager:GetSecretValue"]
     resources = ["arn:aws:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:${local.secrets_prefix_account}/*"]
   }
+
+  statement {
+    sid    = "KMSDecryptSecretsManager"
+    effect = "Allow"
+    actions = [
+      "kms:Decrypt",
+      "kms:DescribeKey",
+    ]
+    resources = [aws_kms_key.secrets_manager.arn]
+  }
 }
 
 resource "aws_iam_policy" "ecs_execution_policy_account" {
@@ -1106,6 +1116,16 @@ data "aws_iam_policy_document" "ecs_execution_policy_client" {
     effect    = "Allow"
     actions   = ["secretsmanager:GetSecretValue"]
     resources = ["arn:aws:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:${local.secrets_prefix_client}/*"]
+  }
+
+  statement {
+    sid    = "KMSDecryptSecretsManager"
+    effect = "Allow"
+    actions = [
+      "kms:Decrypt",
+      "kms:DescribeKey",
+    ]
+    resources = [aws_kms_key.secrets_manager.arn]
   }
 }
 

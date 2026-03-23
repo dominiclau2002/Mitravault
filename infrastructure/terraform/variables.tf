@@ -243,17 +243,6 @@ variable "s3_processed_prefix" {
   default     = "transactions/processed/"
 }
 
-variable "sftp_transfer_user_name" {
-  description = "SFTP username for the Transfer Family user (external system connects with this)"
-  type        = string
-  default     = "bankupload"
-}
-
-variable "sftp_user_ssh_public_key" {
-  description = "SSH public key for the Transfer Family SFTP user (ssh-rsa AAAA... format). Set in terraform.tfvars."
-  type        = string
-  sensitive   = true
-}
 
 # =============================================================================
 # Phase 9: Frontend & CDN Variables
