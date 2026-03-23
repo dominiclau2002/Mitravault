@@ -1,0 +1,127 @@
+name: Deploy ECS
+
+on:
+  workflow_run:
+    workflows: ["Security Gates"]
+    types: [completed]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy-ecs:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Build image URIs from ECR + commit SHA
+        id: images
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+          REGISTRY="${ACCOUNT_ID}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com"
+          SHA="${{ github.event.workflow_run.head_sha }}"
+
+          echo "client_image=${REGISTRY}/${{ vars.ECR_REPO_CLIENT_SERVICE }}:${SHA}" >> "$GITHUB_OUTPUT"
+          echo "account_image=${REGISTRY}/${{ vars.ECR_REPO_ACCOUNT_SERVICE }}:${SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare account task definition revision
+        id: account-taskdef
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws ecs describe-task-definition \
+            --task-definition "${{ vars.ECS_TASKDEF_ACCOUNT_FAMILY }}" \
+            --query taskDefinition > account-base.json
+
+          jq \
+            --arg IMAGE "${{ steps.images.outputs.account_image }}" \
+            '.containerDefinitions |= map(
+              if .name == "account-service" then .image = $IMAGE else . end
+            )
+            | del(
+              .taskDefinitionArn,
+              .revision,
+              .status,
+              .requiresAttributes,
+              .compatibilities,
+              .registeredAt,
+              .registeredBy
+            )' account-base.json > account-new.json
+
+          ACCOUNT_TASKDEF_ARN="$(aws ecs register-task-definition --cli-input-json file://account-new.json --query taskDefinition.taskDefinitionArn --output text)"
+          echo "arn=${ACCOUNT_TASKDEF_ARN}" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare client task definition revision
+        id: client-taskdef
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws ecs describe-task-definition \
+            --task-definition "${{ vars.ECS_TASKDEF_CLIENT_FAMILY }}" \
+            --query taskDefinition > client-base.json
+
+          jq \
+            --arg IMAGE "${{ steps.images.outputs.client_image }}" \
+            '.containerDefinitions |= map(
+              if .name == "client-service" then .image = $IMAGE else . end
+            )
+            | del(
+              .taskDefinitionArn,
+              .revision,
+              .status,
+              .requiresAttributes,
+              .compatibilities,
+              .registeredAt,
+              .registeredBy
+            )' client-base.json > client-new.json
+
+          CLIENT_TASKDEF_ARN="$(aws ecs register-task-definition --cli-input-json file://client-new.json --query taskDefinition.taskDefinitionArn --output text)"
+          echo "arn=${CLIENT_TASKDEF_ARN}" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy account services (primary + secondary)
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws ecs update-service \
+            --cluster "${{ vars.ECS_CLUSTER_NAME }}" \
+            --service "${{ vars.ECS_SERVICE_ACCOUNT_PRIMARY }}" \
+            --task-definition "${{ steps.account-taskdef.outputs.arn }}"
+
+          aws ecs update-service \
+            --cluster "${{ vars.ECS_CLUSTER_NAME }}" \
+            --service "${{ vars.ECS_SERVICE_ACCOUNT_SECONDARY }}" \
+            --task-definition "${{ steps.account-taskdef.outputs.arn }}"
+
+      - name: Deploy client services (primary + secondary)
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws ecs update-service \
+            --cluster "${{ vars.ECS_CLUSTER_NAME }}" \
+            --service "${{ vars.ECS_SERVICE_CLIENT_PRIMARY }}" \
+            --task-definition "${{ steps.client-taskdef.outputs.arn }}"
+
+          aws ecs update-service \
+            --cluster "${{ vars.ECS_CLUSTER_NAME }}" \
+            --service "${{ vars.ECS_SERVICE_CLIENT_SECONDARY }}" \
+            --task-definition "${{ steps.client-taskdef.outputs.arn }}"
+
+      - name: Wait for ECS services to become stable
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws ecs wait services-stable \
+            --cluster "${{ vars.ECS_CLUSTER_NAME }}" \
+            --services \
+              "${{ vars.ECS_SERVICE_ACCOUNT_PRIMARY }}" \
+              "${{ vars.ECS_SERVICE_ACCOUNT_SECONDARY }}" \
+              "${{ vars.ECS_SERVICE_CLIENT_PRIMARY }}" \
+              "${{ vars.ECS_SERVICE_CLIENT_SECONDARY }}"
