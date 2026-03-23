@@ -490,16 +490,3 @@ output "sns_alarms_topic_arn" {
   value       = module.monitoring.sns_alarms_topic_arn
 }
 
-# =============================================================================
-# SFTP Pipeline Outputs
-# =============================================================================
-
-output "sftp_transfer_server_endpoint" {
-  description = "Transfer Family SFTP endpoint hostname  -  external systems connect here (e.g. sftp bankupload@<endpoint>)"
-  value       = module.sftp_pipeline.transfer_server_endpoint
-}
-
-output "sftp_transfer_user_name" {
-  description = "SFTP username configured on the Transfer Family server"
-  value       = module.sftp_pipeline.transfer_user_name
-}
