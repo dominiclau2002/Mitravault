@@ -51,7 +51,7 @@ public final class AnomalyDetector {
             if (isZScoreAnomaly(incoming, baseline)) {
                 signals.add(FraudSignal.Z_SCORE);
                 LOG.info(() -> "Z-score anomaly for clientId=" + incoming.getClientId()
-                        + " txId=" + incoming.getId());
+                        + " txId=" + incoming.getTransactionId());
             }
 
             if (isVelocityAnomaly(baseline)) {
@@ -100,7 +100,7 @@ public final class AnomalyDetector {
         double z = Math.abs((incomingAmount - mean) / stddev);
 
         LOG.fine(() -> String.format("Z-score=%.2f (mean=%.2f stddev=%.2f) for txId=%s",
-                z, mean, stddev, incoming.getId()));
+                z, mean, stddev, incoming.getTransactionId()));
 
         return z > Z_SCORE_THRESHOLD;
     }
@@ -113,7 +113,7 @@ public final class AnomalyDetector {
         long oneHourAgoMs = Instant.now().minusSeconds(3600).toEpochMilli();
 
         long recentCount = baseline.stream()
-                .filter(t -> t.getCreatedAt() != null && t.getCreatedAt() >= oneHourAgoMs)
+                .filter(t -> t.getTimestamp() != null && t.getTimestamp() >= oneHourAgoMs)
                 .count();
 
         LOG.fine(() -> "Velocity count in last hour: " + recentCount);

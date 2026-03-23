@@ -72,13 +72,13 @@ public class SqsFraudQueue {
         if (stubMode) {
             LOG.info(() -> String.format(
                     "[STUB] Would enqueue to SQS — txId=%s riskScore=%d signals=%s",
-                    transaction.getId(), riskScore, signals));
+                    transaction.getTransactionId(), riskScore, signals));
             return "STUB";
         }
 
         try {
             String body = mapper.writeValueAsString(Map.of(
-                    "transactionId", transaction.getId(),
+                    "transactionId", transaction.getTransactionId(),
                     "clientId",      transaction.getClientId(),
                     "riskScore",     riskScore,
                     "signals",       signals != null ? signals : ""
@@ -90,11 +90,11 @@ public class SqsFraudQueue {
                     .build());
 
             LOG.info(() -> String.format("Enqueued txId=%s to SQS messageId=%s",
-                    transaction.getId(), result.messageId()));
+                    transaction.getTransactionId(), result.messageId()));
             return result.messageId();
 
         } catch (Exception ex) {
-            LOG.log(Level.SEVERE, ex, () -> "Failed to enqueue txId=" + transaction.getId());
+            LOG.log(Level.SEVERE, ex, () -> "Failed to enqueue txId=" + transaction.getTransactionId());
             return null;
         }
     }

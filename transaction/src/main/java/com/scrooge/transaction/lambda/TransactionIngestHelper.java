@@ -22,19 +22,19 @@ import java.util.logging.Logger;
  * Shared CSV → DynamoDB ingestion logic.
  *
  * <p>Expected CSV columns: transactionId (optional), clientId, type, amount, date, status, country (optional)
- * <p>Attribute names match {@code TransactionRepository} exactly.
+ * <p>Attribute names match the live DynamoDB table schema exactly.
  */
 final class TransactionIngestHelper {
 
     private static final Logger LOG = Logger.getLogger(TransactionIngestHelper.class.getName());
 
-    private static final String ATTR_ID               = "id";
-    private static final String ATTR_CLIENT_ID        = "clientId";
+    private static final String ATTR_ID               = "transaction_id";
+    private static final String ATTR_CLIENT_ID        = "client_id";
     private static final String ATTR_TYPE             = "type";
     private static final String ATTR_AMOUNT           = "amount";
     private static final String ATTR_DATE             = "date";
     private static final String ATTR_STATUS           = "status";
-    private static final String ATTR_CREATED_AT       = "createdAt";
+    private static final String ATTR_TIMESTAMP        = "timestamp";
     private static final String ATTR_COUNTRY          = "country";
 
     private TransactionIngestHelper() {}
@@ -96,14 +96,14 @@ final class TransactionIngestHelper {
                             : "SG";  // default to Singapore
 
                     Map<String, AttributeValue> item = new HashMap<>();
-                    item.put(ATTR_ID,         AttributeValue.fromS(id));
-                    item.put(ATTR_CLIENT_ID,  AttributeValue.fromS(cols[colClientId].trim()));
-                    item.put(ATTR_TYPE,       AttributeValue.fromS(normalizeType(cols[colType].trim()).name()));
-                    item.put(ATTR_AMOUNT,     AttributeValue.fromN(new BigDecimal(cols[colAmount].trim()).toPlainString()));
-                    item.put(ATTR_DATE,       AttributeValue.fromS(LocalDate.parse(cols[colDate].trim()).toString()));
-                    item.put(ATTR_STATUS,     AttributeValue.fromS(normalizeStatus(cols[colStatus].trim()).name()));
-                    item.put(ATTR_CREATED_AT, AttributeValue.fromN(String.valueOf(Instant.now().toEpochMilli())));
-                    item.put(ATTR_COUNTRY,    AttributeValue.fromS(country));
+                    item.put(ATTR_ID,        AttributeValue.fromS(id));
+                    item.put(ATTR_CLIENT_ID, AttributeValue.fromS(cols[colClientId].trim()));
+                    item.put(ATTR_TYPE,      AttributeValue.fromS(normalizeType(cols[colType].trim()).name()));
+                    item.put(ATTR_AMOUNT,    AttributeValue.fromN(new BigDecimal(cols[colAmount].trim()).toPlainString()));
+                    item.put(ATTR_DATE,      AttributeValue.fromS(LocalDate.parse(cols[colDate].trim()).toString()));
+                    item.put(ATTR_STATUS,    AttributeValue.fromS(normalizeStatus(cols[colStatus].trim()).name()));
+                    item.put(ATTR_TIMESTAMP, AttributeValue.fromS(String.valueOf(Instant.now().toEpochMilli())));
+                    item.put(ATTR_COUNTRY,   AttributeValue.fromS(country));
 
                     dynamo.putItem(PutItemRequest.builder().tableName(tableName).item(item).build());
                     written++;
@@ -148,13 +148,13 @@ final class TransactionIngestHelper {
                 : "SG";
 
         return Transaction.builder()
-                .id(id)
+                .transactionId(id)
                 .clientId(cols[colClientId].trim())
                 .type(normalizeType(cols[colType].trim()))
                 .amount(new BigDecimal(cols[colAmount].trim()))
                 .date(LocalDate.parse(cols[colDate].trim()))
                 .status(normalizeStatus(cols[colStatus].trim()))
-                .createdAt(Instant.now().toEpochMilli())
+                .timestamp(Instant.now().toEpochMilli())
                 .country(country)
                 .build();
     }

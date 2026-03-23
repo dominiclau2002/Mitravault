@@ -14,15 +14,15 @@ import java.time.LocalDate;
 @AllArgsConstructor
 public class Transaction {
 
-    private String id;
+    private String transactionId;
     private String clientId;
     private TransactionType type;
     private BigDecimal amount;
     private LocalDate date;
     private TransactionStatus status;
 
-    /** Epoch milliseconds — used as the sort key on ClientTimeIndex GSI. */
-    private Long createdAt;
+    /** Epoch milliseconds — sort key on the main table and on ClientTimeIndex GSI. */
+    private Long timestamp;
 
     /**
      * ISO 3166-1 alpha-2 country code (e.g. "SG", "US").
@@ -35,7 +35,7 @@ public class Transaction {
     /** Risk score 0–100 assigned by anomaly detection. Null until evaluated. */
     private Integer riskScore;
 
-    /** Comma-separated triggered signals, e.g. "Z_SCORE,VELOCITY". Null until evaluated. */
+    /** Comma-separated trigger signals, e.g. "Z_SCORE,VELOCITY". Null until evaluated. */
     private String triggeredSignals;
 
     public enum TransactionType {
