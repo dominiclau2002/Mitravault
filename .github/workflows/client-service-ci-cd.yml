@@ -113,6 +113,8 @@ jobs:
         run: cp .env.example .env
 
       - name: Start integration dependencies
+        env:
+          DB_PASS: localdev
         run: docker compose up -d localstack
 
       - name: Run integration tests
@@ -120,6 +122,8 @@ jobs:
 
       - name: Stop integration dependencies
         if: always()
+        env:
+          DB_PASS: localdev
         run: docker compose down
 
   build:
