@@ -138,6 +138,11 @@ variable "lambda_sftp_fetch_jar_path" {
   type        = string
 }
 
+variable "lambda_anomaly_detection_jar_path" {
+  description = "Path to the built Java fat JAR for the Anomaly Detection Lambda (e.g. lambda-artifacts/transaction-service-lambda.jar)"
+  type        = string
+}
+
 variable "s3_incoming_prefix" {
   description = "S3 prefix under the SFTP bucket where new CSV files are uploaded (e.g. transactions/incoming/)"
   type        = string
