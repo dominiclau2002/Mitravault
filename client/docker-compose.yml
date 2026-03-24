@@ -110,7 +110,7 @@ services:
       AWS_SECRET_ACCESS_KEY: test
       AWS_REGION: ap-southeast-1
       SPRING_PROFILES_ACTIVE: dev
-      CACHE_TYPE: ${CACHE_TYPE:-none}
+      CACHE_TYPE: ${CACHE_TYPE:-redis}
       MAIL_HOST: mailhog
       MAIL_PORT: 1025
       CLIENT_CACHE_TTL: ${CLIENT_CACHE_TTL:-300s}
