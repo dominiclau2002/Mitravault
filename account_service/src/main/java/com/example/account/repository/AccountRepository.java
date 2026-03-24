@@ -103,13 +103,6 @@ public class AccountRepository {
     @Autowired
     public AccountRepository(DynamoDbClient ddb) {
         this.ddb = ddb;
-        
-        // Table is managed by Terraform — do not attempt to create it.
-        // Fail fast with a clear error if the table doesn't exist rather than trying to recreate it.
-        if (!checkUserTableExists()) {
-            throw new IllegalStateException("DynamoDB table '" + TABLE_NAME + "' not found. " +
-                "Ensure DYNAMODB_TABLE_ACCOUNTS is set correctly and the table exists.");
-        }
     }
 
        public String createTable() {
