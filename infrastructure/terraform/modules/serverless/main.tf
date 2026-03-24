@@ -382,12 +382,21 @@ resource "aws_lambda_function" "sftp_fetch" {
 # Upload anomaly detection JAR to S3 before Lambda deployment.
 # Direct upload to Lambda is capped at ~70 MB; the fat JAR exceeds this limit.
 # Uses the existing SFTP bucket under a lambda-artifacts/ prefix.
+#
+# lifecycle.ignore_changes: teammates who don't have the JAR locally should not
+# trigger a destroy or re-upload. count is always 1 so the resource is never
+# destroyed just because the local file is absent. To force a re-deploy after
+# a code change, run:
+#   terraform apply -replace=module.serverless.aws_s3_object.lambda_anomaly_detection_jar[0]
 resource "aws_s3_object" "lambda_anomaly_detection_jar" {
-  count  = fileexists(var.lambda_anomaly_detection_jar_path) ? 1 : 0
   bucket = var.s3_sftp_bucket_name
   key    = "lambda-artifacts/anomaly-detection-lambda.jar"
   source = var.lambda_anomaly_detection_jar_path
   etag   = filemd5(var.lambda_anomaly_detection_jar_path)
+
+  lifecycle {
+    ignore_changes = [source, etag]
+  }
 }
 
 # Anomaly Detection Lambda  -  receives transaction-for-review events from EventBridge,
@@ -403,12 +412,12 @@ resource "aws_lambda_function" "anomaly_detection" {
   runtime = "java17"
   handler = "com.scrooge.transaction.lambda.FraudDetectionHandler::handleRequest"
 
-  # Deploy from S3 when JAR exists (exceeds Lambda's 70 MB direct-upload limit);
-  # fall back to the placeholder zip during bootstrapping before JAR is built.
-  s3_bucket        = fileexists(var.lambda_anomaly_detection_jar_path) ? var.s3_sftp_bucket_name : null
-  s3_key           = fileexists(var.lambda_anomaly_detection_jar_path) ? "lambda-artifacts/anomaly-detection-lambda.jar" : null
-  filename         = fileexists(var.lambda_anomaly_detection_jar_path) ? null : data.archive_file.lambda_placeholder.output_path
-  source_code_hash = try(filebase64sha256(var.lambda_anomaly_detection_jar_path), data.archive_file.lambda_placeholder.output_base64sha256)
+  # Always deploy from S3 (JAR exceeds Lambda's 70 MB direct-upload limit).
+  # source_code_hash ignored so teammates without the JAR don't revert the
+  # deployed code back to the placeholder on their next apply.
+  s3_bucket        = var.s3_sftp_bucket_name
+  s3_key           = "lambda-artifacts/anomaly-detection-lambda.jar"
+  source_code_hash = try(filebase64sha256(var.lambda_anomaly_detection_jar_path), null)
   publish          = true
 
   # 60 s  -  Java cold start + multiple DynamoDB reads + SQS write
@@ -423,6 +432,10 @@ resource "aws_lambda_function" "anomaly_detection" {
       DYNAMODB_TABLE_TRANSACTIONS      = var.dynamodb_table_transactions_name
       SQS_QUEUE_FRAUD_NOTIFICATION_URL = aws_sqs_queue.fraud_notification.url
     }
+  }
+
+  lifecycle {
+    ignore_changes = [source_code_hash]
   }
 
   depends_on = [aws_cloudwatch_log_group.lambda_anomaly, aws_s3_object.lambda_anomaly_detection_jar]
