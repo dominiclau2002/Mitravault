@@ -789,8 +789,9 @@ resource "aws_ecs_task_definition" "client" {
 # target group per service  -  the ALB distributes requests across all healthy
 # tasks regardless of AZ.
 #
-# desired_count = 1 per service instance is intentional for dev; scale up
-# via tfvars or autoscaling policy in prod.
+# desired_count = 0 so services start stopped after every terraform apply.
+# Scale up manually via CLI when ready to test. lifecycle ignore_changes
+# prevents Terraform from resetting desired_count after autoscaling or manual changes.
 #
 # depends_on = [aws_lb_listener.http] ensures the listener and its default
 # action exist before ECS attempts to register targets. Without this, the
@@ -802,7 +803,7 @@ resource "aws_ecs_service" "account_primary" {
   name                 = "${var.project_name}-${var.environment}-account-primary"
   cluster              = aws_ecs_cluster.main.id
   task_definition      = aws_ecs_task_definition.account.arn
-  desired_count        = 1
+  desired_count        = 0
   launch_type          = "FARGATE"
   force_new_deployment = true # Ensures task replacement on task definition revision change
   health_check_grace_period_seconds = 120
@@ -821,6 +822,10 @@ resource "aws_ecs_service" "account_primary" {
 
   depends_on = [aws_lb_listener.http, aws_lb_listener.https] # HTTP always; HTTPS when domain configured
 
+  lifecycle {
+    ignore_changes = [desired_count] # controlled manually or by autoscaling after initial deploy
+  }
+
   tags = {
     Name      = "${var.project_name}-${var.environment}-account-primary"
     Component = "ecs-service"
@@ -832,7 +837,7 @@ resource "aws_ecs_service" "account_secondary" {
   name                 = "${var.project_name}-${var.environment}-account-secondary"
   cluster              = aws_ecs_cluster.main.id
   task_definition      = aws_ecs_task_definition.account.arn
-  desired_count        = 1
+  desired_count        = 0
   launch_type          = "FARGATE"
   force_new_deployment = true
   health_check_grace_period_seconds = 120
@@ -851,6 +856,10 @@ resource "aws_ecs_service" "account_secondary" {
 
   depends_on = [aws_lb_listener.http, aws_lb_listener.https]
 
+  lifecycle {
+    ignore_changes = [desired_count]
+  }
+
   tags = {
     Name      = "${var.project_name}-${var.environment}-account-secondary"
     Component = "ecs-service"
@@ -862,7 +871,7 @@ resource "aws_ecs_service" "client_primary" {
   name                 = "${var.project_name}-${var.environment}-client-primary"
   cluster              = aws_ecs_cluster.main.id
   task_definition      = aws_ecs_task_definition.client.arn
-  desired_count        = 1
+  desired_count        = 0
   launch_type          = "FARGATE"
   force_new_deployment = true
   health_check_grace_period_seconds = 120
@@ -881,6 +890,10 @@ resource "aws_ecs_service" "client_primary" {
 
   depends_on = [aws_lb_listener.http, aws_lb_listener.https]
 
+  lifecycle {
+    ignore_changes = [desired_count]
+  }
+
   tags = {
     Name      = "${var.project_name}-${var.environment}-client-primary"
     Component = "ecs-service"
@@ -892,7 +905,7 @@ resource "aws_ecs_service" "client_secondary" {
   name                 = "${var.project_name}-${var.environment}-client-secondary"
   cluster              = aws_ecs_cluster.main.id
   task_definition      = aws_ecs_task_definition.client.arn
-  desired_count        = 1
+  desired_count        = 0
   launch_type          = "FARGATE"
   force_new_deployment = true
   health_check_grace_period_seconds = 120
@@ -910,6 +923,10 @@ resource "aws_ecs_service" "client_secondary" {
   }
 
   depends_on = [aws_lb_listener.http, aws_lb_listener.https]
+
+  lifecycle {
+    ignore_changes = [desired_count]
+  }
 
   tags = {
     Name      = "${var.project_name}-${var.environment}-client-secondary"
