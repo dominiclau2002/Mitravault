@@ -38,11 +38,13 @@ const sha256Base64Url = async (value) => {
 };
 
 const mapCognitoGroupToRole = (group) => {
-  if (group === 'AGENT') {
+  const normalizedGroup = String(group || '').trim().toUpperCase();
+
+  if (normalizedGroup === 'AGENT') {
     return ROLES.AGENT;
   }
 
-  if (group === 'ADMIN') {
+  if (normalizedGroup === 'ADMIN') {
     return ROLES.ADMIN;
   }
 
@@ -92,6 +94,12 @@ export const getCognitoUserFromTokens = ({ accessToken, idToken }) => {
   if (!id) {
     throw createServiceError('Cognito token is missing sub claim.', 401);
   }
+
+  console.info('[Auth] Cognito role resolved', {
+    groups,
+    resolvedRole: role,
+    subject: id,
+  });
 
   return {
     id,
