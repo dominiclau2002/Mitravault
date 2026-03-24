@@ -1,7 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import PageShell from '../components/layout/PageShell';
-import Card from '../components/common/Card';
-import Badge from '../components/common/Badge';
 import Alert from '../components/feedback/Alert';
 import UserListTable from '../features/users/UserListTable';
 import CreateUserModal from '../features/users/CreateUserModal';
@@ -17,15 +14,8 @@ import {
   updateUser,
 } from '../services/userService';
 
-const initialFilters = {
-  search: '',
-  status: 'all',
-  role: 'all',
-};
-
 function AdminUsersPage() {
   const [users, setUsers] = useState([]);
-  const [filters, setFilters] = useState(initialFilters);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState('');
@@ -35,9 +25,9 @@ function AdminUsersPage() {
   const [resetPasswordTarget, setResetPasswordTarget] = useState(null);
 
   const fetchUsers = useCallback(async () => {
-    const response = await listUsers(filters);
+    const response = await listUsers();
     setUsers(response.items);
-  }, [filters]);
+  }, []);
 
   const loadPage = useCallback(async () => {
     setLoading(true);
@@ -82,36 +72,41 @@ function AdminUsersPage() {
   };
 
   return (
-    <PageShell title="User Management" subtitle="Create, update, disable users, and reset credentials.">
+    <div className="space-y-4 p-4">
       <Alert tone="danger" message={error} />
 
-      <Card
-        title="Manage Accounts"
-        subtitle="Search, filter, and administer platform users."
-        actions={<Badge label={loading ? 'Loading' : `${users.length} records`} variant="info" />}
-      >
-        <UserListTable
-          users={users}
-          loading={loading}
-          actionLoading={actionLoading}
-          filters={filters}
-          onFilterChange={(field, value) => {
-            setFilters((prev) => ({ ...prev, [field]: value }));
-          }}
-          onCreateUser={() => setCreateOpen(true)}
-          onEdit={(user) => setEditingUser(user)}
-          onDisable={(user) => setDisableUserTarget(user)}
-          onEnable={(user) => runUserAction(() => enableUser(user.id))}
-          onResetPassword={(user) => setResetPasswordTarget(user)}
-        />
-      </Card>
+      <section className="min-h-[calc(100vh-112px)] overflow-hidden">
+        <header className="border-b border-crm-border px-4 py-4 sm:px-5">
+          <h1 className="text-3xl font-semibold text-crm-text">User Management</h1>
+        </header>
+
+        <div className="space-y-6 p-4 sm:p-5">
+          <UserListTable
+            users={users}
+            loading={loading}
+            actionLoading={actionLoading}
+            onCreateUser={() => setCreateOpen(true)}
+            onEdit={(user) => setEditingUser(user)}
+            onDisable={(user) => setDisableUserTarget(user)}
+            onEnable={(user) => runUserAction(() => enableUser(user.id))}
+            onResetPassword={(user) => setResetPasswordTarget(user)}
+          />
+        </div>
+      </section>
 
       <CreateUserModal
         isOpen={createOpen}
         onClose={() => setCreateOpen(false)}
         loading={actionLoading}
         onSubmit={async (payload) => {
-          await runUserAction(() => createUser(payload), () => setCreateOpen(false));
+          const result = await runUserAction(
+            () => createUser(payload),
+            () => setCreateOpen(false)
+          );
+
+          if (!result) {
+            throw new Error('Failed to create user.');
+          }
         }}
       />
 
@@ -121,7 +116,10 @@ function AdminUsersPage() {
         loading={actionLoading}
         onClose={() => setEditingUser(null)}
         onSubmit={async (payload) => {
-          await runUserAction(() => updateUser(editingUser.id, payload), () => setEditingUser(null));
+          await runUserAction(
+            () => updateUser(editingUser.id, payload),
+            () => setEditingUser(null)
+          );
         }}
       />
 
@@ -131,7 +129,10 @@ function AdminUsersPage() {
         loading={actionLoading}
         onClose={() => setDisableUserTarget(null)}
         onConfirm={async () => {
-          await runUserAction(() => disableUser(disableUserTarget.id), () => setDisableUserTarget(null));
+          await runUserAction(
+            () => disableUser(disableUserTarget.id),
+            () => setDisableUserTarget(null)
+          );
         }}
       />
 
@@ -143,9 +144,11 @@ function AdminUsersPage() {
           setResetPasswordTarget(null);
           refreshUsersOnly();
         }}
-        onConfirm={(newPassword) => runUserAction(() => resetPassword(resetPasswordTarget.id, newPassword))}
+        onConfirm={(newPassword) =>
+          runUserAction(() => resetPassword(resetPasswordTarget.id, newPassword))
+        }
       />
-    </PageShell>
+    </div>
   );
 }
 
