@@ -27,7 +27,7 @@ services:
         condition: service_healthy
 
   localstack:
-    image: localstack/localstack
+    image: localstack/localstack@sha256:d2cd915054d149c8d8c656448295b80e3a5fd59d0841560a793d4f5cff5da666
     container_name: scrooge-localstack
     ports:
       - "4566:4566"
