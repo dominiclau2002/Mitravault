@@ -27,4 +27,8 @@ public class DynamoDbProperties{
 
     public boolean isTesting() { return testing; }
     public void setTesting(boolean testing) { this.testing = testing; }
+
+    private String region;
+    public String getRegion() { return region; }
+    public void setRegion(String region) { this.region = region; }
 }

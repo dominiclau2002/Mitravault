@@ -60,5 +60,5 @@ alarm_email = "" # Empty = no email subscription; set "ops@example.com" to enabl
 cost_center                  = "CS301"
 created_date                 = "2026-02-21"
 dynamodb_deletion_protection = false
-ecs_min_capacity             = 1
+ecs_min_capacity             = 0
 ecs_max_capacity             = 3

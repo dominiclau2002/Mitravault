@@ -50,7 +50,7 @@ import java.lang.StringBuilder;
 @Repository
 public class AccountRepository {
     
-    private static final String TABLE_NAME = "Account";
+    private final String TABLE_NAME = System.getenv().getOrDefault("DYNAMODB_TABLE_ACCOUNTS", "Account");
     private static final String PRIMARY_KEY = "accountID";
 
     List<AttributeDefinition> attributeDefinitions = List.of(
@@ -104,12 +104,11 @@ public class AccountRepository {
     public AccountRepository(DynamoDbClient ddb) {
         this.ddb = ddb;
         
+        // Table is managed by Terraform — do not attempt to create it.
+        // Fail fast with a clear error if the table doesn't exist rather than trying to recreate it.
         if (!checkUserTableExists()) {
-            System.out.println("Table does not exist. Creating table...");
-            String newTable = createTable();
-            System.out.println("Created table: " + newTable);
-        } else {
-            System.out.println("Table already exists.");
+            throw new IllegalStateException("DynamoDB table '" + TABLE_NAME + "' not found. " +
+                "Ensure DYNAMODB_TABLE_ACCOUNTS is set correctly and the table exists.");
         }
     }
 

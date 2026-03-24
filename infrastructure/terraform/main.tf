@@ -276,8 +276,9 @@ module "compute" {
   secret_redis_account_auth_arn  = module.data-layer.secret_redis_account_auth_arn
   secret_redis_client_auth_arn   = module.data-layer.secret_redis_client_auth_arn
 
-  # Auth  -  Cognito user pool ID for JWKS validation
+  # Auth  -  Cognito user pool ID and client ID for JWKS validation and JWT audience check
   cognito_user_pool_id = module.auth.cognito_user_pool_id
+  cognito_client_id    = module.auth.cognito_client_id
 
   # Config (with defaults  -  override in tfvars for prod)
   ecs_task_cpu            = var.ecs_task_cpu
