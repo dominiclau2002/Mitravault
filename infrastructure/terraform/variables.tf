@@ -231,6 +231,12 @@ variable "lambda_sftp_fetch_jar_path" {
   default     = "lambda-artifacts/transaction-service-lambda.jar"
 }
 
+variable "lambda_anomaly_detection_jar_path" {
+  description = "Path to the built Java fat JAR for the Anomaly Detection Lambda. Build with: mvn clean package -Plambda then copy to this path."
+  type        = string
+  default     = "lambda-artifacts/transaction-service-lambda.jar"
+}
+
 variable "s3_incoming_prefix" {
   description = "S3 prefix where Transfer Family uploads transaction CSV files"
   type        = string

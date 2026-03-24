@@ -38,8 +38,9 @@ account-service:
         endpoint: ${LOG_SQS_ENDPOINT:}
 
   dynamodb:
-    endpoint: http://dynamodb-local
-    port: 8000
-    secretAccessKey: dummySecret
-    accessKeyId: dummyID
-    testing: true
+    endpoint: ${DYNAMODB_ENDPOINT:http://dynamodb-local}
+    port: ${DYNAMODB_PORT:8000}
+    secretAccessKey: ${DYNAMODB_SECRET_KEY:dummySecret}
+    accessKeyId: ${DYNAMODB_ACCESS_KEY:dummyID}
+    testing: ${DYNAMODB_TESTING:false}
+    region: ${AWS_REGION:ap-southeast-1}

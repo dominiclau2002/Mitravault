@@ -23,14 +23,18 @@ public class DynamoDBConfig {
 
     @Bean
     public DynamoDbClient dynamoDbClient() {
-        String endpoint = props.getEndpoint();
-        
-        return DynamoDbClient.builder()
-                .region(Region.US_EAST_1)
-                .endpointOverride(URI.create(endpoint + ':' + props.getPort()))
-                .credentialsProvider(StaticCredentialsProvider.create(
-                    AwsBasicCredentials.create(props.getAccessKeyId(), props.getSecretAccessKey()) // local doesn't validate these, but they can't be blank
-                ))
-                .build();
+        var builder = DynamoDbClient.builder()
+                .region(Region.of(props.getRegion()));
+
+        if (props.isTesting()) {
+            // Local dev: point at dynamodb-local with dummy credentials
+            builder.endpointOverride(URI.create(props.getEndpoint() + ':' + props.getPort()))
+                   .credentialsProvider(StaticCredentialsProvider.create(
+                       AwsBasicCredentials.create(props.getAccessKeyId(), props.getSecretAccessKey())
+                   ));
+        }
+        // else: real AWS DynamoDB — SDK resolves endpoint from region and uses ECS task role automatically
+
+        return builder.build();
     }
 }

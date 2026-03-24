@@ -379,22 +379,50 @@ resource "aws_lambda_function" "sftp_fetch" {
   }
 }
 
+# Upload anomaly detection JAR to S3 before Lambda deployment.
+# Direct upload to Lambda is capped at ~70 MB; the fat JAR exceeds this limit.
+# Uses the existing SFTP bucket under a lambda-artifacts/ prefix.
+#
+# lifecycle.ignore_changes: teammates who don't have the JAR locally should not
+# trigger a destroy or re-upload. count is always 1 so the resource is never
+# destroyed just because the local file is absent. To force a re-deploy after
+# a code change, run:
+#   terraform apply -replace=module.serverless.aws_s3_object.lambda_anomaly_detection_jar[0]
+resource "aws_s3_object" "lambda_anomaly_detection_jar" {
+  bucket = var.s3_sftp_bucket_name
+  key    = "lambda-artifacts/anomaly-detection-lambda.jar"
+  source = var.lambda_anomaly_detection_jar_path
+  etag   = filemd5(var.lambda_anomaly_detection_jar_path)
+
+  lifecycle {
+    ignore_changes = [source, etag]
+  }
+}
+
 # Anomaly Detection Lambda  -  receives transaction-for-review events from EventBridge,
 # scores each transaction against DynamoDB Transactions history, and publishes
-# fraud events to the Fraud Notification SQS queue when a threshold is exceeded
+# fraud events to the Fraud Notification SQS queue when a threshold is exceeded.
+# Java 17 runtime  -  deployed as a fat JAR built from the transaction service.
+# 512 MB  -  Java cold start and DynamoDB reads are more memory-intensive than Python.
+# 60 s timeout  -  scoring logic involves multiple DynamoDB reads and SQS writes.
 resource "aws_lambda_function" "anomaly_detection" {
   function_name = local.lambda_anomaly_name
   role          = var.iam_role_lambda_anomaly_detection_arn
 
-  runtime          = "python3.12"
-  handler          = "index.handler"
-  filename         = data.archive_file.lambda_placeholder.output_path
-  source_code_hash = data.archive_file.lambda_placeholder.output_base64sha256
+  runtime = "java17"
+  handler = "com.scrooge.transaction.lambda.FraudDetectionHandler::handleRequest"
+
+  # Always deploy from S3 (JAR exceeds Lambda's 70 MB direct-upload limit).
+  # source_code_hash ignored so teammates without the JAR don't revert the
+  # deployed code back to the placeholder on their next apply.
+  s3_bucket        = var.s3_sftp_bucket_name
+  s3_key           = "lambda-artifacts/anomaly-detection-lambda.jar"
+  source_code_hash = try(filebase64sha256(var.lambda_anomaly_detection_jar_path), null)
   publish          = true
 
-  # 30 s  -  scoring logic may involve multiple DynamoDB reads and SQS writes
-  timeout     = 30
-  memory_size = 256
+  # 60 s  -  Java cold start + multiple DynamoDB reads + SQS write
+  timeout     = 60
+  memory_size = 512
 
   reserved_concurrent_executions = var.lambda_reserved_concurrency["anomaly_detection"]
 
@@ -406,7 +434,11 @@ resource "aws_lambda_function" "anomaly_detection" {
     }
   }
 
-  depends_on = [aws_cloudwatch_log_group.lambda_anomaly]
+  lifecycle {
+    ignore_changes = [source_code_hash]
+  }
+
+  depends_on = [aws_cloudwatch_log_group.lambda_anomaly, aws_s3_object.lambda_anomaly_detection_jar]
 
   tags = {
     Name      = local.lambda_anomaly_name

@@ -50,7 +50,7 @@ import java.lang.StringBuilder;
 @Repository
 public class AccountRepository {
     
-    private static final String TABLE_NAME = "Account";
+    private final String TABLE_NAME = System.getenv().getOrDefault("DYNAMODB_TABLE_ACCOUNTS", "Account");
     private static final String PRIMARY_KEY = "accountID";
 
     List<AttributeDefinition> attributeDefinitions = List.of(
@@ -103,14 +103,6 @@ public class AccountRepository {
     @Autowired
     public AccountRepository(DynamoDbClient ddb) {
         this.ddb = ddb;
-        
-        if (!checkUserTableExists()) {
-            System.out.println("Table does not exist. Creating table...");
-            String newTable = createTable();
-            System.out.println("Created table: " + newTable);
-        } else {
-            System.out.println("Table already exists.");
-        }
     }
 
        public String createTable() {
