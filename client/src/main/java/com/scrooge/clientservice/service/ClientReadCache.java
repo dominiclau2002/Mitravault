@@ -19,14 +19,14 @@ public class ClientReadCache {
 
     private final ClientRepository clientRepository;
 
-    @Cacheable(cacheNames = OWNED_CLIENT_CACHE, key = "#agentId + ':' + #clientId")
+    @Cacheable(cacheNames = OWNED_CLIENT_CACHE, key = "'v2:' + #agentId + ':' + #clientId")
     public ClientEntity getOwnedClient(String agentId, Long clientId) {
         return clientRepository.findByClientIdAndAgentId(clientId, agentId)
                 .map(ClientReadCache::copyOf)
                 .orElseThrow(() -> new NotFoundException("Client not found"));
     }
 
-    @CacheEvict(cacheNames = OWNED_CLIENT_CACHE, key = "#agentId + ':' + #clientId")
+    @CacheEvict(cacheNames = OWNED_CLIENT_CACHE, key = "'v2:' + #agentId + ':' + #clientId")
     public void evictOwnedClient(String agentId, Long clientId) {
         // Annotation-driven eviction.
     }
