@@ -9,7 +9,7 @@ import Spinner from '../components/feedback/Spinner';
 import ClientProfileView from '../features/clients/ClientProfileView';
 import DeleteClientConfirm from '../features/clients/DeleteClientConfirm';
 import AccountList from '../features/accounts/AccountList';
-import CreateAccountForm from '../features/accounts/CreateAccountForm';
+import CreateAccountModal from '../features/accounts/CreateAccountModal';
 import ActivityLogList from '../features/logs/ActivityLogList';
 import useAuth from '../hooks/useAuth';
 import {
@@ -23,13 +23,11 @@ import { createAccount, deleteAccount, listAccountsByClient } from '../services/
 import { DASHBOARD_PATHS } from '../config/roles';
 import { USE_REAL_CLIENT_API } from '../config/env';
 
-const tabs = USE_REAL_CLIENT_API
-  ? [{ key: 'profile', label: 'Profile' }]
-  : [
-      { key: 'profile', label: 'Profile' },
-      { key: 'accounts', label: 'Accounts' },
-      { key: 'logs', label: 'Activity Logs' },
-    ];
+const tabs = [
+  { key: 'profile', label: 'Details' },
+  { key: 'accounts', label: 'Accounts' },
+  { key: 'logs', label: 'Audit Log' },
+];
 
 function ClientProfilePage() {
   const { clientId } = useParams();
@@ -41,33 +39,20 @@ function ClientProfilePage() {
   const [accounts, setAccounts] = useState([]);
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [accountsLoading, setAccountsLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState('');
   const [showDeleteClient, setShowDeleteClient] = useState(false);
   const [accountToDelete, setAccountToDelete] = useState(null);
+  const [showCreateAccount, setShowCreateAccount] = useState(false);
 
-  const loadPage = useCallback(async () => {
+  const loadClient = useCallback(async () => {
     setLoading(true);
     setError('');
 
     try {
-      if (USE_REAL_CLIENT_API) {
-        const clientData = await getClientById(clientId, user);
-        setClient(clientData);
-        setAccounts([]);
-        setLogs([]);
-        return;
-      }
-
-      const [clientData, accountsData, logData] = await Promise.all([
-        getClientById(clientId, user),
-        listAccountsByClient(clientId, user),
-        getClientActivity(clientId, user),
-      ]);
-
+      const clientData = await getClientById(clientId, user);
       setClient(clientData);
-      setAccounts(accountsData.items);
-      setLogs(logData);
     } catch (loadError) {
       setError(loadError.message || 'Failed to load client profile.');
     } finally {
@@ -75,17 +60,76 @@ function ClientProfilePage() {
     }
   }, [clientId, user]);
 
-  useEffect(() => {
-    loadPage();
-  }, [loadPage]);
+  const loadAccounts = useCallback(async () => {
+    setAccountsLoading(true);
+    setError('');
 
-  const runAction = async (handler) => {
+    try {
+      const accountsData = await listAccountsByClient(clientId, user);
+      setAccounts(accountsData.items || []);
+    } catch (loadError) {
+      setError(loadError.message || 'Failed to load client accounts.');
+    } finally {
+      setAccountsLoading(false);
+    }
+  }, [clientId, user]);
+
+  const loadLogs = useCallback(async () => {
+    if (USE_REAL_CLIENT_API) {
+      setLogs([]);
+      return;
+    }
+
+    setError('');
+
+    try {
+      const logData = await getClientActivity(clientId, user);
+      setLogs(logData);
+    } catch (loadError) {
+      setError(loadError.message || 'Failed to load client activity logs.');
+    }
+  }, [clientId, user]);
+
+  useEffect(() => {
+    loadClient();
+  }, [loadClient]);
+
+  useEffect(() => {
+    if (activeTab === 'accounts' && client?.id) {
+      loadAccounts();
+    }
+  }, [activeTab, client?.id, loadAccounts]);
+
+  useEffect(() => {
+    if (activeTab === 'logs' && client?.id && !USE_REAL_CLIENT_API) {
+      loadLogs();
+    }
+  }, [activeTab, client?.id, loadLogs]);
+
+  const runAction = async (handler, { reloadClient = false, reloadAccounts = false, reloadLogs = false } = {}) => {
     setActionLoading(true);
     setError('');
 
     try {
       const result = await handler();
-      await loadPage();
+      const refreshTasks = [];
+
+      if (reloadClient) {
+        refreshTasks.push(loadClient());
+      }
+
+      if (reloadAccounts) {
+        refreshTasks.push(loadAccounts());
+      }
+
+      if (reloadLogs && !USE_REAL_CLIENT_API) {
+        refreshTasks.push(loadLogs());
+      }
+
+      if (refreshTasks.length > 0) {
+        await Promise.all(refreshTasks);
+      }
+
       return result;
     } catch (actionError) {
       setError(actionError.message || 'Action failed.');
@@ -129,61 +173,80 @@ function ClientProfilePage() {
     >
       <Alert tone="danger" message={error} />
 
-      {tabs.length > 1 && (
-        <div className="flex flex-wrap gap-2 border-b border-crm-border pb-3">
-          {tabs.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
-                activeTab === tab.key
-                  ? 'bg-crm-primary text-white'
-                  : 'bg-crm-surfaceAlt text-crm-textMuted hover:text-crm-text'
-              }`}
-              onClick={() => setActiveTab(tab.key)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="inline-flex w-fit flex-wrap items-center gap-1 rounded-xl border border-crm-border bg-crm-surfaceAlt/80 p-1">
+        {tabs.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${
+              activeTab === tab.key
+                ? 'bg-crm-bg text-crm-text'
+                : 'text-crm-textMuted hover:text-crm-text'
+            }`}
+            onClick={() => setActiveTab(tab.key)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
 
       {activeTab === 'profile' ? (
         <div className="space-y-4">
           <ClientProfileView
             client={client}
             loading={actionLoading}
-            onSave={(payload) => runAction(() => updateClient(client.id, payload, user))}
-            onVerify={(payload) => runAction(() => verifyClient(client.id, payload, user))}
+            onSave={(payload) =>
+              runAction(() => updateClient(client.id, payload, user), {
+                reloadClient: true,
+                reloadLogs: true,
+              })
+            }
+            onVerify={(payload) =>
+              runAction(() => verifyClient(client.id, payload, user), {
+                reloadClient: true,
+                reloadLogs: true,
+              })
+            }
           />
         </div>
       ) : null}
 
-      {!USE_REAL_CLIENT_API && activeTab === 'accounts' ? (
-        <div className="space-y-4">
-          <Card title="Create Account" subtitle="Open a new financial account for this client.">
-            <CreateAccountForm
-              loading={actionLoading}
-              onSubmit={(payload) => runAction(() => createAccount({ ...payload, clientId: client.id }, user))}
-            />
-          </Card>
-
-          <Card title="Accounts" subtitle="View and manage linked accounts.">
-            <AccountList
-              accounts={accounts}
-              loading={loading}
-              onOpenAccount={(accountId) => navigate(`/accounts/${accountId}`)}
-              onDeleteAccount={(account) => setAccountToDelete(account)}
-            />
-          </Card>
-        </div>
+      {activeTab === 'accounts' ? (
+        <AccountList
+          accounts={accounts}
+          loading={accountsLoading}
+          actionLoading={actionLoading}
+          onCreateAccount={() => setShowCreateAccount(true)}
+          onDeleteAccount={(account) => setAccountToDelete(account)}
+        />
       ) : null}
 
       {!USE_REAL_CLIENT_API && activeTab === 'logs' ? (
-        <Card title="Activity Logs" subtitle="Audit trail for profile and account actions.">
+        <Card title="Audit Log" subtitle="Audit trail for profile and account actions.">
           <ActivityLogList logs={logs} />
         </Card>
       ) : null}
+
+      {USE_REAL_CLIENT_API && activeTab === 'logs' ? (
+        <Card title="Audit Log" subtitle="Audit trail data is currently available in mock mode only.">
+          <p className="text-sm text-crm-textMuted">
+            Set `VITE_USE_MOCK=true` in `frontend/.env` to view demo activity logs from this page.
+          </p>
+        </Card>
+      ) : null}
+
+      <CreateAccountModal
+        isOpen={showCreateAccount}
+        loading={actionLoading}
+        onClose={() => setShowCreateAccount(false)}
+        onSubmit={async (payload) => {
+          await runAction(() => createAccount({ ...payload, clientId: client.id }, user), {
+            reloadAccounts: true,
+            reloadLogs: true,
+          });
+          setShowCreateAccount(false);
+        }}
+      />
 
       <DeleteClientConfirm
         isOpen={showDeleteClient}
@@ -196,21 +259,26 @@ function ClientProfilePage() {
         }}
       />
 
-      {!USE_REAL_CLIENT_API ? (
-        <Modal
-          isOpen={Boolean(accountToDelete)}
-          title="Delete Account"
-          description={`Delete account ${accountToDelete?.id || ''}? All related transactions will be removed.`}
-          confirmLabel="Delete"
-          confirmVariant="danger"
-          onCancel={() => setAccountToDelete(null)}
-          onConfirm={async () => {
-            await runAction(() => deleteAccount(accountToDelete.id, user));
-            setAccountToDelete(null);
-          }}
-          isLoading={actionLoading}
-        />
-      ) : null}
+      <Modal
+        isOpen={Boolean(accountToDelete)}
+        title="Delete Account"
+        description={`Delete account ${accountToDelete?.id || ''}?`}
+        confirmLabel="Delete"
+        confirmVariant="danger"
+        onCancel={() => setAccountToDelete(null)}
+        onConfirm={async () => {
+          if (!accountToDelete) {
+            return;
+          }
+
+          await runAction(() => deleteAccount(accountToDelete.id, user), {
+            reloadAccounts: true,
+            reloadLogs: true,
+          });
+          setAccountToDelete(null);
+        }}
+        isLoading={actionLoading}
+      />
     </PageShell>
   );
 }

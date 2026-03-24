@@ -2,16 +2,25 @@ import { useState } from 'react';
 import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
 import Button from '../../components/common/Button';
-import { ACCOUNT_TYPES, CURRENCIES } from '../../utils/constants';
+import Alert from '../../components/feedback/Alert';
+import {
+  ACCOUNT_STATUS_OPTIONS,
+  ACCOUNT_TYPE_OPTIONS,
+  CURRENCY_OPTIONS,
+  formatEnumLabel,
+} from './accountEnums';
 
 const initialForm = {
-  type: ACCOUNT_TYPES[0],
-  currency: CURRENCIES[0],
+  accountType: ACCOUNT_TYPE_OPTIONS[1],
+  accountStatus: ACCOUNT_STATUS_OPTIONS[0],
+  currency: 'SGD',
   initialDeposit: '0',
+  branchID: '1',
 };
 
 function CreateAccountForm({ onSubmit, loading }) {
   const [form, setForm] = useState(initialForm);
+  const [submitError, setSubmitError] = useState('');
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -20,43 +29,81 @@ function CreateAccountForm({ onSubmit, loading }) {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    await onSubmit({ ...form, initialDeposit: Number(form.initialDeposit || 0) });
-    setForm(initialForm);
+    setSubmitError('');
+
+    try {
+      await onSubmit({
+        accountType: form.accountType,
+        accountStatus: form.accountStatus,
+        currency: form.currency,
+        initialDeposit: Number(form.initialDeposit || 0),
+        branchID: Number(form.branchID || 1),
+      });
+      setForm(initialForm);
+    } catch (error) {
+      setSubmitError(error?.message || 'Failed to create account.');
+    }
   };
 
   return (
-    <form className="grid gap-3 md:grid-cols-4" onSubmit={handleSubmit}>
-      <Select
-        id="account-type"
-        name="type"
-        label="Type"
-        value={form.type}
-        onChange={handleChange}
-        options={ACCOUNT_TYPES.map((type) => ({ label: type.replace('_', ' '), value: type }))}
-        aria-label="Account type"
-      />
-      <Select
-        id="account-currency"
-        name="currency"
-        label="Currency"
-        value={form.currency}
-        onChange={handleChange}
-        options={CURRENCIES.map((currency) => ({ label: currency, value: currency }))}
-        aria-label="Account currency"
-      />
+    <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+      <Alert tone="danger" title="Unable to create account" message={submitError} />
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Select
+          id="create-account-type"
+          name="accountType"
+          label="Account Type *"
+          value={form.accountType}
+          onChange={handleChange}
+          options={ACCOUNT_TYPE_OPTIONS.map((value) => ({ label: formatEnumLabel(value), value }))}
+          aria-label="Account type"
+        />
+        <Select
+          id="create-account-status"
+          name="accountStatus"
+          label="Status *"
+          value={form.accountStatus}
+          onChange={handleChange}
+          options={ACCOUNT_STATUS_OPTIONS.map((value) => ({ label: formatEnumLabel(value), value }))}
+          aria-label="Account status"
+        />
+        <Select
+          id="create-account-currency"
+          name="currency"
+          label="Currency *"
+          value={form.currency}
+          onChange={handleChange}
+          options={CURRENCY_OPTIONS.map((value) => ({ label: value, value }))}
+          aria-label="Account currency"
+        />
+        <Input
+          id="create-account-branch-id"
+          name="branchID"
+          type="number"
+          min="1"
+          step="1"
+          label="Branch ID *"
+          value={form.branchID}
+          onChange={handleChange}
+          aria-label="Branch ID"
+        />
+      </div>
+
       <Input
-        id="account-deposit"
+        id="create-account-initial-deposit"
         name="initialDeposit"
         type="number"
         min="0"
         step="0.01"
-        label="Initial Deposit"
+        label="Initial Deposit *"
         value={form.initialDeposit}
         onChange={handleChange}
         aria-label="Initial deposit"
       />
-      <div className="flex items-end">
-        <Button type="submit" className="w-full" loading={loading}>
+
+      <div className="flex justify-end">
+        <Button type="submit" loading={loading}>
           Create Account
         </Button>
       </div>

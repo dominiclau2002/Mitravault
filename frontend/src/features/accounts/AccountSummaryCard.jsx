@@ -1,6 +1,7 @@
 import Card from '../../components/common/Card';
 import Badge from '../../components/common/Badge';
-import { formatCurrency, formatDateTime } from '../../utils/formatters';
+import { formatCurrency, formatDate } from '../../utils/formatters';
+import { formatEnumLabel } from './accountEnums';
 
 function AccountSummaryCard({ account }) {
   if (!account) {
@@ -11,12 +12,17 @@ function AccountSummaryCard({ account }) {
     <Card
       title={`Account ${account.id}`}
       subtitle="Current account details and financial posture"
-      actions={<Badge label={account.status} variant={account.status === 'open' ? 'success' : 'danger'} />}
+      actions={
+        <Badge
+          label={formatEnumLabel(account.accountStatus || account.status)}
+          variant={(account.accountStatus || account.status) === 'ACTIVE' ? 'success' : 'danger'}
+        />
+      }
     >
       <dl className="grid gap-4 md:grid-cols-3">
         <div>
           <dt className="text-xs uppercase tracking-wide text-crm-textMuted">Type</dt>
-          <dd className="mt-1 text-sm text-crm-text">{account.type}</dd>
+          <dd className="mt-1 text-sm text-crm-text">{formatEnumLabel(account.accountType || account.type)}</dd>
         </div>
         <div>
           <dt className="text-xs uppercase tracking-wide text-crm-textMuted">Currency</dt>
@@ -24,11 +30,13 @@ function AccountSummaryCard({ account }) {
         </div>
         <div>
           <dt className="text-xs uppercase tracking-wide text-crm-textMuted">Opened</dt>
-          <dd className="mt-1 text-sm text-crm-text">{formatDateTime(account.openedAt)}</dd>
+          <dd className="mt-1 text-sm text-crm-text">{formatDate(account.openingDate || account.openedAt)}</dd>
         </div>
         <div className="md:col-span-3">
-          <dt className="text-xs uppercase tracking-wide text-crm-textMuted">Balance</dt>
-          <dd className="mt-1 text-xl font-semibold text-crm-text">{formatCurrency(account.balance, account.currency)}</dd>
+          <dt className="text-xs uppercase tracking-wide text-crm-textMuted">Initial Deposit</dt>
+          <dd className="mt-1 text-xl font-semibold text-crm-text">
+            {formatCurrency(account.initialDeposit ?? account.balance, account.currency)}
+          </dd>
         </div>
       </dl>
     </Card>

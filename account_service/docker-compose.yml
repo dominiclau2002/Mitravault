@@ -10,20 +10,19 @@ services:
       - "./docker/dynamodb:/home/dynamodblocal/data"
     working_dir: /home/dynamodblocal
 
-  cognito-simulator:
-    image: cognito-simulator:latest
-    container_name: cognito-simulator
-    ports:
-      - "9999:9999"
-
   account-service:
     build:
       context: .
       dockerfile: Dockerfile
     image: account_service:latest
     container_name: account-service
+    env_file:
+      - .env
+    environment:
+      DYNAMODB_TESTING: "true"
+      DYNAMODB_ENDPOINT: "http://dynamodb-local"
+      DYNAMODB_PORT: "8000"
     ports:
-      - "8080:8080"
+      - "8082:8080"
     depends_on:
       - dynamodb-local
-      - cognito-simulator

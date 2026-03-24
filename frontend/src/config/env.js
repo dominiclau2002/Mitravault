@@ -12,6 +12,7 @@ const parseNumber = (value, fallback) => {
 };
 
 export const BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
+export const ACCOUNT_API_BASE_URL = import.meta.env.VITE_ACCOUNT_API_BASE_URL || '';
 export const USE_MOCK = parseBoolean(import.meta.env.VITE_USE_MOCK, true);
 export const USE_CLIENT_API = parseBoolean(import.meta.env.VITE_USE_CLIENT_API, false);
 export const USE_REAL_CLIENT_API = USE_CLIENT_API || !USE_MOCK;
