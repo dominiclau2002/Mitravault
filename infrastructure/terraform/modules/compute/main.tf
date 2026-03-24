@@ -671,19 +671,24 @@ resource "aws_ecs_task_definition" "account" {
         { name = "ENVIRONMENT", value = var.environment },
         { name = "AWS_REGION", value = var.aws_region },
         { name = "APP_PORT", value = tostring(var.app_port) },
-        { name = "COGNITO_USER_POOL_ID", value = var.cognito_user_pool_id },
         { name = "DYNAMODB_TABLE_ACCOUNTS", value = var.dynamodb_table_accounts_name },
         { name = "DYNAMODB_TABLE_TRANSACTIONS", value = var.dynamodb_table_transactions_name },
-        { name = "REDIS_ENDPOINT", value = var.elasticache_account_endpoint },
+        # Redis — names match account-service application.yml expectations
+        { name = "REDIS_HOST", value = var.elasticache_account_endpoint },
         { name = "REDIS_PORT", value = tostring(var.elasticache_account_port) },
-        { name = "REDIS_TLS_ENABLED", value = "true" },
-        # SQS Logging queue URL from serverless module (Phase 8)
-        { name = "SQS_QUEUE_LOGGING_URL", value = var.sqs_queue_logging_url }
+        { name = "REDIS_SSL", value = "true" },
+        # SQS Logging queue URL — name matches application.yml LOG_SQS_QUEUE_URL
+        { name = "LOG_SQS_QUEUE_URL", value = var.sqs_queue_logging_url },
+        # Cognito — constructed from user pool ID so account-service can validate JWT tokens
+        { name = "COGNITO_ISSUER_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}" },
+        { name = "COGNITO_JWKS_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}/.well-known/jwks.json" },
+        { name = "COGNITO_AUDIENCE", value = var.cognito_client_id }
       ]
 
       # Sensitive values fetched from Secrets Manager at container start by ECS agent
       secrets = [
-        { name = "REDIS_AUTH_TOKEN", valueFrom = var.secret_redis_account_auth_arn }
+        # Name matches application.yml REDIS_PASSWORD expectation
+        { name = "REDIS_PASSWORD", valueFrom = var.secret_redis_account_auth_arn }
       ]
 
       logConfiguration = {
@@ -731,26 +736,30 @@ resource "aws_ecs_task_definition" "client" {
           { name = "ENVIRONMENT", value = var.environment },
           { name = "AWS_REGION", value = var.aws_region },
           { name = "APP_PORT", value = tostring(var.app_port) },
-          { name = "COGNITO_USER_POOL_ID", value = var.cognito_user_pool_id },
-          { name = "REDIS_ENDPOINT", value = var.elasticache_client_endpoint },
+          # Redis — names match client-service application.yml expectations
+          { name = "REDIS_HOST", value = var.elasticache_client_endpoint },
           { name = "REDIS_PORT", value = tostring(var.elasticache_client_port) },
-          { name = "REDIS_TLS_ENABLED", value = "true" },
-          # SQS Logging queue URL from serverless module (Phase 8)
-          { name = "SQS_QUEUE_LOGGING_URL", value = var.sqs_queue_logging_url },
+          { name = "REDIS_SSL", value = "true" },
+          # SQS Logging queue URL — name matches application.yml LOG_SQS_QUEUE_URL
+          { name = "LOG_SQS_QUEUE_URL", value = var.sqs_queue_logging_url },
+          # Cognito — constructed from user pool ID so client-service can validate JWT tokens
+          { name = "COGNITO_ISSUER_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}" },
+          { name = "COGNITO_JWKS_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}/.well-known/jwks.json" },
         ],
         # Only inject RDS env vars when cluster exists (null when create_rds_cluster = false)
         var.rds_cluster_endpoint != null ? [
-          { name = "RDS_ENDPOINT", value = var.rds_cluster_endpoint },
-          { name = "RDS_PORT", value = tostring(var.rds_cluster_port) },
-          { name = "RDS_DATABASE_NAME", value = var.rds_database_name },
-          { name = "RDS_USERNAME", value = var.rds_master_username },
+          # DB_URL constructed as a full JDBC URL — matches application.yml ${DB_URL} expectation
+          { name = "DB_URL", value = "jdbc:postgresql://${var.rds_cluster_endpoint}:${var.rds_cluster_port}/${var.rds_database_name}" },
+          # DB_USERNAME/DB_PASSWORD match application.yml ${DB_USERNAME}/${DB_PASSWORD} expectations
+          { name = "DB_USERNAME", value = var.rds_master_username },
         ] : []
       )
 
       # RDS password and Redis AUTH token fetched from Secrets Manager at container start
       secrets = [
-        { name = "RDS_PASSWORD", valueFrom = var.secret_rds_master_password_arn },
-        { name = "REDIS_AUTH_TOKEN", valueFrom = var.secret_redis_client_auth_arn }
+        # Names match application.yml ${DB_PASSWORD} and ${REDIS_PASSWORD} expectations
+        { name = "DB_PASSWORD", valueFrom = var.secret_rds_master_password_arn },
+        { name = "REDIS_PASSWORD", valueFrom = var.secret_redis_client_auth_arn }
       ]
 
       logConfiguration = {

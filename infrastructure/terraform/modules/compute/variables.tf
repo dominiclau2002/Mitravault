@@ -211,6 +211,11 @@ variable "cognito_user_pool_id" {
   type        = string
 }
 
+variable "cognito_client_id" {
+  description = "Cognito app client ID for JWT audience validation in account-service"
+  type        = string
+}
+
 
 # =============================================================================
 # KMS Keys (from security module)
