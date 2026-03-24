@@ -33,9 +33,9 @@ COGNITO_SIM = os.environ.get("COGNITO_SIM", "http://cognito-simulator:9999")
 ROOT_ADMIN_ID = "00000000-0000-0000-0000-000000000001"
 
 # The issuer the app validates against (COGNITO_ISSUER_URI in docker-compose).
-# The cognito-simulator is configured with ISSUER=http://cognito-simulator:9999
-# so tokens it issues carry this iss claim, which matches what the app expects.
-_ISSUER = "http://cognito-simulator:9999"
+# The cognito-simulator is configured with ISSUER=http://localhost:9999 so tokens
+# carry this iss claim, which matches what the app expects.
+_ISSUER = "http://localhost:9999"
 
 
 # ── Token helpers ─────────────────────────────────────────────────────────────

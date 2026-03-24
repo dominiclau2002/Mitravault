@@ -97,13 +97,3 @@ class TokenClaims(BaseModel):
     role: UserRole
 
 
-class LoginRequest(BaseModel):
-    """Body for POST /api/auth (local dev only — production uses Cognito OAuth2)."""
-    email: str
-    password: str
-
-
-class LoginResponse(BaseModel):
-    """Response for POST /api/auth."""
-    token: str
-    user: UserResponse

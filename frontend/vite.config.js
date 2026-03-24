@@ -7,6 +7,12 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      // user-service user management endpoints
+      '/users': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      // client-service endpoints
       '/api/transactions': {
         target: 'http://localhost:7000',
         changeOrigin: true,
@@ -15,6 +21,7 @@ export default defineConfig({
         target: 'http://localhost:8080',
         changeOrigin: true,
       },
+      // local cognito-simulator (token generation for dev)
       '/dev-cognito': {
         target: 'http://localhost:9999',
         changeOrigin: true,
