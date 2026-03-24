@@ -126,7 +126,7 @@ public class FraudDetectionHandler implements RequestHandler<ScheduledEvent, Str
      * The table name is read from the TABLE_NAME environment variable.
      */
     private static TransactionRepository buildRepository(DynamoDbClient dynamo) {
-        String tableName = LambdaClientFactory.env("TABLE_NAME", "transactions");
+        String tableName = LambdaClientFactory.env("DYNAMODB_TABLE_TRANSACTIONS", "transactions");
         TransactionRepository repo = new TransactionRepository(dynamo);
         // Inject @Value field manually (Spring is not running in Lambda)
         try {

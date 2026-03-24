@@ -40,12 +40,13 @@ final class TransactionIngestHelper {
     private TransactionIngestHelper() {}
 
     /**
-     * Parses CSV from {@code in} and writes each row to DynamoDB.
+     * Parses CSV from {@code in}, writes each row to DynamoDB, and returns the
+     * successfully written transactions for downstream EventBridge publishing.
      *
-     * @return number of rows successfully written
+     * @return list of transactions successfully written to DynamoDB
      */
-    static int ingestStream(InputStream in, DynamoDbClient dynamo,
-                            String tableName, String fileName) {
+    static List<Transaction> ingestStream(InputStream in, DynamoDbClient dynamo,
+                                          String tableName, String fileName) {
 
         LOG.info(() -> String.format("Ingesting %s → table %s", fileName, tableName));
 
@@ -56,7 +57,7 @@ final class TransactionIngestHelper {
             String headerLine = reader.readLine();
             if (headerLine == null) {
                 LOG.warning(() -> "Empty file: " + fileName);
-                return 0;
+                return List.of();
             }
 
             String[] headers = headerLine.split(",");
@@ -71,10 +72,10 @@ final class TransactionIngestHelper {
             if (colClientId < 0 || colType < 0 || colAmount < 0 || colDate < 0 || colStatus < 0) {
                 LOG.severe(() -> "CSV header missing required columns in " + fileName
                         + ". Expected: clientId,type,amount,date,status. Got: " + headerLine);
-                return 0;
+                return List.of();
             }
 
-            int written = 0;
+            List<Transaction> written = new ArrayList<>();
             String line;
             int lineNum = 1;
 
@@ -95,6 +96,8 @@ final class TransactionIngestHelper {
                             ? cols[colCountry].trim()
                             : "SG";  // default to Singapore
 
+                    long timestamp = Instant.now().toEpochMilli();
+
                     Map<String, AttributeValue> item = new HashMap<>();
                     item.put(ATTR_ID,        AttributeValue.fromS(id));
                     item.put(ATTR_CLIENT_ID, AttributeValue.fromS(cols[colClientId].trim()));
@@ -102,11 +105,22 @@ final class TransactionIngestHelper {
                     item.put(ATTR_AMOUNT,    AttributeValue.fromN(new BigDecimal(cols[colAmount].trim()).toPlainString()));
                     item.put(ATTR_DATE,      AttributeValue.fromS(LocalDate.parse(cols[colDate].trim()).toString()));
                     item.put(ATTR_STATUS,    AttributeValue.fromS(normalizeStatus(cols[colStatus].trim()).name()));
-                    item.put(ATTR_TIMESTAMP, AttributeValue.fromS(String.valueOf(Instant.now().toEpochMilli())));
+                    item.put(ATTR_TIMESTAMP, AttributeValue.fromS(String.valueOf(timestamp)));
                     item.put(ATTR_COUNTRY,   AttributeValue.fromS(country));
 
                     dynamo.putItem(PutItemRequest.builder().tableName(tableName).item(item).build());
-                    written++;
+
+                    written.add(Transaction.builder()
+                            .transactionId(id)
+                            .clientId(cols[colClientId].trim())
+                            .type(normalizeType(cols[colType].trim()))
+                            .amount(new BigDecimal(cols[colAmount].trim()))
+                            .date(LocalDate.parse(cols[colDate].trim()))
+                            .status(normalizeStatus(cols[colStatus].trim()))
+                            .timestamp(timestamp)
+                            .country(country)
+                            .build());
+
                 } catch (Exception ex) {
                     int num = lineNum;
                     LOG.log(Level.WARNING, ex,
@@ -114,13 +128,13 @@ final class TransactionIngestHelper {
                 }
             }
 
-            int total = written;
+            int total = written.size();
             LOG.info(() -> String.format("Ingested %d rows from %s", total, fileName));
             return written;
 
         } catch (Exception ex) {
             LOG.log(Level.SEVERE, ex, () -> "Failed to ingest " + fileName + ": " + ex.getMessage());
-            return 0;
+            return List.of();
         }
     }
 
