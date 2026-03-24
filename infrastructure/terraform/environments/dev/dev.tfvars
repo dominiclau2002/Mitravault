@@ -1,0 +1,64 @@
+# =============================================================================
+# Terraform Variables — Dev Environment
+#
+# Usage: terraform plan -var-file=environments/dev/dev.tfvars
+# =============================================================================
+
+# --- Core Identity (Phase 1) ---
+aws_region        = "ap-southeast-1"
+environment       = "dev"
+profile           = "itsa-g1t2"
+project_name      = "itsa-testing-setup"
+enable_encryption = true # Must remain true in prod; disabling breaks KMS-backed encryption on all data stores
+
+# --- Networking (Phase 2) ---
+vpc_cidr                 = "10.0.0.0/16"
+availability_zones       = ["ap-southeast-1a", "ap-southeast-1b"]
+public_subnet_cidrs      = ["10.0.1.0/24", "10.0.2.0/24"]
+private_app_subnet_cidrs = ["10.0.10.0/24", "10.0.11.0/24"]
+private_db_subnet_cidrs  = ["10.0.20.0/24", "10.0.21.0/24"]
+app_port                 = 8080
+
+# --- Data Storage (Phase 5) ---
+create_rds_cluster                  = true # Free-tier account: Aurora requires account upgrade
+rds_instance_class                  = "db.t3.medium"
+rds_backup_retention_days           = 7
+rds_database_name                   = "crmdb"
+rds_deletion_protection             = false # Set true for prod
+rds_skip_final_snapshot             = true  # Set false for prod
+elasticache_node_type               = "cache.t3.micro"
+elasticache_snapshot_retention_days = 7
+
+# --- Authentication (Phase 6) ---
+# cognito_domain_prefix = null  # Defaults to ${project_name}-${environment}
+callback_urls    = ["https://crm.itsag1t2.com/callback", "http://localhost:5173/auth/callback"]
+logout_urls      = ["https://crm.itsag1t2.com/logout", "http://localhost:5173/login"]
+ses_sender_email = "dominic.lau.2023@scis.smu.edu.sg" # Must verify in SES after first apply
+
+# --- Compute (Phase 7) ---
+ecs_task_cpu            = 256                                       # 0.25 vCPU (dev); 1024+ for prod
+ecs_task_memory         = 512                                       # MiB; must be compatible with cpu
+container_image_account = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-account-service:2c9cf806160e26a0f47b8ad4f7c0bd67ff5dcf7e"
+container_image_client  = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-client-service:2c9cf806160e26a0f47b8ad4f7c0bd67ff5dcf7e"
+health_check_path       = "/actuator/health"
+ecs_log_retention_days  = 30    # Dev: 30 days (cost savings). Prod: set 365 (CKV_AWS_338 compliance baseline)
+alb_deletion_protection = false # Set true for prod
+
+# --- Event-Driven (Phase 8) ---
+lambda_log_retention_days = 30 # Dev: 30 days (cost savings). Prod: set 365 (CKV_AWS_338 compliance baseline)
+sftp_schedule_expression  = "rate(1 hour)"
+
+# --- Frontend & CDN (Phase 9) ---
+domain_name       = "crm.itsag1t2.com"  # Subdomain served by CloudFront + ALB HTTPS listeners
+route53_zone_name = "itsag1t2.com"      # Root hosted zone; domain_name is a subdomain of this
+cloudfront_price_class = "PriceClass_All"
+
+# --- Monitoring (Phase 10) ---
+alarm_email = "" # Empty = no email subscription; set "ops@example.com" to enable
+
+# --- Multi-Environment Variables ---
+cost_center                  = "CS301"
+created_date                 = "2026-02-21"
+dynamodb_deletion_protection = false
+ecs_min_capacity             = 1
+ecs_max_capacity             = 3
