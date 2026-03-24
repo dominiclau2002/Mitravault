@@ -210,6 +210,9 @@ module "serverless" {
 
   # SFTP Fetch Lambda  -  Java JAR artifact and S3 prefix configuration
   lambda_sftp_fetch_jar_path = var.lambda_sftp_fetch_jar_path
+
+  # Anomaly Detection Lambda  -  Java JAR artifact (same JAR as SFTP Fetch, different handler)
+  lambda_anomaly_detection_jar_path = var.lambda_anomaly_detection_jar_path
   s3_incoming_prefix         = var.s3_incoming_prefix
   s3_processed_prefix        = var.s3_processed_prefix
 
