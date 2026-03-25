@@ -159,11 +159,11 @@ This document describes tests grouped by folder.
 
 | Test | Description |
 |---|---|
-| `createClientSetsAgentFromJwtSubjectForAgentRole` | AGENT can create a client; `agent_id` is set from JWT subject. |
+| `createClientSetsAgentFromJwtSubjectForAgentRole` | AGENT can create a client; `agent_id` is set from JWT subject, and onboarding email is enqueued in email outbox. |
 | `createClientRejectsDuplicateEmail` | Rejects create when email already exists. |
 | `createClientRejectsNonAgentRole` | Rejects create for non-AGENT roles. |
 | `updateClientWithoutClientIdFailsValidation` | Update without `clientId` throws `ValidationException`. |
-| `updateClientWithPartialFieldsSucceeds` | Partial update (for example only `firstName`) merges with existing fields. |
+| `updateClientWithPartialFieldsSucceeds` | Partial update (for example only `firstName`) merges with existing fields and enqueues client notification email. |
 | `updateVerificationStatusDisallowsRegression` | State regression (for example `VERIFIED` -> `PENDING`) is rejected. |
 | `getClientAsWrongOwnerReturnsNotFound` | Wrong-owner AGENT lookup returns not found (ownership-scoped fetch). |
 | `getClientUsesReadCache` | Read path resolves ownership through cache-backed lookup. |
@@ -172,9 +172,10 @@ This document describes tests grouped by folder.
 | `getClientWithNonAgentRoleIsForbidden` | Non-AGENT role is forbidden for client-domain read access. |
 | `getClientsWithNonAgentRoleIsForbidden` | Non-AGENT role is forbidden for owner-scoped list reads. |
 | `getClientsWithNullActorIsForbidden` | Null actor context is rejected for owner-scoped list reads. |
-| `updateVerificationStatusEvictsCacheOnSuccess` | Verification status update evicts cached client entry. |
-| `deleteClientEvictsCache` | Delete operation evicts cached owned-client entry. |
-| `updateClientLogsInteractionEvenWhenNoFieldsChange` | Update interaction is logged even when payload causes no state change. |
+| `updateVerificationStatusEvictsCacheOnSuccess` | Verification status update evicts cached client entry and enqueues status email to client. |
+| `deleteClientEvictsCache` | Delete operation evicts cached owned-client entry and enqueues client notification email. |
+| `deleteClientSkipsEmailWhenClientEmailMissing` | Delete operation succeeds and calls email enqueue path with null recipient (enqueue service no-ops safely). |
+| `updateClientLogsInteractionEvenWhenNoFieldsChange` | Update interaction is logged even when payload causes no state change; no email outbox row is enqueued when there are no changed fields. |
 | `updateClientMasksPiiInLoggedChanges` | Update logs include changed fields with field-aware masking for PII values. |
 
 ### [`ClientApplicationServiceNameDobValidationTest`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceNameDobValidationTest.java)
@@ -270,14 +271,25 @@ This document describes tests grouped by folder.
 | `failedRowsAreRetriedAndSaved` | Failed entries increment retry count, persist error, and schedule next attempt. |
 | `maxRetriesMovesMessageToDlqAndDeletesOutboxRow` | On retry exhaustion, message is sent to DLQ and removed from outbox. |
 
+### [`EmailOutboxPublisherTest`](java/com/scrooge/clientservice/unit/service/EmailOutboxPublisherTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/EmailOutboxPublisherTest.java`](java/com/scrooge/clientservice/unit/service/EmailOutboxPublisherTest.java)
+- **Purpose:** Verifies transport-agnostic email outbox publisher success, retry scheduling, and dead-letter marking behavior.
+
+| Test | Description |
+|---|---|
+| `sendSuccessDeletesOutboxRow` | Successful SMTP delivery deletes the outbox row. |
+| `sendFailureSchedulesRetry` | SMTP failure increments retry count and schedules next attempt. |
+| `maxRetriesMarksDeadLettered` | When retry threshold is reached, outbox row is marked dead-lettered. |
+
 ### [`ClientReassignmentServiceTest`](java/com/scrooge/clientservice/unit/service/ClientReassignmentServiceTest.java)
 - **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientReassignmentServiceTest.java`](java/com/scrooge/clientservice/unit/service/ClientReassignmentServiceTest.java)
-- **Purpose:** Validates disabled-agent reassignment distribution, history writes, and logging.
+- **Purpose:** Validates disabled-agent reassignment distribution, history writes, logging, and email outbox enqueue behavior.
 
 | Test | Description |
 |---|---|
 | `distributesToLeastLoadedTargetsAndPersistsHistory` | Reassigns disabled-agent clients using balanced least-loaded strategy and persists history rows. |
 | `invalidPayloadWithoutTargetsThrows` | Missing replacement targets is rejected. |
+| `sendsAgentSummaryNotificationsViaOutboxWhenAgentEmailsProvided` | Reassignment enqueues both client reassignment and agent summary notification emails to outbox. |
 | `recordsHistoryWithSourceEventId` | Reassignment history rows include source event id for traceability. |
 | `nullEventThrows` | Null event input is rejected. |
 | `blankEventIdThrows` | Blank `eventId` is rejected. |

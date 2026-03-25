@@ -56,6 +56,7 @@ public class ClientApplicationService {
     private final OwnershipGuard ownershipGuard;
     private final LogService logService;
     private final ClientReadCache clientReadCache;
+    private final EmailOutboxService emailOutboxService;
 
 
     @Transactional
@@ -70,6 +71,14 @@ public class ClientApplicationService {
         ClientEntity saved = clientRepository.saveAndFlush(entity);
         logService.log(LogCrudType.CREATE, List.of(),
                 actor.subject(), saved.getClientId());
+        emailOutboxService.enqueueClientLifecycleEmail(
+                saved.getClientId(),
+                saved.getEmail(),
+                "Welcome to Scrooge Global Bank",
+                "Dear " + saved.getFirstName() + ",\n\n"
+                        + "Your client profile has been created successfully.\n"
+                        + "Current verification status: " + saved.getVerificationStatus().name() + ".\n\n"
+                        + "Regards,\nScrooge Global Bank");
         return saved.getClientId();
     }
 
@@ -121,6 +130,16 @@ public class ClientApplicationService {
         List<LogMessage.Change> changes = buildMaskedChanges(beforeSnapshot, saved);
         logService.log(LogCrudType.UPDATE, changes,
                 actor.subject(), saved.getClientId());
+        if (!changes.isEmpty()) {
+            emailOutboxService.enqueueClientLifecycleEmail(
+                    saved.getClientId(),
+                    saved.getEmail(),
+                    "Your Client Profile Was Updated",
+                    "Dear " + saved.getFirstName() + ",\n\n"
+                            + "Your client profile details were updated in our CRM records.\n"
+                            + "If you did not request this update, please contact support.\n\n"
+                            + "Regards,\nScrooge Global Bank");
+        }
         return saved.getClientId();
     }
 
@@ -156,6 +175,14 @@ public class ClientApplicationService {
                 List.of(new LogMessage.Change(LogField.VERIFICATION_STATUS, current.name(), newStatus.name())),
                 actor.subject(),
                 saved.getClientId());
+        emailOutboxService.enqueueClientLifecycleEmail(
+                saved.getClientId(),
+                saved.getEmail(),
+                "Your Verification Status Has Been Updated",
+                "Dear " + saved.getFirstName() + ",\n\n"
+                        + "Your verification status is now: " + newStatus.name() + ".\n"
+                        + "If you have questions, please contact support.\n\n"
+                        + "Regards,\nScrooge Global Bank");
         return saved;
     }
 
@@ -170,6 +197,14 @@ public class ClientApplicationService {
         clientReadCache.evictOwnedClient(agentId, clientId);
         logService.log(LogCrudType.DELETE, List.of(),
                 actor.subject(), clientId);
+        emailOutboxService.enqueueClientLifecycleEmail(
+                client.getClientId(),
+                client.getEmail(),
+                "Your Client Profile Was Removed",
+                "Dear " + client.getFirstName() + ",\n\n"
+                        + "Your client profile has been removed from our CRM system.\n"
+                        + "If this was unexpected, please contact support.\n\n"
+                        + "Regards,\nScrooge Global Bank");
         return true;
     }
 

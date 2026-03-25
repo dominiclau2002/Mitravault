@@ -14,6 +14,7 @@ import com.scrooge.clientservice.security.UserRole;
 import com.scrooge.clientservice.service.ClientApplicationService;
 import com.scrooge.clientservice.service.ClientReadCache;
 import com.scrooge.clientservice.service.ClientCommand;
+import com.scrooge.clientservice.service.EmailOutboxService;
 import com.scrooge.clientservice.service.LogService;
 import com.scrooge.clientservice.service.OwnershipGuard;
 import java.time.LocalDate;
@@ -33,11 +34,14 @@ abstract class ClientApplicationServiceTestSupport {
     @Mock
     protected ClientReadCache clientReadCache;
 
+    @Mock
+    protected EmailOutboxService emailOutboxService;
+
     protected ClientApplicationService service;
 
     @BeforeEach
     void setUpService() {
-        service = new ClientApplicationService(clientRepository, new OwnershipGuard(), logService, clientReadCache);
+        service = new ClientApplicationService(clientRepository, new OwnershipGuard(), logService, clientReadCache, emailOutboxService);
         lenient().when(clientReadCache.getOwnedClient(anyString(), anyLong())).thenAnswer(invocation -> {
             String agentId = invocation.getArgument(0, String.class);
             Long clientId = invocation.getArgument(1, Long.class);

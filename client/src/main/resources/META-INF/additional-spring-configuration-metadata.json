@@ -19,6 +19,11 @@
       "name": "client-service.reassignment.inbox",
       "type": "com.scrooge.clientservice.config.ReassignmentProperties",
       "sourceType": "com.scrooge.clientservice.config.ReassignmentProperties"
+    },
+    {
+      "name": "client-service.email.outbox",
+      "type": "com.scrooge.clientservice.config.EmailOutboxProperties",
+      "sourceType": "com.scrooge.clientservice.config.EmailOutboxProperties"
     }
   ],
   "properties": [
@@ -131,6 +136,41 @@
       "name": "client-service.reassignment.inbox.processed-retention-days",
       "type": "java.lang.Integer",
       "description": "Retention period (days) before deleting processed reassignment inbox rows."
+    },
+    {
+      "name": "client-service.email.outbox.batch-size",
+      "type": "java.lang.Integer",
+      "description": "Max email outbox rows loaded each scheduler tick."
+    },
+    {
+      "name": "client-service.email.outbox.interval-ms",
+      "type": "java.lang.Long",
+      "description": "Scheduler delay between email outbox publish ticks."
+    },
+    {
+      "name": "client-service.email.outbox.max-retries",
+      "type": "java.lang.Integer",
+      "description": "Max SMTP delivery attempts before marking row dead-lettered."
+    },
+    {
+      "name": "client-service.email.outbox.backoff-base-ms",
+      "type": "java.lang.Long",
+      "description": "Base delay for email outbox exponential retry backoff."
+    },
+    {
+      "name": "client-service.email.outbox.backoff-max-ms",
+      "type": "java.lang.Long",
+      "description": "Max delay cap for email outbox exponential retry backoff."
+    },
+    {
+      "name": "client-service.email.outbox.backoff-jitter-ratio",
+      "type": "java.lang.Double",
+      "description": "Jitter ratio [0..1] applied to email outbox retry delay."
+    },
+    {
+      "name": "client-service.email.outbox.from",
+      "type": "java.lang.String",
+      "description": "From address used when publishing outbox emails via SMTP."
     }
   ]
 }

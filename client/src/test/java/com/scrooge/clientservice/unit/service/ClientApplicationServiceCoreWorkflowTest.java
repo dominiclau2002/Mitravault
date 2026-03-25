@@ -50,6 +50,14 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
                 List.of(),
                 "agent-123",
                 42L);
+        verify(emailOutboxService).enqueueClientLifecycleEmail(
+                42L,
+                "jane.doe@example.com",
+                "Welcome to Scrooge Global Bank",
+                "Dear Jane,\n\n"
+                        + "Your client profile has been created successfully.\n"
+                        + "Current verification status: PENDING.\n\n"
+                        + "Regards,\nScrooge Global Bank");
     }
 
     @Test
@@ -109,6 +117,14 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         assertEquals("Janet", existing.getFirstName());
         assertEquals("Doe", existing.getLastName());
         verify(clientReadCache).evictOwnedClient("agent-123", 5L);
+        verify(emailOutboxService).enqueueClientLifecycleEmail(
+                5L,
+                "jane.doe@example.com",
+                "Your Client Profile Was Updated",
+                "Dear Janet,\n\n"
+                        + "Your client profile details were updated in our CRM records.\n"
+                        + "If you did not request this update, please contact support.\n\n"
+                        + "Regards,\nScrooge Global Bank");
     }
 
     @Test
@@ -208,6 +224,8 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         ClientEntity existing = new ClientEntity();
         existing.setClientId(13L);
         existing.setAgentId("agent-123");
+        existing.setFirstName("Jane");
+        existing.setEmail("jane.doe@example.com");
         existing.setVerificationStatus(VerificationStatus.PENDING);
         when(clientRepository.findByClientIdAndAgentId(13L, "agent-123")).thenReturn(Optional.of(existing));
         when(clientRepository.save(any(ClientEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -215,6 +233,14 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         service.updateVerificationStatus(13L, VerificationStatus.VERIFIED, actor);
 
         verify(clientReadCache).evictOwnedClient("agent-123", 13L);
+        verify(emailOutboxService).enqueueClientLifecycleEmail(
+                13L,
+                "jane.doe@example.com",
+                "Your Verification Status Has Been Updated",
+                "Dear Jane,\n\n"
+                        + "Your verification status is now: VERIFIED.\n"
+                        + "If you have questions, please contact support.\n\n"
+                        + "Regards,\nScrooge Global Bank");
     }
 
     @Test
@@ -223,6 +249,8 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         ClientEntity existing = new ClientEntity();
         existing.setClientId(14L);
         existing.setAgentId("agent-123");
+        existing.setFirstName("Jane");
+        existing.setEmail("jane.doe@example.com");
         when(clientRepository.findByClientIdAndAgentId(14L, "agent-123")).thenReturn(Optional.of(existing));
 
         boolean deleted = service.deleteClient(14L, actor);
@@ -234,6 +262,36 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
                 List.of(),
                 "agent-123",
                 14L);
+        verify(emailOutboxService).enqueueClientLifecycleEmail(
+                14L,
+                "jane.doe@example.com",
+                "Your Client Profile Was Removed",
+                "Dear Jane,\n\n"
+                        + "Your client profile has been removed from our CRM system.\n"
+                        + "If this was unexpected, please contact support.\n\n"
+                        + "Regards,\nScrooge Global Bank");
+    }
+
+    @Test
+    void deleteClientSkipsEmailWhenClientEmailMissing() {
+        RequestActor actor = new RequestActor("agent-123", EnumSet.of(UserRole.AGENT));
+        ClientEntity existing = new ClientEntity();
+        existing.setClientId(18L);
+        existing.setAgentId("agent-123");
+        existing.setFirstName("Jane");
+        when(clientRepository.findByClientIdAndAgentId(18L, "agent-123")).thenReturn(Optional.of(existing));
+
+        boolean deleted = service.deleteClient(18L, actor);
+
+        assertEquals(true, deleted);
+        verify(emailOutboxService).enqueueClientLifecycleEmail(
+                18L,
+                null,
+                "Your Client Profile Was Removed",
+                "Dear Jane,\n\n"
+                        + "Your client profile has been removed from our CRM system.\n"
+                        + "If this was unexpected, please contact support.\n\n"
+                        + "Regards,\nScrooge Global Bank");
     }
 
     @Test
@@ -268,6 +326,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
                 eq(List.of()),
                 eq("agent-123"),
                 eq(15L));
+        verifyNoInteractions(emailOutboxService);
     }
 
     @Test

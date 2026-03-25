@@ -14,9 +14,6 @@ import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.mail.MailException;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,7 +34,7 @@ public class ClientReassignmentService {
     private final ClientAgentAssignmentHistoryRepository assignmentHistoryRepository;
     private final LogService logService;
     private final ClientReadCache clientReadCache;
-    private final JavaMailSender mailSender;
+    private final EmailOutboxService emailOutboxService;
 
     /**
      * Main reassignment method
@@ -96,8 +93,8 @@ public class ClientReassignmentService {
                     List.of(new LogMessage.Change(LogField.AGENT_ID, fromAgent, targetAgent)),
                     changedBy,
                     client.getClientId());
-            
-            // Notify the client by email that their assigned agent has changed.
+
+            // Enqueue client notification to email outbox.
             sendReassignmentEmail(client);
 
             // Update running load counters so subsequent picks reflect this reassignment.
@@ -109,7 +106,7 @@ public class ClientReassignmentService {
         // Persist all client owner changes in a single batch for efficiency.
         clientRepository.saveAll(clients);
 
-        // Notify each agent that received clients with a summary email.
+        // Enqueue summary notification for each agent that received clients.
         Map<String, String> agentEmails = event.agentEmails();
         for (Map.Entry<String, Integer> entry : assignedInBatch.entrySet()) {
             if (entry.getValue() > 0 && agentEmails != null) {
@@ -126,9 +123,10 @@ public class ClientReassignmentService {
     }
 
     /**
-     * Validates the payload to make sure it follows this requirement
+     * Validates payload requirements:
      * - eventId, disabledAgentId are required and not blank
-     * - replacementAgentIds must contain at least one non-blank value, and must not include the disabledAgentId
+     * - replacementAgentIds must contain at least one non-blank value
+     * - replacementAgentIds must not include disabledAgentId
      */
     private static void validate(AgentDisabledReassignmentEvent event) {
         if (event == null) {
@@ -159,7 +157,7 @@ public class ClientReassignmentService {
         }
     }
 
-    // Trim, filter out blank, sort, and deduplicate targets for consistent processing and logging
+    // Trim, filter out blank, sort, and deduplicate targets for consistent processing and logging.
     private static List<String> sanitizedTargets(AgentDisabledReassignmentEvent event) {
         List<String> result = new ArrayList<>();
         for (String target : event.replacementAgentIds()) {
@@ -176,10 +174,10 @@ public class ClientReassignmentService {
     }
 
     /**
-     * Chooses the least loaded agent based on:
-     * 1) current ownership count from the database
-     * 2) number of clients already assigned in this batch (to avoid overloading a single agent when processing a large batch)
-     * 3) smallest agent ID as deterministic tie-breaker for consistent assignment and testing
+     * Chooses least loaded agent by:
+     * 1) current ownership count
+     * 2) already-assigned count in this batch
+     * 3) lexicographic agent id tie-breaker.
      */
     private static String pickLeastLoaded(Map<String, Long> loadByAgent, Map<String, Integer> assignedInBatch) {
         return loadByAgent.entrySet().stream()
@@ -190,57 +188,33 @@ public class ClientReassignmentService {
                 .orElseThrow(() -> new IllegalStateException("No target agents available"));
     }
 
-    /**
-     * Sends an email notification to the client informing them their assigned agent has changed.
-     * Email failure is non-fatal — it is logged and the reassignment proceeds.
-     */
     private void sendReassignmentEmail(ClientEntity client) {
         if (client.getEmail() == null || client.getEmail().isBlank()) {
-            log.warn("Client {} has no email address — skipping reassignment notification", client.getClientId());
+            log.warn("Client {} has no email address - skipping reassignment notification", client.getClientId());
             return;
         }
-        try {
-            SimpleMailMessage message = new SimpleMailMessage();
-            message.setFrom("noreply@scroogebank.com");
-            message.setTo(client.getEmail());
-            message.setSubject("Your CRM Agent Has Been Updated");
-            message.setText(
-                "Dear " + client.getFirstName() + ",\n\n" +
-                "We would like to inform you that your assigned CRM agent has been updated " +
-                "as part of an internal account change.\n\n" +
-                "Your client services will continue without interruption. " +
-                "If you have any questions, please contact us.\n\n" +
-                "Regards,\nScrooge Global Bank"
-            );
-            mailSender.send(message);
-            log.debug("Reassignment notification sent to client {}", client.getClientId());
-        } catch (MailException e) {
-            log.error("Failed to send reassignment email to client {}: {}", client.getClientId(), e.getMessage());
-        }
+        emailOutboxService.enqueueClientLifecycleEmail(
+                client.getClientId(),
+                client.getEmail(),
+                "Your CRM Agent Has Been Updated",
+                "Dear " + client.getFirstName() + ",\n\n"
+                        + "We would like to inform you that your assigned CRM agent has been updated "
+                        + "as part of an internal account change.\n\n"
+                        + "Your client services will continue without interruption. "
+                        + "If you have any questions, please contact us.\n\n"
+                        + "Regards,\nScrooge Global Bank");
     }
 
-    /**
-     * Sends a summary email to an agent informing them how many new clients they received.
-     * Email failure is non-fatal — it is logged and the reassignment proceeds.
-     */
     private void sendAgentAssignmentEmail(String agentEmail, int clientCount) {
-        try {
-            SimpleMailMessage message = new SimpleMailMessage();
-            message.setFrom("noreply@scroogebank.com");
-            message.setTo(agentEmail);
-            message.setSubject("New Clients Assigned to You");
-            message.setText(
-                "Hello,\n\n" +
-                "You have been assigned " + clientCount + " new client" + (clientCount > 1 ? "s" : "") +
-                " as part of an internal account change.\n\n" +
-                "Please log in to the CRM to view your updated client list.\n\n" +
-                "Regards,\nScrooge Global Bank"
-            );
-            mailSender.send(message);
-            log.debug("Agent assignment notification sent to {}", agentEmail);
-        } catch (MailException e) {
-            log.error("Failed to send agent assignment email to {}: {}", agentEmail, e.getMessage());
-        }
+        emailOutboxService.enqueueClientLifecycleEmail(
+                null,
+                agentEmail,
+                "New Clients Assigned to You",
+                "Hello,\n\n"
+                        + "You have been assigned " + clientCount + " new client" + (clientCount > 1 ? "s" : "")
+                        + " as part of an internal account change.\n\n"
+                        + "Please log in to the CRM to view your updated client list.\n\n"
+                        + "Regards,\nScrooge Global Bank");
     }
 
     /**
