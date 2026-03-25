@@ -115,7 +115,26 @@ export const listTransactions = async ({
     };
   }
 
-  return apiRequest('/api/transactions');
+  const resolvedClientId = String(clientId || accountId || '').trim();
+  if (!resolvedClientId) {
+    return {
+      items: [],
+      total: 0,
+      page,
+      pageSize,
+    };
+  }
+
+  const params = new URLSearchParams({ clientId: resolvedClientId });
+  const response = await apiRequest(`/api/transactions?${params.toString()}`);
+  const items = Array.isArray(response) ? response : [];
+
+  return {
+    items,
+    total: items.length,
+    page,
+    pageSize,
+  };
 };
 
 export const getTransactionById = async (transactionId, viewer) => {
