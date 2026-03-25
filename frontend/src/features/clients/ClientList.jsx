@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Button from '../../components/common/Button';
 import Select from '../../components/common/Select';
 import EmptyState from '../../components/feedback/EmptyState';
@@ -11,6 +11,10 @@ const ROWS_PER_PAGE_OPTIONS = [
   { value: 20, label: '20' },
   { value: 50, label: '50' },
 ];
+const ACTION_OFFSET = 12;
+const ACTION_BUTTON_WIDTH = 160;
+const ACTION_BUTTON_HEIGHT = 36;
+const ACTION_VIEWPORT_MARGIN = 12;
 
 const splitName = (fullName = '') => {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
@@ -83,21 +87,6 @@ function ViewIcon() {
   );
 }
 
-function MoreIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      className="h-4 w-4 fill-current"
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <circle cx="4" cy="8" r="1.25" />
-      <circle cx="8" cy="8" r="1.25" />
-      <circle cx="12" cy="8" r="1.25" />
-    </svg>
-  );
-}
-
 function ChevronIcon({ direction = 'left', double = false }) {
   const leftPath = 'M9.5 3.25L5.5 7.25L9.5 11.25';
   const rightPath = 'M6.5 3.25L10.5 7.25L6.5 11.25';
@@ -135,6 +124,8 @@ function ClientList({
   const [searchInput, setSearchInput] = useState('');
   const [rowsPerPage, setRowsPerPage] = useState(DEFAULT_ROWS_PER_PAGE);
   const [page, setPage] = useState(1);
+  const [rowAction, setRowAction] = useState(null);
+  const actionButtonRef = useRef(null);
 
   const filteredClients = useMemo(() => {
     const normalizedSearch = searchInput.trim().toLowerCase();
@@ -164,6 +155,17 @@ function ClientList({
     setPage(1);
   }, [searchInput, filteredClients.length, rowsPerPage]);
 
+  useEffect(() => {
+    if (!rowAction?.clientId) {
+      return;
+    }
+
+    const hasSelectedClient = filteredClients.some((client) => String(client.id) === String(rowAction.clientId));
+    if (!hasSelectedClient) {
+      setRowAction(null);
+    }
+  }, [rowAction, filteredClients]);
+
   const totalPages = useMemo(
     () => Math.max(1, Math.ceil(filteredClients.length / rowsPerPage)),
     [filteredClients.length, rowsPerPage]
@@ -185,6 +187,71 @@ function ClientList({
 
   const canGoPrev = currentPage > 1;
   const canGoNext = currentPage < totalPages;
+
+  const getActionPosition = (clientX, clientY) => {
+    const viewportWidth = window.innerWidth || 0;
+    const viewportHeight = window.innerHeight || 0;
+    const maxX = Math.max(ACTION_VIEWPORT_MARGIN, viewportWidth - ACTION_BUTTON_WIDTH - ACTION_VIEWPORT_MARGIN);
+    const maxY = Math.max(ACTION_VIEWPORT_MARGIN, viewportHeight - ACTION_BUTTON_HEIGHT - ACTION_VIEWPORT_MARGIN);
+
+    return {
+      x: Math.min(Math.max(clientX + ACTION_OFFSET, ACTION_VIEWPORT_MARGIN), maxX),
+      y: Math.min(Math.max(clientY + ACTION_OFFSET, ACTION_VIEWPORT_MARGIN), maxY),
+    };
+  };
+
+  const showRowAction = (clientId, x, y) => {
+    const position = getActionPosition(x, y);
+    setRowAction({
+      clientId,
+      x: position.x,
+      y: position.y,
+    });
+  };
+
+  const handleRowClick = (event, clientId) => {
+    showRowAction(clientId, event.clientX, event.clientY);
+  };
+
+  const handleRowKeyDown = (event, clientId) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      const bounds = event.currentTarget.getBoundingClientRect();
+      showRowAction(clientId, bounds.right - 8, bounds.top + bounds.height / 2);
+    }
+  };
+
+  useEffect(() => {
+    if (!rowAction) {
+      return undefined;
+    }
+
+    const dismissAction = () => setRowAction(null);
+    const handlePointerDown = (event) => {
+      if (actionButtonRef.current?.contains(event.target)) {
+        return;
+      }
+
+      dismissAction();
+    };
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') {
+        dismissAction();
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleEscape);
+    window.addEventListener('resize', dismissAction);
+    window.addEventListener('scroll', dismissAction, true);
+
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleEscape);
+      window.removeEventListener('resize', dismissAction);
+      window.removeEventListener('scroll', dismissAction, true);
+    };
+  }, [rowAction]);
 
   return (
     <div className="space-y-5">
@@ -228,13 +295,13 @@ function ClientList({
         </div>
       </div>
 
-      {loading ? <SkeletonRows rows={6} columns={7} /> : null}
+      {loading ? <SkeletonRows rows={6} columns={6} /> : null}
 
       {!loading && filteredClients.length > 0 ? (
         <>
           <div className="overflow-hidden rounded-panel border border-crm-border bg-transparent">
             <div className="overflow-x-auto">
-              <table className="min-w-[1020px] w-full text-sm">
+              <table className="min-w-[980px] w-full text-sm">
                 <thead className="border-b border-crm-border">
                   <tr>
                     <th
@@ -281,9 +348,6 @@ function ClientList({
                         <SortIcon active={sortBy === 'verificationStatus'} direction={sortDirection} />
                       </button>
                     </th>
-                    <th className="w-12 px-4 py-4 text-right">
-                      <span className="sr-only">Actions</span>
-                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-crm-border">
@@ -291,7 +355,13 @@ function ClientList({
                     const nameParts = splitName(client.fullName);
 
                     return (
-                      <tr key={client.id} className="transition-colors hover:bg-crm-surfaceAlt/50">
+                      <tr
+                        key={client.id}
+                        className="cursor-pointer transition-colors hover:bg-crm-surfaceAlt/50"
+                        onClick={(event) => handleRowClick(event, client.id)}
+                        onKeyDown={(event) => handleRowKeyDown(event, client.id)}
+                        tabIndex={0}
+                      >
                         <td className="px-4 py-3.5 align-top text-crm-text">{client.id}</td>
                         <td className="px-4 py-3.5 align-top text-crm-text">{nameParts.firstName}</td>
                         <td className="px-4 py-3.5 align-top text-crm-text">{nameParts.lastName}</td>
@@ -300,16 +370,6 @@ function ClientList({
                         <td className="px-4 py-3.5 align-top text-crm-text">
                           {getStatusLabel(client.verificationStatus)}
                         </td>
-                        <td className="px-4 py-3.5 text-right align-top">
-                          <button
-                            type="button"
-                            onClick={() => onOpenClient(client.id)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-crm-textMuted transition-colors hover:border-crm-border hover:bg-crm-surfaceAlt hover:text-crm-text"
-                            aria-label={`Open ${client.fullName}`}
-                          >
-                            <MoreIcon />
-                          </button>
-                        </td>
                       </tr>
                     );
                   })}
@@ -317,6 +377,31 @@ function ClientList({
               </table>
             </div>
           </div>
+
+          {rowAction ? (
+            <div
+              ref={actionButtonRef}
+              className="fixed z-30"
+              style={{
+                left: `${rowAction.x}px`,
+                top: `${rowAction.y}px`,
+              }}
+            >
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="rounded-md px-3 text-xs shadow-lg"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onOpenClient(rowAction.clientId);
+                  setRowAction(null);
+                }}
+              >
+                View Client Details
+              </Button>
+            </div>
+          ) : null}
 
           <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-end">
             <div className="flex items-center gap-2 text-sm text-crm-textMuted">
