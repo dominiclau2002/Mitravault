@@ -272,7 +272,7 @@ Use AWS-native secret management for all credentials and connection secrets.
 ## Things left to do
 
 Items tracked from codebase TODOs and known gaps:
-  - [ ] ask about how the verification status is being updated
+  - [x] ask about how the verification status is being updated
   - [x] endpoint for fetching all clients that belong to this agent
   - [ ] call the notification lambda to let clients know when things changed (created, updated, deleted, reassigned)
     - the lambda will then communicate with SES

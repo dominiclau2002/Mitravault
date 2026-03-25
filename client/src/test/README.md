@@ -96,6 +96,16 @@ This document describes tests grouped by folder.
 |---|---|
 | `singlePollTickIngestsAtMostConfiguredMaxMessages` | Enqueues more than five messages, runs one poll tick with `maxMessages=5`, and asserts no more than five are ingested in that tick. |
 
+### [`ClientReadCacheRedisIntegrationTest`](java/com/scrooge/clientservice/integration/service/ClientReadCacheRedisIntegrationTest.java)
+- **Location:** [`src/test/java/com/scrooge/clientservice/integration/service/ClientReadCacheRedisIntegrationTest.java`](java/com/scrooge/clientservice/integration/service/ClientReadCacheRedisIntegrationTest.java)
+- **Purpose:** Verifies Redis-backed cache round-trip typing and graceful fallback behavior when cached payloads are malformed/unreadable.
+
+| Test | Description |
+|---|---|
+| `cacheRoundTripUsesRedisAndPreservesClientEntityType` | Confirms `@Cacheable` owned-client reads are served from Redis and deserialize back to `ClientEntity` type. |
+| `corruptRedisEntryFallsBackToRepositoryViaCacheErrorHandler` | Seeds malformed cache data and verifies cache read errors are handled without breaking request flow (repository fallback still works). |
+| `evictRemovesCachedEntryAndForcesRepositoryReload` | Verifies `@CacheEvict` removes Redis entry so next read reloads from repository instead of stale cache. |
+
 ## Unit
 
 ### `unit/security`
