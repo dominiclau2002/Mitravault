@@ -47,6 +47,11 @@ alb_deletion_protection = false # Set true for prod
 # --- Event-Driven (Phase 8) ---
 lambda_log_retention_days = 30 # Dev: 30 days (cost savings). Prod: set 365 (CKV_AWS_338 compliance baseline)
 sftp_schedule_expression  = "rate(1 hour)"
+sftp_host                 = "54.197.129.237"
+sftp_port                 = "2222"
+sftp_username             = "scroogebank"
+sftp_password             = "scroogebank123" # dev mock credential — use Secrets Manager in prod
+sftp_base_dir             = "/upload"
 
 # --- Frontend & CDN (Phase 9) ---
 domain_name       = "crm.itsag1t2.com"  # Subdomain served by CloudFront + ALB HTTPS listeners
@@ -61,4 +66,5 @@ cost_center                  = "CS301"
 created_date                 = "2026-02-21"
 dynamodb_deletion_protection = false
 ecs_min_capacity             = 0
-ecs_max_capacity             = 3
+ecs_max_capacity             = 1
+enable_autoscaling           = false

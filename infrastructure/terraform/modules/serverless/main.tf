@@ -369,7 +369,7 @@ resource "aws_lambda_function" "sftp_fetch" {
   role          = var.iam_role_lambda_sftp_fetch_arn
 
   runtime = "java17"
-  handler = "com.scrooge.transaction.lambda.S3IngestHandler::handleRequest"
+  handler = "com.scrooge.transaction.lambda.SftpIngestHandler::handleRequest"
 
   # Always deploy from S3 (JAR exceeds Lambda's 70 MB direct-upload limit).
   # source_code_hash ignored so teammates without the JAR don't revert the
@@ -392,6 +392,12 @@ resource "aws_lambda_function" "sftp_fetch" {
       S3_PROCESSED_PREFIX         = var.s3_processed_prefix
       DYNAMODB_TABLE_TRANSACTIONS = var.dynamodb_table_transactions_name
       AWS_REGION_OVERRIDE         = var.aws_region
+      # SFTP server connection details — set per environment via tfvars
+      SFTP_HOST                   = var.sftp_host
+      SFTP_PORT                   = var.sftp_port
+      SFTP_USERNAME               = var.sftp_username
+      SFTP_PASSWORD               = var.sftp_password
+      SFTP_BASE_DIR               = var.sftp_base_dir
     }
   }
 

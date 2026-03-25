@@ -133,6 +133,32 @@ variable "sftp_schedule_expression" {
   default     = "rate(1 hour)"
 }
 
+variable "sftp_host" {
+  description = "Hostname or IP of the SFTP server the sftp_fetch Lambda connects to"
+  type        = string
+}
+
+variable "sftp_port" {
+  description = "Port of the SFTP server (typically 22 or 2222)"
+  type        = string
+}
+
+variable "sftp_username" {
+  description = "Username for SFTP server authentication"
+  type        = string
+}
+
+variable "sftp_password" {
+  description = "Password for SFTP server authentication — use Secrets Manager in prod"
+  type        = string
+  sensitive   = true
+}
+
+variable "sftp_base_dir" {
+  description = "Base directory on the SFTP server to read transaction files from"
+  type        = string
+}
+
 variable "lambda_sftp_fetch_jar_path" {
   description = "Path to the built Java fat JAR for the SFTP Fetch Lambda (e.g. lambda-artifacts/transaction-service-lambda.jar)"
   type        = string

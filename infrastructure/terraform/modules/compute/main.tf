@@ -954,6 +954,7 @@ resource "aws_ecs_service" "client_secondary" {
 # --- Account Service Primary (AZ-1a) ---
 
 resource "aws_appautoscaling_target" "account_primary" {
+  count              = var.enable_autoscaling ? 1 : 0
   max_capacity       = var.ecs_max_capacity
   min_capacity       = var.ecs_min_capacity
   resource_id        = "service/${aws_ecs_cluster.main.name}/${aws_ecs_service.account_primary.name}"
@@ -963,11 +964,12 @@ resource "aws_appautoscaling_target" "account_primary" {
 }
 
 resource "aws_appautoscaling_policy" "account_primary_cpu" {
+  count              = var.enable_autoscaling ? 1 : 0
   name               = "${var.project_name}-${var.environment}-asp-account-primary"
   policy_type        = "TargetTrackingScaling"
-  resource_id        = aws_appautoscaling_target.account_primary.resource_id
-  scalable_dimension = aws_appautoscaling_target.account_primary.scalable_dimension
-  service_namespace  = aws_appautoscaling_target.account_primary.service_namespace
+  resource_id        = aws_appautoscaling_target.account_primary[0].resource_id
+  scalable_dimension = aws_appautoscaling_target.account_primary[0].scalable_dimension
+  service_namespace  = aws_appautoscaling_target.account_primary[0].service_namespace
 
   target_tracking_scaling_policy_configuration {
     predefined_metric_specification {
@@ -982,6 +984,7 @@ resource "aws_appautoscaling_policy" "account_primary_cpu" {
 # --- Account Service Secondary (AZ-1b) ---
 
 resource "aws_appautoscaling_target" "account_secondary" {
+  count              = var.enable_autoscaling ? 1 : 0
   max_capacity       = var.ecs_max_capacity
   min_capacity       = var.ecs_min_capacity
   resource_id        = "service/${aws_ecs_cluster.main.name}/${aws_ecs_service.account_secondary.name}"
@@ -991,11 +994,12 @@ resource "aws_appautoscaling_target" "account_secondary" {
 }
 
 resource "aws_appautoscaling_policy" "account_secondary_cpu" {
+  count              = var.enable_autoscaling ? 1 : 0
   name               = "${var.project_name}-${var.environment}-asp-account-secondary"
   policy_type        = "TargetTrackingScaling"
-  resource_id        = aws_appautoscaling_target.account_secondary.resource_id
-  scalable_dimension = aws_appautoscaling_target.account_secondary.scalable_dimension
-  service_namespace  = aws_appautoscaling_target.account_secondary.service_namespace
+  resource_id        = aws_appautoscaling_target.account_secondary[0].resource_id
+  scalable_dimension = aws_appautoscaling_target.account_secondary[0].scalable_dimension
+  service_namespace  = aws_appautoscaling_target.account_secondary[0].service_namespace
 
   target_tracking_scaling_policy_configuration {
     predefined_metric_specification {
@@ -1010,6 +1014,7 @@ resource "aws_appautoscaling_policy" "account_secondary_cpu" {
 # --- Client Service Primary (AZ-1a) ---
 
 resource "aws_appautoscaling_target" "client_primary" {
+  count              = var.enable_autoscaling ? 1 : 0
   max_capacity       = var.ecs_max_capacity
   min_capacity       = var.ecs_min_capacity
   resource_id        = "service/${aws_ecs_cluster.main.name}/${aws_ecs_service.client_primary.name}"
@@ -1019,11 +1024,12 @@ resource "aws_appautoscaling_target" "client_primary" {
 }
 
 resource "aws_appautoscaling_policy" "client_primary_cpu" {
+  count              = var.enable_autoscaling ? 1 : 0
   name               = "${var.project_name}-${var.environment}-asp-client-primary"
   policy_type        = "TargetTrackingScaling"
-  resource_id        = aws_appautoscaling_target.client_primary.resource_id
-  scalable_dimension = aws_appautoscaling_target.client_primary.scalable_dimension
-  service_namespace  = aws_appautoscaling_target.client_primary.service_namespace
+  resource_id        = aws_appautoscaling_target.client_primary[0].resource_id
+  scalable_dimension = aws_appautoscaling_target.client_primary[0].scalable_dimension
+  service_namespace  = aws_appautoscaling_target.client_primary[0].service_namespace
 
   target_tracking_scaling_policy_configuration {
     predefined_metric_specification {
@@ -1038,6 +1044,7 @@ resource "aws_appautoscaling_policy" "client_primary_cpu" {
 # --- Client Service Secondary (AZ-1b) ---
 
 resource "aws_appautoscaling_target" "client_secondary" {
+  count              = var.enable_autoscaling ? 1 : 0
   max_capacity       = var.ecs_max_capacity
   min_capacity       = var.ecs_min_capacity
   resource_id        = "service/${aws_ecs_cluster.main.name}/${aws_ecs_service.client_secondary.name}"
@@ -1047,11 +1054,12 @@ resource "aws_appautoscaling_target" "client_secondary" {
 }
 
 resource "aws_appautoscaling_policy" "client_secondary_cpu" {
+  count              = var.enable_autoscaling ? 1 : 0
   name               = "${var.project_name}-${var.environment}-asp-client-secondary"
   policy_type        = "TargetTrackingScaling"
-  resource_id        = aws_appautoscaling_target.client_secondary.resource_id
-  scalable_dimension = aws_appautoscaling_target.client_secondary.scalable_dimension
-  service_namespace  = aws_appautoscaling_target.client_secondary.service_namespace
+  resource_id        = aws_appautoscaling_target.client_secondary[0].resource_id
+  scalable_dimension = aws_appautoscaling_target.client_secondary[0].scalable_dimension
+  service_namespace  = aws_appautoscaling_target.client_secondary[0].service_namespace
 
   target_tracking_scaling_policy_configuration {
     predefined_metric_specification {
