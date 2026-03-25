@@ -349,7 +349,7 @@ resource "aws_s3_object" "lambda_sftp_fetch_jar" {
   bucket = var.s3_sftp_bucket_name
   key    = "lambda-artifacts/sftp-fetch-lambda.jar"
   source = var.lambda_sftp_fetch_jar_path
-  etag   = filemd5(var.lambda_sftp_fetch_jar_path)
+  etag   = try(filemd5(var.lambda_sftp_fetch_jar_path), null)
 
   lifecycle {
     ignore_changes = [source, etag]
@@ -420,7 +420,7 @@ resource "aws_s3_object" "lambda_anomaly_detection_jar" {
   bucket = var.s3_sftp_bucket_name
   key    = "lambda-artifacts/anomaly-detection-lambda.jar"
   source = var.lambda_anomaly_detection_jar_path
-  etag   = filemd5(var.lambda_anomaly_detection_jar_path)
+  etag   = try(filemd5(var.lambda_anomaly_detection_jar_path), null)
 
   lifecycle {
     ignore_changes = [source, etag]
