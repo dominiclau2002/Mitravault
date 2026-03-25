@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import Button from '../../components/common/Button';
+import Select from '../../components/common/Select';
 import EmptyState from '../../components/feedback/EmptyState';
 import SkeletonRows from '../../components/feedback/SkeletonRows';
 import { formatPhone } from '../../utils/formatters';
 
 const DEFAULT_ROWS_PER_PAGE = 10;
+const ROWS_PER_PAGE_OPTIONS = [
+  { value: 10, label: '10' },
+  { value: 20, label: '20' },
+  { value: 50, label: '50' },
+];
 
 const splitName = (fullName = '') => {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
@@ -112,20 +118,6 @@ function ChevronIcon({ direction = 'left', double = false }) {
       ) : (
         <path d={direction === 'left' ? leftPath : rightPath} strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
       )}
-    </svg>
-  );
-}
-
-function DownChevron() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      className="h-3.5 w-3.5 stroke-current"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <path d="M4 6L8 10L12 6" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -329,21 +321,16 @@ function ClientList({
           <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-end">
             <div className="flex items-center gap-2 text-sm text-crm-textMuted">
               <span>Rows per page</span>
-              <div className="relative">
-                <select
-                  value={rowsPerPage}
-                  onChange={(event) => setRowsPerPage(Number(event.target.value))}
-                  className="h-9 appearance-none rounded-lg border border-crm-border bg-crm-surface py-0 pl-3 pr-9 text-sm font-semibold text-crm-text transition-colors hover:bg-crm-surfaceAlt focus:border-crm-primary focus:outline-none focus:ring-2 focus:ring-crm-primary/50"
-                  aria-label="Rows per page"
-                >
-                  <option value={10} className="bg-crm-surface text-crm-text">10</option>
-                  <option value={20} className="bg-crm-surface text-crm-text">20</option>
-                  <option value={50} className="bg-crm-surface text-crm-text">50</option>
-                </select>
-                <span className="pointer-events-none absolute inset-y-0 right-2 inline-flex items-center text-crm-textMuted">
-                  <DownChevron />
-                </span>
-              </div>
+              <Select
+                id="client-rows-per-page"
+                name="rowsPerPage"
+                value={rowsPerPage}
+                onChange={(event) => setRowsPerPage(Number(event.target.value))}
+                options={ROWS_PER_PAGE_OPTIONS}
+                aria-label="Rows per page"
+                containerClassName="w-[90px] min-w-[90px] space-y-0"
+                className="h-9 rounded-xl bg-gradient-to-b from-crm-surface to-crm-surfaceAlt/60 px-3 py-1.5 text-sm font-semibold"
+              />
             </div>
 
             <p className="text-sm text-crm-textMuted">
