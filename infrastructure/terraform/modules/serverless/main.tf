@@ -356,20 +356,18 @@ resource "aws_s3_object" "lambda_sftp_fetch_jar" {
   }
 }
 
-# SFTP Fetch Lambda  -  runs on the EventBridge schedule; reads new transaction CSV
-# files from the SFTP S3 bucket (transactions/incoming/ prefix), parses them,
-# writes rows to the DynamoDB Transactions table, moves processed files to
-# the transactions/processed/ prefix for idempotency, and publishes each
-# transaction to EventBridge for fraud detection.
+# SFTP Fetch Lambda  -  runs on the EventBridge schedule; connects directly to
+# the EC2 Docker SFTP server (atmoz/sftp), lists CSV files, parses each row,
+# and publishes transaction-for-review events to EventBridge for fraud detection.
 # Java 17 runtime  -  deployed as a fat JAR built from the transaction service.
-# 1024 MB  -  Java cold start and CSV parsing are more memory-intensive than Python.
+# 1024 MB  -  Java cold start, SFTP I/O, and CSV parsing are memory-intensive.
 # 300 s timeout (5 min)  -  handles large batch files with thousands of records.
 resource "aws_lambda_function" "sftp_fetch" {
   function_name = local.lambda_sftp_fetch_name
   role          = var.iam_role_lambda_sftp_fetch_arn
 
   runtime = "java17"
-  handler = "com.scrooge.transaction.lambda.S3IngestHandler::handleRequest"
+  handler = "com.scrooge.transaction.lambda.SftpIngestHandler::handleRequest"
 
   # Always deploy from S3 (JAR exceeds Lambda's 70 MB direct-upload limit).
   # source_code_hash ignored so teammates without the JAR don't revert the
@@ -386,12 +384,14 @@ resource "aws_lambda_function" "sftp_fetch" {
 
   environment {
     variables = {
-      ENVIRONMENT                 = var.environment
-      S3_BUCKET_SFTP              = var.s3_sftp_bucket_name
-      S3_INCOMING_PREFIX          = var.s3_incoming_prefix
-      S3_PROCESSED_PREFIX         = var.s3_processed_prefix
-      DYNAMODB_TABLE_TRANSACTIONS = var.dynamodb_table_transactions_name
-      AWS_REGION_OVERRIDE         = var.aws_region
+      ENVIRONMENT        = var.environment
+      SFTP_HOST          = var.sftp_host
+      SFTP_PORT          = tostring(var.sftp_port)
+      SFTP_USERNAME      = var.sftp_username
+      SFTP_PASSWORD      = var.sftp_password
+      SFTP_BASE_DIR      = var.sftp_base_dir
+      SFTP_PROCESSED_DIR = var.sftp_processed_dir
+      EVENT_BUS_NAME     = "default"
     }
   }
 
@@ -547,7 +547,7 @@ resource "aws_lambda_event_source_mapping" "fraud_notification_sqs" {
 #   1. sftp_schedule  -  time-based; fires on the configured rate/cron expression
 #      to trigger the SFTP Fetch Lambda.
 #   2. transaction_review  -  content-based; matches events emitted by SFTP Fetch
-#      Lambda (source=crm.sftp-fetch, detail-type=transaction-for-review) and
+#      Lambda (source=scrooge.transaction, detail-type=transaction-for-review) and
 #      routes them to the Anomaly Detection Lambda.
 # =============================================================================
 
@@ -565,13 +565,13 @@ resource "aws_cloudwatch_event_rule" "sftp_schedule" {
 }
 
 # Content-based rule that routes transaction-for-review events emitted by the
-# SFTP Fetch Lambda to the Anomaly Detection Lambda for fraud scoring
+# SFTP Fetch Lambda (SftpIngestHandler) to the Anomaly Detection Lambda for fraud scoring
 resource "aws_cloudwatch_event_rule" "transaction_review" {
   name        = "${var.project_name}-${var.environment}-transaction-review"
   description = "Routes transaction-for-review events from SFTP Fetch Lambda to Anomaly Detection Lambda"
 
   event_pattern = jsonencode({
-    source      = ["crm.sftp-fetch"]
+    source      = ["scrooge.transaction"]
     detail-type = ["transaction-for-review"]
   })
 

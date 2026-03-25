@@ -34,8 +34,8 @@ import java.util.logging.Logger;
  *
  * <p>Environment variables (in addition to those in LambdaClientFactory):
  * <ul>
- *   <li>{@code TABLE_NAME}      — DynamoDB table name (default: transactions)</li>
- *   <li>{@code SQS_QUEUE_URL}   — FraudReviewQueue URL (blank = stub mode)</li>
+ *   <li>{@code DYNAMODB_TABLE_TRANSACTIONS} — DynamoDB table name (default: transactions)</li>
+ *   <li>{@code SQS_QUEUE_FRAUD_NOTIFICATION_URL} — FraudReviewQueue URL (blank = stub mode)</li>
  * </ul>
  */
 public class FraudDetectionHandler implements RequestHandler<ScheduledEvent, String> {

@@ -155,6 +155,48 @@ variable "s3_processed_prefix" {
   default     = "transactions/processed/"
 }
 
+
+# =============================================================================
+# EC2 Docker SFTP Configuration
+# =============================================================================
+
+variable "sftp_host" {
+  description = "Hostname or IP of the EC2 Docker SFTP server"
+  type        = string
+  default     = ""
+}
+
+variable "sftp_port" {
+  description = "SSH port for the EC2 Docker SFTP server (Docker maps host:2222 → container:22)"
+  type        = number
+  default     = 2222
+}
+
+variable "sftp_username" {
+  description = "Username for SFTP authentication"
+  type        = string
+  default     = ""
+}
+
+variable "sftp_password" {
+  description = "Password for SFTP authentication"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "sftp_base_dir" {
+  description = "Directory on SFTP server to scan for CSV files"
+  type        = string
+  default     = "/upload"
+}
+
+variable "sftp_processed_dir" {
+  description = "Directory on SFTP server to move processed files (blank = leave in place)"
+  type        = string
+  default     = ""
+}
+
 # =============================================================================
 # Phase 9  -  Documents S3 Bucket
 # =============================================================================

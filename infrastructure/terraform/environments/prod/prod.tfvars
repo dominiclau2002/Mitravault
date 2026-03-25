@@ -45,9 +45,16 @@ alb_deletion_protection = true
 
 # --- Event-Driven ---
 lambda_log_retention_days = 365
-sftp_schedule_expression  = "rate(1 hour)"
+sftp_schedule_expression  = "rate(5 minutes)"
 sftp_transfer_user_name  = "bankupload"
 sftp_user_ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID+9lS15OnWuz7thhswYHVHGhNVt0K0ZocjrFclVVpgC bankupload-prod"
+
+# --- EC2 Docker SFTP (direct ingestion) ---
+sftp_host     = "54.197.129.237" 
+sftp_port     = 2222
+sftp_username = "scroogebank"
+sftp_password = "scroogebank123"  # TODO: use Secrets Manager for prod
+sftp_base_dir = "/upload"
 
 # --- Frontend & CDN ---
 domain_name       = "crm.cs301g1t2.com"  # Subdomain served by CloudFront + ALB HTTPS listeners

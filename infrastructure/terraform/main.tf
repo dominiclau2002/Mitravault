@@ -208,13 +208,21 @@ module "serverless" {
   lambda_log_retention_days = var.lambda_log_retention_days
   sftp_schedule_expression  = var.sftp_schedule_expression
 
-  # SFTP Fetch Lambda  -  Java JAR artifact and S3 prefix configuration
+  # SFTP Fetch Lambda  -  Java JAR artifact
   lambda_sftp_fetch_jar_path = var.lambda_sftp_fetch_jar_path
 
   # Anomaly Detection Lambda  -  Java JAR artifact (same JAR as SFTP Fetch, different handler)
   lambda_anomaly_detection_jar_path = var.lambda_anomaly_detection_jar_path
   s3_incoming_prefix         = var.s3_incoming_prefix
   s3_processed_prefix        = var.s3_processed_prefix
+
+  # EC2 Docker SFTP configuration (direct ingestion via SftpIngestHandler)
+  sftp_host          = var.sftp_host
+  sftp_port          = var.sftp_port
+  sftp_username      = var.sftp_username
+  sftp_password      = var.sftp_password
+  sftp_base_dir      = var.sftp_base_dir
+  sftp_processed_dir = var.sftp_processed_dir
 
   # Phase 10  -  DynamoDB Stream ARNs for event source mappings
   dynamodb_stream_transactions_arn = module.data-layer.dynamodb_table_transactions_stream_arn

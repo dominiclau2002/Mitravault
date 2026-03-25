@@ -46,7 +46,14 @@ alb_deletion_protection = false # Set true for prod
 
 # --- Event-Driven (Phase 8) ---
 lambda_log_retention_days = 30 # Dev: 30 days (cost savings). Prod: set 365 (CKV_AWS_338 compliance baseline)
-sftp_schedule_expression  = "rate(1 hour)"
+sftp_schedule_expression  = "rate(5 minutes)"
+
+# --- EC2 Docker SFTP (direct ingestion) ---
+sftp_host     = "54.197.129.237"
+sftp_port     = 2222
+sftp_username = "scroogebank"
+sftp_password = "scroogebank123"
+sftp_base_dir = "/upload"
 
 # --- Frontend & CDN (Phase 9) ---
 domain_name       = "crm.itsag1t2.com"  # Subdomain served by CloudFront + ALB HTTPS listeners
