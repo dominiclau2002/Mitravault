@@ -7,6 +7,14 @@ spring:
 server:
   port: 8080
 
+cesium:
+  ion:
+    enabled: ${CESIUM_ION_ENABLED:false}
+    api-base-url: ${CESIUM_ION_API_BASE_URL:https://api.cesium.com}
+    asset-id: ${CESIUM_ION_ASSET_ID:1}
+    access-token: ${CESIUM_ION_ACCESS_TOKEN:}
+    timeout-ms: ${CESIUM_ION_TIMEOUT_MS:4000}
+
 ---
 spring:
   config:

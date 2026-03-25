@@ -6,9 +6,10 @@ import Pagination from '../components/common/Pagination';
 import Button from '../components/common/Button';
 import TransactionFilters from '../features/transactions/TransactionFilters';
 import TransactionsTable from '../features/transactions/TransactionsTable';
+import TransactionGlobeView from '../features/transactions/TransactionGlobeView';
 import useAuth from '../hooks/useAuth';
 import { DEFAULT_PAGE_SIZE } from '../utils/constants';
-import { listTransactions } from '../services/transactionService';
+import { getTransactionGlobalView, listTransactions } from '../services/transactionService';
 import { formatDate } from '../utils/formatters';
 
 const baseFilters = {
@@ -27,6 +28,11 @@ const PRESET_LABELS = {
   '90d': 'Last 90 days',
 };
 
+const VIEW_TABS = [
+  { key: 'table', label: 'Table View' },
+  { key: 'global', label: 'Global View' },
+];
+
 const filterKeys = Object.keys(baseFilters);
 
 const hasFilterChanges = (left, right) =>
@@ -44,6 +50,7 @@ function TransactionsPage() {
     [searchParams]
   );
 
+  const [activeView, setActiveView] = useState('table');
   const [filters, setFilters] = useState(initialFilters);
   const [appliedFilters, setAppliedFilters] = useState(initialFilters);
   const [transactions, setTransactions] = useState([]);
@@ -51,6 +58,15 @@ function TransactionsPage() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [globeLoading, setGlobeLoading] = useState(false);
+  const [globeError, setGlobeError] = useState('');
+  const [globeViewData, setGlobeViewData] = useState({
+    bank: null,
+    terrain: null,
+    summary: null,
+    items: [],
+    total: 0,
+  });
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const [showFilters, setShowFilters] = useState(Boolean(initialFilters.search));
   const pendingChanges = useMemo(
@@ -93,9 +109,38 @@ function TransactionsPage() {
     }
   }, [appliedFilters, page, user]);
 
+  const loadGlobalView = useCallback(async () => {
+    setGlobeLoading(true);
+    setGlobeError('');
+
+    try {
+      const data = await getTransactionGlobalView({
+        ...appliedFilters,
+        viewer: user,
+        limit: 700,
+      });
+      setGlobeViewData(data);
+      setLastUpdatedAt(new Date());
+    } catch (loadError) {
+      setGlobeError(loadError.message || 'Failed to load global transaction flow.');
+    } finally {
+      setGlobeLoading(false);
+    }
+  }, [appliedFilters, user]);
+
   useEffect(() => {
+    if (activeView !== 'table') {
+      return;
+    }
     loadTransactions();
-  }, [loadTransactions]);
+  }, [activeView, loadTransactions]);
+
+  useEffect(() => {
+    if (activeView !== 'global') {
+      return;
+    }
+    loadGlobalView();
+  }, [activeView, loadGlobalView]);
 
   const activeFilterChips = useMemo(() => {
     const chips = [];
@@ -136,6 +181,24 @@ function TransactionsPage() {
     return `Last updated ${new Intl.DateTimeFormat('en-SG', { timeStyle: 'short' }).format(lastUpdatedAt)}`;
   }, [lastUpdatedAt]);
 
+  const listSummaryLabel = useMemo(() => {
+    if (activeView === 'global') {
+      if (globeLoading) {
+        return 'Loading global transaction flow...';
+      }
+      const mapped = globeViewData?.total || 0;
+      return `${mapped} mapped transaction flow${mapped === 1 ? '' : 's'}`;
+    }
+
+    if (loading) {
+      return 'Loading transactions...';
+    }
+
+    return `${total} transaction${total === 1 ? '' : 's'}`;
+  }, [activeView, globeLoading, globeViewData?.total, loading, total]);
+
+  const activeError = activeView === 'global' ? globeError : error;
+
   const resetFilters = useCallback(() => {
     setFilters(baseFilters);
   }, []);
@@ -163,12 +226,31 @@ function TransactionsPage() {
 
   return (
     <PageShell title="Transactions" subtitle="Filter and inspect account transaction activity.">
-      <Alert tone="danger" message={error} />
-      <div className="flex items-center justify-between">
+      <Alert tone="danger" message={activeError} />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Button variant="secondary" size="sm" onClick={() => setShowFilters((previous) => !previous)}>
           {showFilters ? 'Hide Filters' : `Show Filters${activeFilterChips.length ? ` (${activeFilterChips.length})` : ''}`}
         </Button>
+
+        <div className="inline-flex w-fit flex-wrap items-center gap-1 rounded-xl border border-crm-border bg-crm-surfaceAlt/80 p-1">
+          {VIEW_TABS.map((view) => (
+            <button
+              key={view.key}
+              type="button"
+              className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${
+                activeView === view.key
+                  ? 'bg-crm-bg text-crm-text shadow-[inset_0_0_0_1px_rgba(148,163,184,0.2)]'
+                  : 'text-crm-textMuted hover:text-crm-text'
+              }`}
+              onClick={() => setActiveView(view.key)}
+            >
+              {view.label}
+            </button>
+          ))}
+        </div>
       </div>
+
       {showFilters ? (
         <TransactionFilters
           filters={filters}
@@ -177,10 +259,12 @@ function TransactionsPage() {
           pendingChanges={pendingChanges}
         />
       ) : null}
+
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-crm-textMuted">
-        <p>{loading ? 'Loading transactions...' : `${total} transaction${total === 1 ? '' : 's'}`}</p>
+        <p>{listSummaryLabel}</p>
         {lastUpdatedLabel ? <p>{lastUpdatedLabel}</p> : null}
       </div>
+
       {activeFilterChips.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2">
           {activeFilterChips.map((chip) => (
@@ -204,15 +288,25 @@ function TransactionsPage() {
         </div>
       ) : null}
 
-      <TransactionsTable transactions={transactions} loading={loading} />
-
-      <Pagination
-        page={page}
-        totalItems={total}
-        pageSize={DEFAULT_PAGE_SIZE}
-        onPageChange={setPage}
-      />
-
+      {activeView === 'table' ? (
+        <>
+          <TransactionsTable transactions={transactions} loading={loading} />
+          <Pagination
+            page={page}
+            totalItems={total}
+            pageSize={DEFAULT_PAGE_SIZE}
+            onPageChange={setPage}
+          />
+        </>
+      ) : (
+        <TransactionGlobeView
+          flows={globeViewData.items}
+          summary={globeViewData.summary}
+          bank={globeViewData.bank}
+          terrain={globeViewData.terrain}
+          loading={globeLoading}
+        />
+      )}
     </PageShell>
   );
 }
