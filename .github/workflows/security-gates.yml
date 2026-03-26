@@ -88,6 +88,8 @@ jobs:
           directory: infrastructure/terraform
           framework: terraform
           soft_fail: true
+          compact: true
+          quiet: true
 
       - name: Checkov Dockerfile Scan
         uses: bridgecrewio/checkov-action@v12
@@ -95,6 +97,8 @@ jobs:
           directory: .
           framework: dockerfile
           soft_fail: true
+          compact: true
+          quiet: true
 
   # Build Docker images in CI
   build-docker-images:

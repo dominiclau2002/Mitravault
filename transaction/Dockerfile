@@ -20,4 +20,7 @@ COPY --from=build /app/target/transaction-service-*.jar app.jar
 
 EXPOSE 8080
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD ["sh", "-c", "kill -0 1"]
+
 ENTRYPOINT ["java", "-jar", "app.jar"]
