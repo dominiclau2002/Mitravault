@@ -208,11 +208,12 @@ module "serverless" {
   lambda_log_retention_days = var.lambda_log_retention_days
   sftp_schedule_expression  = var.sftp_schedule_expression
 
-  # SFTP Fetch Lambda  -  server connection details (set per environment via tfvars)
+  # SFTP Fetch Lambda  -  server connection details
+  # sftp_username and sftp_password are read from Secrets Manager via data.tf (not input variables)
   sftp_host     = var.sftp_host
   sftp_port     = var.sftp_port
-  sftp_username = var.sftp_username
-  sftp_password = var.sftp_password
+  sftp_username = local.sftp_secret["username"]
+  sftp_password = local.sftp_secret["password"]
   sftp_base_dir = var.sftp_base_dir
 
   # SFTP Fetch Lambda  -  Java JAR artifact and S3 prefix configuration

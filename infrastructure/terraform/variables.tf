@@ -235,17 +235,6 @@ variable "sftp_port" {
   type        = string
 }
 
-variable "sftp_username" {
-  description = "Username for SFTP server authentication"
-  type        = string
-}
-
-variable "sftp_password" {
-  description = "Password for SFTP server authentication — use Secrets Manager in prod"
-  type        = string
-  sensitive   = true
-}
-
 variable "sftp_base_dir" {
   description = "Base directory on the SFTP server to read transaction files from"
   type        = string
