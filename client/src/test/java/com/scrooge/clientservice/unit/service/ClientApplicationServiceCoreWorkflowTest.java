@@ -56,7 +56,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
                 "Welcome to Scrooge Global Bank",
                 "Dear Jane,\n\n"
                         + "Your client profile has been created successfully.\n"
-                        + "Current verification status: PENDING.\n\n"
+                        + "Current verification status: NOT_VERIFIED.\n\n"
                         + "Regards,\nScrooge Global Bank");
     }
 
