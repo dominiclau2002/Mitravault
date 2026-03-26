@@ -392,9 +392,6 @@ Use AWS-native secret management for all credentials and connection secrets.
 ## Things left to do
 
 Items tracked from codebase TODOs and known gaps:
-  - [x] ask about how the verification status is being updated
-  - [x] endpoint for fetching all clients that belong to this agent
-  - [ ] optionally replace email outbox SMTP publisher with Notification Lambda + SES integration for create/update/delete/verify/reassigned events
   - [ ] monitor index usage and prune unused indexes periodically
     <details>
     <summary>Implementation steps</summary>
