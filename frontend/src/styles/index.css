@@ -99,3 +99,7 @@ a {
   animation-timing-function: linear;
   animation-fill-mode: forwards;
 }
+
+.cesium-viewer-bottom {
+  display: none !important;
+}

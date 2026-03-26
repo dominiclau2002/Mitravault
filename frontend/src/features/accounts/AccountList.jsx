@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import Button from '../../components/common/Button';
+import Select from '../../components/common/Select';
 import EmptyState from '../../components/feedback/EmptyState';
 import SkeletonRows from '../../components/feedback/SkeletonRows';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { formatEnumLabel } from './accountEnums';
 
 const DEFAULT_ROWS_PER_PAGE = 10;
+const ROWS_PER_PAGE_OPTIONS = [
+  { value: 10, label: '10' },
+  { value: 20, label: '20' },
+  { value: 50, label: '50' },
+];
 
 const getAccountStatusLabel = (status = '') => {
   const normalized = String(status).trim().toUpperCase();
@@ -36,20 +42,6 @@ function ViewIcon() {
   );
 }
 
-function DownChevron() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      className="h-3.5 w-3.5 stroke-current"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <path d="M4 6L8 10L12 6" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 function ChevronIcon({ direction = 'left' }) {
   const leftPath = 'M9.5 3.25L5.5 7.25L9.5 11.25';
   const rightPath = 'M6.5 3.25L10.5 7.25L6.5 11.25';
@@ -67,6 +59,47 @@ function ChevronIcon({ direction = 'left' }) {
         strokeWidth="1.4"
         strokeLinecap="round"
         strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      className="h-6 w-6 stroke-current"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <path
+        d="M4 7H20"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9 7V5.5C9 4.67157 9.67157 4 10.5 4H13.5C14.3284 4 15 4.67157 15 5.5V7"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M7 7L7.8 18.2C7.8573 19.0023 8.52474 19.625 9.329 19.625H14.671C15.4753 19.625 16.1427 19.0023 16.2 18.2L17 7"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M10 10.25V16.25"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M14 10.25V16.25"
+        strokeWidth="1.8"
+        strokeLinecap="round"
       />
     </svg>
   );
@@ -178,7 +211,9 @@ function AccountList({ accounts, loading, actionLoading, onCreateAccount, onDele
                     <th className="w-[13%] px-4 py-4 text-left text-sm font-semibold text-crm-text">
                       Initial Deposit
                     </th>
-                    <th className="w-[6%] px-4 py-4 text-left text-sm font-semibold text-crm-text">Branch ID</th>
+                    <th className="w-[6%] whitespace-nowrap px-4 py-4 text-left text-sm font-semibold text-crm-text">
+                      Branch ID
+                    </th>
                     <th className="w-[6%] px-4 py-4 text-right text-sm font-semibold text-crm-text">
                       <span className="sr-only">Actions</span>
                     </th>
@@ -206,14 +241,15 @@ function AccountList({ accounts, loading, actionLoading, onCreateAccount, onDele
                         {account.branchID ?? account.branchId ?? '-'}
                       </td>
                       <td className="px-4 py-3.5 text-right align-top">
-                        <Button
-                          variant="danger"
-                          size="sm"
+                        <button
+                          type="button"
                           disabled={actionLoading}
                           onClick={() => onDeleteAccount(account)}
+                          aria-label={`Delete account ${account.id}`}
+                          className="inline-flex h-6 w-6 items-center justify-center text-crm-danger transition-colors hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          Delete
-                        </Button>
+                          <TrashIcon />
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -225,27 +261,16 @@ function AccountList({ accounts, loading, actionLoading, onCreateAccount, onDele
           <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-end">
             <div className="flex items-center gap-2 text-sm text-crm-textMuted">
               <span>Rows per page</span>
-              <div className="relative">
-                <select
-                  value={rowsPerPage}
-                  onChange={(event) => setRowsPerPage(Number(event.target.value))}
-                  className="h-9 appearance-none rounded-lg border border-crm-border bg-crm-surface py-0 pl-3 pr-9 text-sm font-semibold text-crm-text transition-colors hover:bg-crm-surfaceAlt focus:border-crm-primary focus:outline-none focus:ring-2 focus:ring-crm-primary/50"
-                  aria-label="Rows per page"
-                >
-                  <option value={10} className="bg-crm-surface text-crm-text">
-                    10
-                  </option>
-                  <option value={20} className="bg-crm-surface text-crm-text">
-                    20
-                  </option>
-                  <option value={50} className="bg-crm-surface text-crm-text">
-                    50
-                  </option>
-                </select>
-                <span className="pointer-events-none absolute inset-y-0 right-2 inline-flex items-center text-crm-textMuted">
-                  <DownChevron />
-                </span>
-              </div>
+              <Select
+                id="account-rows-per-page"
+                name="rowsPerPage"
+                value={rowsPerPage}
+                onChange={(event) => setRowsPerPage(Number(event.target.value))}
+                options={ROWS_PER_PAGE_OPTIONS}
+                aria-label="Rows per page"
+                containerClassName="w-[90px] min-w-[90px] space-y-0"
+                className="h-9 rounded-xl bg-gradient-to-b from-crm-surface to-crm-surfaceAlt/60 px-3 py-1.5 text-sm font-semibold"
+              />
             </div>
 
             <p className="text-sm text-crm-textMuted">

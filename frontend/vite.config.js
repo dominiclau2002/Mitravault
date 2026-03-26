@@ -1,11 +1,16 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import cesium from 'vite-plugin-cesium';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), cesium()],
   server: {
     port: 5173,
     proxy: {
+      '/api/transactions': {
+        target: 'http://localhost:7000',
+        changeOrigin: true,
+      },
       '/api': {
         target: 'http://localhost:8080',
         changeOrigin: true,

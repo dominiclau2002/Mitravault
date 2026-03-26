@@ -7,6 +7,7 @@ import Badge from '../../components/common/Badge';
 function VerifyClientPanel({ verificationStatus, onVerify, loading }) {
   const [documentName, setDocumentName] = useState('');
   const normalizedStatus = String(verificationStatus || '').toLowerCase();
+  const isNotVerified = normalizedStatus === 'not_verified';
   const isVerified = normalizedStatus === 'verified';
   const isRejected = normalizedStatus === 'rejected';
   const triggerUpdate = (nextStatus) => onVerify({ documentName, verificationStatus: nextStatus });
@@ -16,7 +17,9 @@ function VerifyClientPanel({ verificationStatus, onVerify, loading }) {
       title="Verification"
       subtitle="Attach NRIC reference and mark this client as verified or rejected."
       actions={
-        isVerified ? (
+        isNotVerified ? (
+          <Badge label="Not Verified" variant="warning" />
+        ) : isVerified ? (
           <Badge label="Verified" variant="success" />
         ) : isRejected ? (
           <Badge label="Rejected" variant="danger" />
@@ -25,7 +28,11 @@ function VerifyClientPanel({ verificationStatus, onVerify, loading }) {
         )
       }
     >
-      {isVerified ? (
+      {isNotVerified ? (
+        <p className="text-sm text-crm-textMuted">
+          Send the verification email first before marking this client as verified or rejected.
+        </p>
+      ) : isVerified ? (
         <p className="text-sm text-crm-textMuted">This client has already completed verification.</p>
       ) : isRejected ? (
         <p className="text-sm text-crm-textMuted">

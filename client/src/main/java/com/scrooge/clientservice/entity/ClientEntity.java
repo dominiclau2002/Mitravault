@@ -63,5 +63,5 @@ public class ClientEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "verification_status", nullable = false)
-    private VerificationStatus verificationStatus = VerificationStatus.PENDING;
+    private VerificationStatus verificationStatus = VerificationStatus.NOT_VERIFIED;
 }

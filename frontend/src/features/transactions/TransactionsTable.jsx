@@ -1,22 +1,39 @@
-import Button from '../../components/common/Button';
 import Table from '../../components/common/Table';
 import Badge from '../../components/common/Badge';
 import SkeletonRows from '../../components/feedback/SkeletonRows';
-import { formatCurrency, formatDateTime } from '../../utils/formatters';
+import { formatCurrency, formatDate } from '../../utils/formatters';
 
-function TransactionsTable({ transactions, loading, onOpenDetails }) {
+const getStatusVariant = (status) => {
+  const normalized = String(status || '').toUpperCase();
+  if (normalized === 'COMPLETED' || normalized === 'APPROVED' || normalized === 'POSTED') {
+    return 'success';
+  }
+  if (normalized === 'PENDING' || normalized === 'PENDING_REVIEW') {
+    return 'warning';
+  }
+  if (normalized === 'FAILED' || normalized === 'REJECTED' || normalized === 'REVERSED') {
+    return 'danger';
+  }
+  return 'info';
+};
+
+const getStatusLabel = (status) => {
+  const normalized = String(status || '').toUpperCase();
+  if (normalized === 'POSTED') {
+    return 'COMPLETED';
+  }
+  return normalized || '-';
+};
+
+function TransactionsTable({ transactions, loading }) {
   const columns = [
-    { key: 'id', header: 'Transaction ID' },
-    { key: 'accountId', header: 'Account' },
-    {
-      key: 'timestamp',
-      header: 'Timestamp',
-      render: (row) => formatDateTime(row.timestamp),
-    },
+    { key: 'transactionId', header: 'Transaction ID', render: (row) => row.transactionId || row.id || '-' },
+    { key: 'clientId', header: 'Client ID', render: (row) => row.clientId || '-' },
+    { key: 'accountId', header: 'Account ID', render: (row) => row.accountId || '-' },
     {
       key: 'type',
       header: 'Type',
-      render: (row) => <Badge label={row.type} variant={row.type === 'DEBIT' ? 'warning' : 'info'} />,
+      render: (row) => <Badge label={row.type || '-'} variant={row.type === 'D' ? 'warning' : 'info'} />,
     },
     {
       key: 'amount',
@@ -24,25 +41,14 @@ function TransactionsTable({ transactions, loading, onOpenDetails }) {
       render: (row) => formatCurrency(row.amount, row.currency),
     },
     {
-      key: 'status',
-      header: 'Status',
-      render: (row) =>
-        row.status === 'POSTED' ? (
-          <Badge label="Posted" variant="success" />
-        ) : row.status === 'PENDING' ? (
-          <Badge label="Pending" variant="warning" />
-        ) : (
-          <Badge label="Reversed" variant="danger" />
-        ),
+      key: 'date',
+      header: 'Date',
+      render: (row) => formatDate(row.date || row.timestamp),
     },
     {
-      key: 'actions',
-      header: 'Actions',
-      render: (row) => (
-        <Button variant="ghost" size="sm" onClick={() => onOpenDetails(row.id)}>
-          Details
-        </Button>
-      ),
+      key: 'status',
+      header: 'Status',
+      render: (row) => <Badge label={getStatusLabel(row.status)} variant={getStatusVariant(row.status)} />,
     },
   ];
 

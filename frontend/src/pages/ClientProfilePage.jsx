@@ -3,19 +3,21 @@ import { useNavigate, useParams } from 'react-router-dom';
 import PageShell from '../components/layout/PageShell';
 import Button from '../components/common/Button';
 import Card from '../components/common/Card';
-import Modal from '../components/common/Modal';
 import Alert from '../components/feedback/Alert';
 import Spinner from '../components/feedback/Spinner';
 import ClientProfileView from '../features/clients/ClientProfileView';
 import DeleteClientConfirm from '../features/clients/DeleteClientConfirm';
 import AccountList from '../features/accounts/AccountList';
 import CreateAccountModal from '../features/accounts/CreateAccountModal';
+import DeleteAccountConfirm from '../features/accounts/DeleteAccountConfirm';
 import ActivityLogList from '../features/logs/ActivityLogList';
 import useAuth from '../hooks/useAuth';
+import useToast from '../hooks/useToast';
 import {
   deleteClient,
   getClientActivity,
   getClientById,
+  sendClientVerificationEmail,
   updateClient,
   verifyClient,
 } from '../services/clientService';
@@ -33,6 +35,7 @@ function ClientProfilePage() {
   const { clientId } = useParams();
   const navigate = useNavigate();
   const { user, role } = useAuth();
+  const { showSuccess } = useToast();
 
   const [activeTab, setActiveTab] = useState('profile');
   const [client, setClient] = useState(null);
@@ -163,7 +166,7 @@ function ClientProfilePage() {
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"
-            className="border-crm-danger/45 bg-transparent text-rose-300 hover:border-crm-danger/70 hover:bg-crm-danger/15 hover:text-rose-200"
+            className="h-10 shrink-0 rounded-full px-5"
             onClick={() => setShowDeleteClient(true)}
           >
             Delete Client
@@ -205,8 +208,22 @@ function ClientProfilePage() {
               runAction(() => verifyClient(client.id, payload, user), {
                 reloadClient: true,
                 reloadLogs: true,
+              }).then(() => {
+                if (String(payload?.verificationStatus || '').toUpperCase() === 'VERIFIED') {
+                  showSuccess('Client verified successfully.');
+                }
               })
             }
+            onSendVerificationEmail={async () => {
+              const updatedClient = await runAction(
+                () => sendClientVerificationEmail(client.id, user),
+                { reloadLogs: true }
+              );
+
+              if (updatedClient) {
+                setClient(updatedClient);
+              }
+            }}
           />
         </div>
       ) : null}
@@ -240,11 +257,12 @@ function ClientProfilePage() {
         loading={actionLoading}
         onClose={() => setShowCreateAccount(false)}
         onSubmit={async (payload) => {
-          await runAction(() => createAccount({ ...payload, clientId: client.id }, user), {
+          const created = await runAction(() => createAccount({ ...payload, clientId: client.id }, user), {
             reloadAccounts: true,
             reloadLogs: true,
           });
           setShowCreateAccount(false);
+          showSuccess(`Account created successfully${created?.id ? ` (ID: ${created.id})` : ''}.`);
         }}
       />
 
@@ -254,30 +272,33 @@ function ClientProfilePage() {
         loading={actionLoading}
         onClose={() => setShowDeleteClient(false)}
         onConfirm={async () => {
+          const deletedClientId = client.id;
           await runAction(() => deleteClient(client.id, user));
+          setShowDeleteClient(false);
+          showSuccess(`Client deleted successfully${deletedClientId ? ` (ID: ${deletedClientId})` : ''}.`);
           navigate(DASHBOARD_PATHS[role] || '/login');
         }}
       />
 
-      <Modal
+      <DeleteAccountConfirm
         isOpen={Boolean(accountToDelete)}
-        title="Delete Account"
-        description={`Delete account ${accountToDelete?.id || ''}?`}
-        confirmLabel="Delete"
-        confirmVariant="danger"
-        onCancel={() => setAccountToDelete(null)}
+        accountId={accountToDelete?.id}
+        onClose={() => setAccountToDelete(null)}
         onConfirm={async () => {
           if (!accountToDelete) {
             return;
           }
 
-          await runAction(() => deleteAccount(accountToDelete.id, user), {
+          const deletedAccountId = accountToDelete.id;
+
+          await runAction(() => deleteAccount(deletedAccountId, user), {
             reloadAccounts: true,
             reloadLogs: true,
           });
           setAccountToDelete(null);
+          showSuccess(`Account deleted successfully${deletedAccountId ? ` (ID: ${deletedAccountId})` : ''}.`);
         }}
-        isLoading={actionLoading}
+        loading={actionLoading}
       />
     </PageShell>
   );

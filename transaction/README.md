@@ -1,114 +1,169 @@
-# Transaction Microservice — Scrooge Global Bank CRM
+# Transaction Service - Scrooge Global Bank CRM
 
 ## Overview
-Spring Boot 3.x REST microservice for managing bank transactions.
-Runs in Docker with DynamoDB Local for local development.
-Designed to deploy as an ECS on Fargate container on AWS in production.
+Spring Boot 3 REST service for transaction storage, fraud review operations, and global transaction flow views.
 
----
+Current capabilities:
+- Transaction CRUD APIs backed by DynamoDB
+- Global view API (`/api/transactions/global-view`) for cross-client map flow data
+- Fraud review APIs (`/api/fraud/*`) for pending, flag, and resolve workflows
+- Lambda handlers for S3 ingestion, SFTP to EventBridge publishing, and fraud scoring
 
 ## Tech Stack
-- Java 17, Spring Boot 3.2.5
-- AWS SDK v2 (DynamoDbClient)
-- Lombok
+- Java 17
+- Spring Boot 3.5.4
+- AWS SDK v2 (DynamoDB, S3, SQS, EventBridge)
+- Lombok, Jakarta Validation
 - Docker + Docker Compose
-- DynamoDB Local (local dev) / AWS DynamoDB (prod)
+- DynamoDB Local + LocalStack for local development
 
-
----
-
-## Running Locally
+## Run Locally (Docker)
+From the `transaction/` directory:
 
 ```bash
-docker-compose up --build
+docker compose up --build
 ```
 
-This starts:
-- `dynamodb-local` — DynamoDB Local on port 8000
-- `dynamodb-init` — creates the `transactions` table + GSI on startup
-- `transaction-service` — Spring Boot app on port 8080
+Services started:
+- `transaction-service` on `http://localhost:7000` (container port `8080`)
+- `dynamodb-local` on `http://localhost:8100`
+- `localstack` (SQS + EventBridge) on `http://localhost:4666`
+- init containers that create the DynamoDB table, SQS queue, and EventBridge bus
 
-To stop:
+Stop:
+
 ```bash
-docker-compose down
+docker compose down
 ```
-
----
 
 ## API Endpoints
-
-Base URL: `http://localhost:8080`
+Base URL (docker-compose local): `http://localhost:7000`
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/transactions?clientId={clientId}` | List all transactions for a client |
-| GET | `/api/transactions/{id}` | Get a single transaction by ID |
-| POST | `/api/transactions` | Create a new transaction |
+| GET | `/api/transactions?clientId={clientId}` | List transactions for one client |
+| GET | `/api/transactions/{id}` | Get one transaction by ID |
+| POST | `/api/transactions` | Create a transaction |
 | DELETE | `/api/transactions/{id}` | Delete a transaction |
+| GET | `/api/transactions/global-view` | Global flow view across one or more client IDs |
+| GET | `/api/fraud/pending` | List transactions in `PENDING_REVIEW` (risk desc) |
+| POST | `/api/fraud/{id}/flag` | Test endpoint: mark a transaction `PENDING_REVIEW` |
+| POST | `/api/fraud/{id}/resolve` | Resolve flagged transaction with agent action |
 
+### Global View Query Parameters
+`GET /api/transactions/global-view`
 
----
+- `clientId` (required, repeatable): one or more client IDs
+- `type` (optional): `D`, `W`, aliases like `DEPOSIT`, `WITHDRAWAL`, `ALL`
+- `dateFrom` / `dateTo` (optional): ISO date `yyyy-MM-dd`
+- `minAmount` / `maxAmount` (optional): decimal filters
+- `limit` (optional): defaults to `500`, max `1500`
 
-## DynamoDB Table Design
+### Example Create Request
+```json
+{
+  "clientId": "client-001",
+  "type": "D",
+  "amount": 500.00,
+  "date": "2026-03-25",
+  "status": "COMPLETED",
+  "country": "SG"
+}
+```
 
-**Table name:** `transactions`
+### Example Fraud Resolve Request
+```json
+{
+  "action": "APPROVE",
+  "note": "reviewed by agent"
+}
+```
 
-| Key | Attribute | Type |
-|-----|-----------|------|
-| Partition key | `id` | String (UUID) |
+Allowed `action` values:
+- `APPROVE`
+- `BLOCK`
+- `SMS_NOTIFY`
 
-**GSI:** `clientId-index`
-- Partition key: `clientId` (String)
-- Projection: ALL
-- Enables efficient query of all transactions by client without a full scan
+## Data Model
+Transaction attributes (API + DynamoDB):
 
----
+- `transactionId` (string)
+- `clientId` (string)
+- `type` (`D` or `W`)
+- `amount` (decimal)
+- `date` (`yyyy-MM-dd`)
+- `status`:
+  - `COMPLETED`, `PENDING`, `FAILED`
+  - `APPROVED`, `PENDING_REVIEW`, `REJECTED`
+- `timestamp` (epoch millis, string in DynamoDB key)
+- `country` (ISO alpha-2, defaults to `SG`)
+- `riskScore` (integer, nullable)
+- `triggeredSignals` (comma-separated string, nullable)
 
-## Transaction record & CSV ingestion format
+## DynamoDB Schema
+Table name (local): `transactions`
 
-A transaction record matches the `Transaction` model:
+- Partition key: `transaction_id` (String)
+- Sort key: `timestamp` (String)
+- GSI: `ClientTimeIndex`
+  - Partition key: `client_id` (String)
+  - Sort key: `timestamp` (String)
 
-| Field      | Type     | Description |
-|-----------|----------|-------------|
-| `id`      | String   | Unique transaction ID (partition key) |
-| `clientId`| String   | Client identifier |
-| `type`    | D or W   | Deposit or Withdrawal |
-| `amount`  | Decimal  | Transaction amount |
-| `date`    | LocalDate| Date (ISO: `yyyy-MM-dd`) |
-| `status`  | String   | `COMPLETED`, `PENDING`, or `FAILED` |
+The service queries `ClientTimeIndex` for client timelines and fraud baselines.
 
-For CSV ingestion (SFTP/Lambda), the file must have a header row with columns:  
-`transactionId`, `clientId`, `type`, `amount`, `date`, `status`.  
-`transactionId` is optional (a UUID is generated if missing). See `docs/sample-transactions.csv` for an example.
+## Fraud and Ingestion Flow
 
----
+1. `SftpIngestHandler` (local utility) reads CSV from SFTP and publishes `transaction-for-review` events to EventBridge.
+2. `FraudDetectionHandler` consumes event detail, loads client baseline (last 100 tx), and runs:
+   - `Z_SCORE`
+   - `VELOCITY`
+   - `GEO_SHIFT`
+3. Handler sets status:
+   - `LOW` risk -> `APPROVED`
+   - `MEDIUM/HIGH` risk -> `PENDING_REVIEW`
+4. Flagged transactions are pushed to `FraudReviewQueue` (SQS).
+5. `FraudReviewController` lets agents resolve (`APPROVE`, `BLOCK`, `SMS_NOTIFY`).
 
-## Spring Profiles
+## CSV Format
+Supported headers for ingestion helper:
 
-| Profile | DynamoDB Endpoint | Credentials |
-|---------|-------------------|-------------|
-| `local` | `http://dynamodb-local:8000` | Dummy static (local only) |
-| `prod` | AWS regional endpoint | IAM role via `DefaultCredentialsProvider` |
+`transactionId,clientId,type,amount,date,status,country`
 
-Set via environment variable: `SPRING_PROFILES_ACTIVE=local` or `prod`
+`transactionId` and `country` are optional. If missing:
+- `transactionId` is generated as UUID
+- `country` defaults to `SG`
 
----
+See [docs/sample-transactions.csv](docs/sample-transactions.csv).
 
-## S3 Ingestion (Stub)
+## Configuration
 
-`S3IngestHandler.java` is a Lambda handler skeleton for EventBridge-triggered ingestion
-of transaction logs from S3. The handler receives the S3 event, logs the bucket and key,
-and has TODO markers for the actual fetch + parse + save logic.
+### Spring Profiles
 
-In prod, an EventBridge rule on `aws.s3` / `Object Created` triggers this Lambda.
-Terraform is responsible for provisioning the Lambda, EventBridge rule, and S3 bucket.
+| Profile | DynamoDB endpoint | Table |
+|---------|-------------------|-------|
+| `local` | `http://dynamodb-local:8000` | `transactions` |
+| `prod` | AWS managed endpoint | `itsa-testing-setup-dev-table-transactions` |
 
----
+Set via `SPRING_PROFILES_ACTIVE=local` or `prod`.
 
-## Notes for Production (Terraform)
-When provisioning real AWS infrastructure, ensure:
-1. DynamoDB table `transactions` is created with the `clientId-index` GSI
-2. ECS task role has `dynamodb:PutItem`, `dynamodb:GetItem`, `dynamodb:Query`, `dynamodb:DeleteItem` on the table
-3. Lambda role has `s3:GetObject` on the transaction logs bucket
-4. `SPRING_PROFILES_ACTIVE` is set to `prod` in the ECS task definition
+### Service Environment Variables
+- `SPRING_PROFILES_ACTIVE`
+- `SQS_QUEUE_URL` (blank = stub logging mode)
+- `SQS_ENDPOINT` (set for LocalStack, leave blank for AWS)
+- `AWS_REGION`
+- `CESIUM_ION_ENABLED`
+- `CESIUM_ION_ACCESS_TOKEN`
+- `CESIUM_ION_ASSET_ID`
+- `CESIUM_ION_API_BASE_URL` (optional override)
+- `CESIUM_ION_TIMEOUT_MS` (optional)
 
+## Local Fraud API Test Script
+The repository includes `test-fraud.ps1` for quick fraud workflow checks.
+
+From `transaction/`:
+
+```powershell
+./test-fraud.ps1
+```
+
+Note: the script defaults to `http://localhost:8080`. If you use docker-compose mapping (`7000:8080`), update `BASE` in the script to `http://localhost:7000` before running.

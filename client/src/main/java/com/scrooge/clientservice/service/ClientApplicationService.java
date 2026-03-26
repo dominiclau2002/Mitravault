@@ -66,7 +66,7 @@ public class ClientApplicationService {
 
         ClientEntity entity = new ClientEntity();
         entity.setAgentId(agentId);
-        entity.setVerificationStatus(VerificationStatus.PENDING);
+        entity.setVerificationStatus(VerificationStatus.NOT_VERIFIED);
         copyClientFields(payload, entity);
         ClientEntity saved = clientRepository.saveAndFlush(entity);
         logService.log(LogCrudType.CREATE, List.of(),
@@ -144,7 +144,8 @@ public class ClientApplicationService {
     }
 
     // Handles verification status changes and checks
-    // PENDING -> VERIFIED or PENDING -> REJECTED, no regression
+    // NOT_VERIFIED -> PENDING (after verification email is sent)
+    // PENDING -> VERIFIED or PENDING -> REJECTED
     // TODO: this needs the request actor to be passed in, but maybe is automated from the lambda?
         // add lambda auth, add service role, adjust authorisation
     @Transactional
@@ -160,10 +161,12 @@ public class ClientApplicationService {
         ClientEntity client = loadOwnedClientFromDb(clientId, agentId);
 
         VerificationStatus current = client.getVerificationStatus();
-        if (current != VerificationStatus.PENDING) {
-            throw new ValidationException("State regression is not allowed");
-        }
-        if (newStatus == VerificationStatus.PENDING) {
+        boolean notVerifiedToPending = current == VerificationStatus.NOT_VERIFIED
+                && newStatus == VerificationStatus.PENDING;
+        boolean pendingToFinal = current == VerificationStatus.PENDING
+                && (newStatus == VerificationStatus.VERIFIED || newStatus == VerificationStatus.REJECTED);
+
+        if (!notVerifiedToPending && !pendingToFinal) {
             throw new ValidationException("Invalid state transition");
         }
 

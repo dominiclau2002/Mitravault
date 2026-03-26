@@ -7,6 +7,7 @@ import com.scrooge.transaction.model.Transaction;
 import com.scrooge.transaction.model.Transaction.TransactionStatus;
 import com.scrooge.transaction.model.Transaction.TransactionType;
 import com.scrooge.transaction.repository.TransactionRepository;
+import com.scrooge.transaction.service.CesiumIonService;
 import com.scrooge.transaction.service.TransactionService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,6 +29,9 @@ class TransactionServiceTest {
 
     @Mock
     private TransactionRepository transactionRepository;
+
+    @Mock
+    private CesiumIonService cesiumIonService;
 
     @InjectMocks
     private TransactionService transactionService;
@@ -96,5 +100,96 @@ class TransactionServiceTest {
         when(transactionRepository.deleteById("missing")).thenReturn(false);
         assertThatThrownBy(() -> transactionService.deleteTransaction("missing"))
                 .isInstanceOf(TransactionNotFoundException.class);
+    }
+
+    @Test
+    void getGlobalViewData_shouldBuildInboundAndOutboundFlows() {
+        var inbound = Transaction.builder()
+                .transactionId("txn-in")
+                .clientId("client-001")
+                .type(TransactionType.D)
+                .amount(new BigDecimal("250.00"))
+                .date(LocalDate.of(2026, 3, 10))
+                .timestamp(200L)
+                .status(TransactionStatus.COMPLETED)
+                .country("US")
+                .build();
+
+        var outbound = Transaction.builder()
+                .transactionId("txn-out")
+                .clientId("client-001")
+                .type(TransactionType.W)
+                .amount(new BigDecimal("120.00"))
+                .date(LocalDate.of(2026, 3, 9))
+                .timestamp(100L)
+                .status(TransactionStatus.COMPLETED)
+                .country("JP")
+                .build();
+
+        when(transactionRepository.findByClientId("client-001")).thenReturn(List.of(inbound, outbound));
+        when(cesiumIonService.fetchTerrainEndpoint()).thenReturn(Optional.empty());
+
+        var result = transactionService.getGlobalViewData(
+                List.of("client-001"),
+                "all",
+                null,
+                null,
+                null,
+                null,
+                100
+        );
+
+        assertThat(result.getTotal()).isEqualTo(2);
+        assertThat(result.getSummary().getInboundCount()).isEqualTo(1);
+        assertThat(result.getSummary().getOutboundCount()).isEqualTo(1);
+        assertThat(result.getSummary().getInboundAmount()).isEqualByComparingTo("250.00");
+        assertThat(result.getSummary().getOutboundAmount()).isEqualByComparingTo("120.00");
+
+        assertThat(result.getItems())
+                .extracting("transactionId")
+                .containsExactly("txn-in", "txn-out");
+    }
+
+    @Test
+    void getGlobalViewData_shouldApplyTypeAndAmountFilters() {
+        var deposit = Transaction.builder()
+                .transactionId("txn-1")
+                .clientId("client-001")
+                .type(TransactionType.D)
+                .amount(new BigDecimal("80.00"))
+                .date(LocalDate.of(2026, 3, 11))
+                .timestamp(300L)
+                .status(TransactionStatus.COMPLETED)
+                .country("MY")
+                .build();
+
+        var withdrawal = Transaction.builder()
+                .transactionId("txn-2")
+                .clientId("client-001")
+                .type(TransactionType.W)
+                .amount(new BigDecimal("400.00"))
+                .date(LocalDate.of(2026, 3, 12))
+                .timestamp(400L)
+                .status(TransactionStatus.COMPLETED)
+                .country("MY")
+                .build();
+
+        when(transactionRepository.findByClientId("client-001")).thenReturn(List.of(deposit, withdrawal));
+        when(cesiumIonService.fetchTerrainEndpoint()).thenReturn(Optional.empty());
+
+        var result = transactionService.getGlobalViewData(
+                List.of("client-001"),
+                "W",
+                null,
+                null,
+                new BigDecimal("100.00"),
+                null,
+                100
+        );
+
+        assertThat(result.getTotal()).isEqualTo(1);
+        assertThat(result.getItems().get(0).getTransactionId()).isEqualTo("txn-2");
+        assertThat(result.getSummary().getInboundCount()).isEqualTo(0);
+        assertThat(result.getSummary().getOutboundCount()).isEqualTo(1);
     }
 }

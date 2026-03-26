@@ -8,6 +8,7 @@ function Modal({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   confirmVariant = 'primary',
+  confirmDisabled = false,
   onConfirm,
   onCancel,
   isLoading = false,
@@ -48,7 +49,12 @@ function Modal({
           <Button variant="ghost" onClick={onCancel} disabled={isLoading}>
             {cancelLabel}
           </Button>
-          <Button variant={confirmVariant} onClick={onConfirm} loading={isLoading}>
+          <Button
+            variant={confirmVariant}
+            onClick={onConfirm}
+            loading={isLoading}
+            disabled={confirmDisabled}
+          >
             {confirmLabel}
           </Button>
         </div>
