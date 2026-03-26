@@ -26,6 +26,10 @@ export const createServiceError = (message, status = 500, details = null) => ({
 });
 
 const parseResponse = async (response) => {
+  if (response.status === 204) {
+    return null;
+  }
+
   const contentType = response.headers.get('content-type') || '';
 
   if (contentType.includes('application/json')) {
@@ -76,7 +80,7 @@ export const apiRequest = async (path, options = {}) => {
 
     if (!response.ok) {
       const error = createServiceError(
-        parsed?.message || 'Request failed.',
+        parsed?.detail || parsed?.message || 'Request failed.',
         response.status,
         parsed?.details || parsed
       );

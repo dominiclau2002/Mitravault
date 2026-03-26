@@ -1,25 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import Modal from '../../components/common/Modal';
-import Input from '../../components/common/Input';
 import Alert from '../../components/feedback/Alert';
+import { USE_MOCK } from '../../config/env';
 
 function ResetPasswordModal({ user, isOpen, onClose, onConfirm, loading }) {
-  const [password, setPassword] = useState('');
   const [result, setResult] = useState(null);
 
-  const canSubmit = useMemo(() => password.length === 0 || password.length >= 8, [password]);
-
   const handleConfirm = async () => {
-    if (!canSubmit) {
-      return;
-    }
-
-    const response = await onConfirm(password || undefined);
+    const response = await onConfirm();
     setResult(response);
   };
 
   const handleClose = () => {
-    setPassword('');
     setResult(null);
     onClose();
   };
@@ -28,28 +20,28 @@ function ResetPasswordModal({ user, isOpen, onClose, onConfirm, loading }) {
     <Modal
       isOpen={isOpen}
       title="Reset Password"
-      description={`Reset password for ${user?.email || 'user'}. Leave blank to auto-generate.`}
-      confirmLabel="Reset"
-      onCancel={handleClose}
-      onConfirm={handleConfirm}
+      description={
+        result
+          ? null
+          : USE_MOCK
+            ? `Reset password for ${user?.email || 'user'}. A temporary password will be generated.`
+            : `Send a password reset email to ${user?.email || 'user'}? They will receive a link to set a new password.`
+      }
+      confirmLabel={result ? 'Done' : 'Reset'}
+      onCancel={result ? handleClose : handleClose}
+      onConfirm={result ? handleClose : handleConfirm}
       isLoading={loading}
     >
       <div className="space-y-3">
-        <Input
-          id="reset-password-input"
-          label="New Password (Optional)"
-          type="password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          helperText="If set manually, password must be at least 8 characters."
-          error={!canSubmit ? 'Password must be at least 8 characters.' : ''}
-          aria-label="New password"
-        />
         {result ? (
           <Alert
             tone="success"
             title="Password reset successful"
-            message={`Temporary password: ${result.temporaryPassword}`}
+            message={
+              USE_MOCK
+                ? `Temporary password: ${result.temporaryPassword}`
+                : `Password reset email sent to ${user?.email}.`
+            }
           />
         ) : null}
       </div>

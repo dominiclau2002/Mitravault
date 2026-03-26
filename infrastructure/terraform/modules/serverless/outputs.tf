@@ -37,6 +37,16 @@ output "sqs_queue_fraud_notification_dlq_arn" {
   value       = aws_sqs_queue.fraud_notification_dlq.arn
 }
 
+output "sqs_queue_email_notifications_url" {
+  description = "URL of the Email Notifications SQS queue  -  injected into Client Service ECS task env var EMAIL_SQS_QUEUE_URL"
+  value       = aws_sqs_queue.email_notifications.url
+}
+
+output "sqs_queue_email_notifications_arn" {
+  description = "ARN of the Email Notifications SQS queue"
+  value       = aws_sqs_queue.email_notifications.arn
+}
+
 
 # =============================================================================
 # Lambda Function ARNs
@@ -70,6 +80,11 @@ output "lambda_anomaly_detection_arn" {
 output "lambda_notification_arn" {
   description = "ARN of the Notification Lambda function"
   value       = aws_lambda_function.notification.arn
+}
+
+output "lambda_email_arn" {
+  description = "ARN of the Email Lambda function"
+  value       = aws_lambda_function.email.arn
 }
 
 

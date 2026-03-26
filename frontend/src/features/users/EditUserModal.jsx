@@ -4,11 +4,15 @@ import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
 import { isRequired } from '../../utils/validators';
 import { ROLES } from '../../config/roles';
+import useAuth from '../../hooks/useAuth';
 
 function EditUserModal({ user, isOpen, onClose, onSubmit, loading }) {
+  const { role: callerRole } = useAuth();
   const [form, setForm] = useState({ firstName: '', lastName: '', role: ROLES.AGENT });
   const [errors, setErrors] = useState({});
   const isRootUser = user?.role === ROLES.ROOT;
+  // Only ROOT_ADMIN can change roles; regular ADMIN can only edit name fields
+  const canChangeRole = callerRole === ROLES.ROOT && !isRootUser;
   const roleOptions = isRootUser
     ? [{ label: 'Root', value: ROLES.ROOT }]
     : [
@@ -93,17 +97,18 @@ function EditUserModal({ user, isOpen, onClose, onSubmit, loading }) {
           error={errors.lastName}
           aria-label="Edit user last name"
         />
-        <Select
-          id="edit-user-role"
-          label="Role"
-          name="role"
-          value={form.role}
-          onChange={handleChange}
-          error={errors.role}
-          options={roleOptions}
-          disabled={isRootUser}
-          aria-label="Edit user role"
-        />
+        {canChangeRole ? (
+          <Select
+            id="edit-user-role"
+            label="Role"
+            name="role"
+            value={form.role}
+            onChange={handleChange}
+            error={errors.role}
+            options={roleOptions}
+            aria-label="Edit user role"
+          />
+        ) : null}
         {!isFormValid ? <p className="text-xs text-crm-textMuted">Please provide valid values.</p> : null}
       </div>
     </Modal>

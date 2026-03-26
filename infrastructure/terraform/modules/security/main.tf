@@ -28,6 +28,10 @@ locals {
   # SQS queue names
   sqs_queue_logging_name            = "${var.project_name}-${var.environment}-queue-logging"
   sqs_queue_fraud_notification_name = "${var.project_name}-${var.environment}-queue-fraud-notification"
+  sqs_queue_email_notifications_name = "${var.project_name}-${var.environment}-queue-email-notifications"
+
+  # CloudWatch log group names  -  Lambda (email)
+  log_group_lambda_email = "/aws/lambda/${var.project_name}-${var.environment}-email"
 
   # S3 bucket names
   s3_bucket_sftp_name      = "${var.project_name}-${var.environment}-bucket-sftp"
@@ -1234,6 +1238,15 @@ data "aws_iam_policy_document" "ecs_task_policy_client" {
   }
 
   statement {
+    sid     = "SQSSendToEmailQueue"
+    effect  = "Allow"
+    actions = ["sqs:SendMessage"]
+    resources = [
+      "arn:aws:sqs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:${local.sqs_queue_email_notifications_name}",
+    ]
+  }
+
+  statement {
     sid    = "KMSAccessDynamoDB"
     effect = "Allow"
     actions = [
@@ -1843,4 +1856,63 @@ resource "aws_iam_policy" "lambda_policy_notification" {
 resource "aws_iam_role_policy_attachment" "lambda_notification" {
   role       = aws_iam_role.lambda_execution_role_notification.name
   policy_arn = aws_iam_policy.lambda_policy_notification.arn
+}
+
+# --- Lambda 7: Email Lambda ---
+
+resource "aws_iam_role" "lambda_execution_role_email" {
+  name               = "${var.project_name}-${var.environment}-role-lambda-email"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume_role.json
+  description        = "Execution role for Email Lambda  -  SQS email-notifications queue consumer, SES send"
+}
+
+data "aws_iam_policy_document" "lambda_policy_email" {
+  statement {
+    sid    = "CloudWatchLogs"
+    effect = "Allow"
+    actions = [
+      "logs:CreateLogGroup",
+      "logs:CreateLogStream",
+      "logs:PutLogEvents",
+    ]
+    resources = [
+      "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:${local.log_group_lambda_email}:*",
+    ]
+  }
+
+  statement {
+    sid    = "SQSConsumeEmailQueue"
+    effect = "Allow"
+    actions = [
+      "sqs:ReceiveMessage",
+      "sqs:DeleteMessage",
+      "sqs:GetQueueAttributes",
+    ]
+    resources = [
+      "arn:aws:sqs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:${local.sqs_queue_email_notifications_name}",
+    ]
+  }
+
+  statement {
+    sid    = "SESSendEmail"
+    effect = "Allow"
+    actions = [
+      "ses:SendEmail",
+      "ses:SendRawEmail",
+    ]
+    resources = [
+      var.ses_identity_arn,
+    ]
+  }
+}
+
+resource "aws_iam_policy" "lambda_policy_email" {
+  name        = "${var.project_name}-${var.environment}-policy-lambda-email"
+  description = "Permissions for Email Lambda: SQS email-notifications queue consumer (receive/delete), SES send"
+  policy      = data.aws_iam_policy_document.lambda_policy_email.json
+}
+
+resource "aws_iam_role_policy_attachment" "lambda_email" {
+  role       = aws_iam_role.lambda_execution_role_email.name
+  policy_arn = aws_iam_policy.lambda_policy_email.arn
 }

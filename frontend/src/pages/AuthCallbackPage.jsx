@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Card from '../components/common/Card';
 import Alert from '../components/feedback/Alert';
@@ -6,47 +6,60 @@ import Spinner from '../components/feedback/Spinner';
 import { DASHBOARD_PATHS } from '../config/roles';
 import useAuth from '../hooks/useAuth';
 
-let callbackInFlight = null;
-
 function AuthCallbackPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { completeCognitoLogin } = useAuth();
+  const { completeCognitoLogin, isAuthenticated, role } = useAuth();
   const [error, setError] = useState('');
+  const [exchangeDone, setExchangeDone] = useState(false);
+  const attempted = useRef(false);
 
+  // Step 1: exchange the authorization code for tokens
   useEffect(() => {
-    const run = async () => {
-      const oauthError = searchParams.get('error');
-      const oauthErrorDescription = searchParams.get('error_description');
-      const code = searchParams.get('code');
-      const state = searchParams.get('state');
+    if (attempted.current) return;
+    attempted.current = true;
 
-      if (oauthError) {
-        setError(oauthErrorDescription || oauthError);
-        return;
-      }
+    const oauthError = searchParams.get('error');
+    const oauthErrorDescription = searchParams.get('error_description');
+    const code = searchParams.get('code');
+    const state = searchParams.get('state');
 
-      if (!code || !state) {
-        setError('Missing OAuth callback parameters.');
-        return;
-      }
+    console.log('[AuthCallback] Step1 start', { oauthError, code: !!code, state: !!state });
 
-      try {
-        if (!callbackInFlight) {
-          callbackInFlight = completeCognitoLogin(code, state).finally(() => {
-            callbackInFlight = null;
-          });
-        }
+    if (oauthError) {
+      console.error('[AuthCallback] OAuth error from Cognito:', oauthError, oauthErrorDescription);
+      setError(oauthErrorDescription || oauthError);
+      return;
+    }
 
-        const user = await callbackInFlight;
-        navigate(DASHBOARD_PATHS[user.role] || '/login', { replace: true });
-      } catch (authError) {
-        setError(authError.message || 'Unable to complete sign in.');
-      }
-    };
+    if (!code || !state) {
+      console.error('[AuthCallback] Missing code or state in URL');
+      setError('Missing OAuth callback parameters.');
+      return;
+    }
 
-    run();
-  }, [completeCognitoLogin, navigate, searchParams]);
+    completeCognitoLogin(code, state)
+      .then((user) => {
+        console.log('[AuthCallback] Exchange done, user:', user);
+        setExchangeDone(true);
+      })
+      .catch((err) => {
+        console.error('[AuthCallback] Exchange failed:', err);
+        setError(err?.message || 'Unable to complete sign in.');
+      });
+  }, [completeCognitoLogin, searchParams]);
+
+  // Step 2: navigate once the auth state has settled in the context
+  useEffect(() => {
+    console.log('[AuthCallback] Step2 check', { exchangeDone, isAuthenticated, role });
+    if (exchangeDone && isAuthenticated && role) {
+      console.log('[AuthCallback] Navigating to', DASHBOARD_PATHS[role]);
+      navigate(DASHBOARD_PATHS[role] || '/login', { replace: true });
+    } else if (exchangeDone && isAuthenticated && !role) {
+      console.error('[AuthCallback] Authenticated but role is missing:', role);
+      navigate('/login', { replace: true });
+    }
+  }, [exchangeDone, isAuthenticated, role, navigate]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-crm-bg px-4">

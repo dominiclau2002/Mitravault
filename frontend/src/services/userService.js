@@ -28,6 +28,7 @@ const mapApiUserToUi = (user) => ({
   createdAt: user.createdAt,
   updatedAt: user.updatedAt,
   lastLoginAt: null,
+  tempPassword: user.tempPassword || null,
 });
 
 const filterUsers = (users, { search = '', status = 'all', role = 'all' } = {}) => {
@@ -204,7 +205,7 @@ export const createUser = async ({ firstName, lastName, email, role }) => {
   return mapApiUserToUi(data);
 };
 
-export const updateUser = async (id, payload) => {
+export const updateUser = async (id, payload, callerRole) => {
   if (USE_MOCK) {
     await simulateLatency();
 
@@ -265,7 +266,7 @@ export const updateUser = async (id, payload) => {
     });
   }
 
-  if (payload.role) {
+  if (payload.role && callerRole === ROLES.ROOT) {
     await apiRequest(`/users/${id}/role`, {
       method: 'PUT',
       body: { role: UI_TO_API_ROLE[payload.role] },
@@ -324,6 +325,27 @@ export const enableUser = async (id) => {
   return mapApiUserToUi(data);
 };
 
+export const deleteUser = async (id) => {
+  if (USE_MOCK) {
+    await simulateLatency();
+
+    const index = mockState.users.findIndex((item) => item.id === id);
+
+    if (index === -1) {
+      throw createServiceError('User not found.', 404);
+    }
+
+    if (mockState.users[index].isRoot) {
+      throw createServiceError('Root user cannot be deleted.', 400);
+    }
+
+    mockState.users.splice(index, 1);
+    return;
+  }
+
+  await apiRequest(`/users/${id}`, { method: 'DELETE' });
+};
+
 export const resetPassword = async (id, newPassword) => {
   if (USE_MOCK) {
     await simulateLatency();
@@ -344,5 +366,7 @@ export const resetPassword = async (id, newPassword) => {
     };
   }
 
-  throw createServiceError('Reset password is not implemented by user-service yet.', 501);
+  // Cognito mode: triggers AdminResetUserPassword — Cognito sends a reset email to the user.
+  await apiRequest(`/users/${id}/reset-password`, { method: 'POST' });
+  return { message: 'Password reset email sent.' };
 };

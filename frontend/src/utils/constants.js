@@ -32,6 +32,7 @@ export const ADMIN_NAV_ITEMS = [
   { label: 'Users', path: '/admin/users' },
   { label: 'Transactions', path: '/admin/transactions' },
   { label: 'Settings', path: '/admin/settings' },
+  { label: 'My Profile', path: '/admin/profile' },
 ];
 
 export const NAV_ITEMS = {
@@ -39,6 +40,7 @@ export const NAV_ITEMS = {
     { label: 'Dashboard', path: '/agent', end: true },
     { label: 'Manage Clients', path: '/agent/clients' },
     { label: 'Transactions', path: '/transactions' },
+    { label: 'My Profile', path: '/profile' },
   ],
 };
 

@@ -4,6 +4,7 @@ import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
 import Alert from '../../components/feedback/Alert';
 import { ROLES } from '../../config/roles';
+import useAuth from '../../hooks/useAuth';
 import { isRequired, isValidEmail } from '../../utils/validators';
 
 const defaultForm = {
@@ -14,6 +15,7 @@ const defaultForm = {
 };
 
 function CreateUserModal({ isOpen, onClose, onSubmit, loading }) {
+  const { role: callerRole } = useAuth();
   const [form, setForm] = useState(defaultForm);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
@@ -211,11 +213,9 @@ function CreateUserModal({ isOpen, onClose, onSubmit, loading }) {
             value={form.role}
             onChange={handleChange}
             error={errors.role}
-            // TODO(authz): Only root admin should be allowed to select ADMIN.
-            // Non-root admins can only create AGENT users.
             options={[
               { label: 'Agent', value: ROLES.AGENT },
-              { label: 'Admin', value: ROLES.ADMIN },
+              ...(callerRole === ROLES.ROOT ? [{ label: 'Admin', value: ROLES.ADMIN }] : []),
             ]}
             aria-label="Create user role"
           />

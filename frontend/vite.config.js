@@ -20,6 +20,10 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/dev-cognito\/token/, '/token'),
       },
+      '/users': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
     },
   },
 });

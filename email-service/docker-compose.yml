@@ -1,0 +1,20 @@
+services:
+  email-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: scrooge-email-worker
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: ap-southeast-1
+      SQS_REGION: ap-southeast-1
+      SQS_ENDPOINT: http://host.docker.internal:4566
+      EMAIL_QUEUE_URL: http://localhost.localstack.cloud:4566/000000000000/email-notifications
+      EMAIL_QUEUE_NAME: email-notifications
+      SES_ENDPOINT: http://host.docker.internal:4566
+      SES_REGION: ap-southeast-1
+      EMAIL_FROM: noreply@scroogebank.com
+      POLL_WAIT_SECONDS: 10
+      POLL_MAX_MESSAGES: 10
+    restart: unless-stopped

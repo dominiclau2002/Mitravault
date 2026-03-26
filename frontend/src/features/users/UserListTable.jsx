@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import Button from '../../components/common/Button';
 import EmptyState from '../../components/feedback/EmptyState';
 import SkeletonRows from '../../components/feedback/SkeletonRows';
-import { USE_MOCK } from '../../config/env';
 import { ROLE_LABELS, ROLES } from '../../config/roles';
 
 const DEFAULT_SORT = {
@@ -119,10 +118,12 @@ function UserListTable({
   users,
   loading,
   actionLoading,
+  currentUserId,
   onCreateUser,
   onEdit,
   onDisable,
   onEnable,
+  onDelete,
   onResetPassword,
 }) {
   const [searchInput, setSearchInput] = useState('');
@@ -312,6 +313,7 @@ function UserListTable({
                 {sortedUsers.map((user) => {
                   const roleLabel = ROLE_LABELS[user.role] || String(user.role || '').toUpperCase();
                   const isRoot = user.role === ROLES.ROOT;
+                  const isSelf = user.id === currentUserId;
                   const rowMenuOpen = openActionUserId === user.id;
 
                   return (
@@ -369,32 +371,49 @@ function UserListTable({
                             >
                               Edit User
                             </button>
-                            <button
-                              type="button"
-                              className="w-full px-3 py-2 text-left text-sm text-crm-text transition-colors hover:bg-crm-surfaceAlt disabled:cursor-not-allowed disabled:opacity-40"
-                              onClick={() => {
-                                setOpenActionUserId(null);
-                                onResetPassword(user);
-                              }}
-                              disabled={actionLoading || !USE_MOCK}
-                            >
-                              Reset Password
-                            </button>
-                            <button
-                              type="button"
-                              className="w-full px-3 py-2 text-left text-sm text-crm-danger transition-colors hover:bg-crm-surfaceAlt disabled:cursor-not-allowed disabled:opacity-40"
-                              onClick={() => {
-                                setOpenActionUserId(null);
-                                if (user.isActive) {
-                                  onDisable(user);
-                                } else {
-                                  onEnable(user);
-                                }
-                              }}
-                              disabled={actionLoading || isRoot}
-                            >
-                              {user.isActive ? 'Disable User' : 'Enable User'}
-                            </button>
+                            {!isSelf ? (
+                              <button
+                                type="button"
+                                className="w-full px-3 py-2 text-left text-sm text-crm-text transition-colors hover:bg-crm-surfaceAlt disabled:cursor-not-allowed disabled:opacity-40"
+                                onClick={() => {
+                                  setOpenActionUserId(null);
+                                  onResetPassword(user);
+                                }}
+                                disabled={actionLoading}
+                              >
+                                Reset Password
+                              </button>
+                            ) : null}
+                            {!isSelf ? (
+                              <button
+                                type="button"
+                                className="w-full px-3 py-2 text-left text-sm text-crm-danger transition-colors hover:bg-crm-surfaceAlt disabled:cursor-not-allowed disabled:opacity-40"
+                                onClick={() => {
+                                  setOpenActionUserId(null);
+                                  if (user.isActive) {
+                                    onDisable(user);
+                                  } else {
+                                    onEnable(user);
+                                  }
+                                }}
+                                disabled={actionLoading || isRoot}
+                              >
+                                {user.isActive ? 'Disable User' : 'Enable User'}
+                              </button>
+                            ) : null}
+                            {!user.isActive ? (
+                              <button
+                                type="button"
+                                className="w-full px-3 py-2 text-left text-sm text-crm-danger transition-colors hover:bg-crm-surfaceAlt disabled:cursor-not-allowed disabled:opacity-40"
+                                onClick={() => {
+                                  setOpenActionUserId(null);
+                                  onDelete(user);
+                                }}
+                                disabled={actionLoading || isRoot}
+                              >
+                                Delete User
+                              </button>
+                            ) : null}
                           </div>
                         ) : null}
                       </td>

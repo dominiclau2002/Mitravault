@@ -18,6 +18,7 @@ import ClientProfilePage from '../pages/ClientProfilePage';
 import AccountDetailsPage from '../pages/AccountDetailsPage';
 import TransactionsPage from '../pages/TransactionsPage';
 import NotFoundPage from '../pages/NotFoundPage';
+import ProfilePage from '../pages/ProfilePage';
 
 function RootRedirect() {
   const { isAuthenticated, role, loading } = useAuth();
@@ -104,7 +105,11 @@ function AppRouter() {
             <Route path="accounts" element={<Navigate to="/admin/users" replace />} />
             <Route path="transactions" element={<AdminTransactionsPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
+            <Route path="profile" element={<ProfilePage />} />
           </Route>
+
+          <Route path="/profile" element={<ProfilePage />} />
+
           <Route
             path="/agent"
             element={

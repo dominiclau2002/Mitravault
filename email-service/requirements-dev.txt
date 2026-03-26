@@ -1,0 +1,7 @@
+# Local development only — never bundled into Lambda ZIP
+-r requirements.txt
+boto3==1.36.7
+boto3-stubs[ses]==1.36.7
+pytest==8.3.4
+moto[ses]==5.0.25
+pytest-cov==6.0.0

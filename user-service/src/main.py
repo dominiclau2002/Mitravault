@@ -1,6 +1,12 @@
+import logging
 import os
 import requests as http_requests
 from fastapi import FastAPI, Depends, HTTPException
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s — %(message)s",
+)
 from fastapi.middleware.cors import CORSMiddleware
 from src.models.user_schemas import (
     CreateUserRequest,
@@ -152,3 +158,11 @@ def delete_user(
     caller: TokenClaims = Depends(validate_token),
 ) -> None:
     user_service.delete_user(user_id, caller)
+
+
+@app.post("/users/{user_id}/reset-password", status_code=204)
+def reset_password(
+    user_id: str,
+    caller: TokenClaims = Depends(validate_token),
+) -> None:
+    user_service.reset_password(user_id, caller)

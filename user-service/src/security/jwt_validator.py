@@ -79,14 +79,22 @@ def validate_token(authorization: Optional[str] = Header(default=None)) -> Token
         #   - Expiry (exp): current time must be before exp timestamp → blocks old/stolen tokens
         # If all checks pass, jose decodes the payload and returns it as a plain Python dict.
         # If any check fails, jose raises JWTError and we catch it below.
+        # Cognito access tokens carry `client_id` instead of `aud`, so we skip
+        # jose's built-in aud check and verify client_id manually below.
         claims = jwt.decode(
             token,
             public_key,
             algorithms=["RS256"],
-            audience=config.COGNITO_AUDIENCE,    # expected value of the aud claim
-            issuer=config.COGNITO_ISSUER_URI,     # expected value of the iss claim
-            options={"verify_exp": True},         # explicitly require expiry check
+            issuer=config.COGNITO_ISSUER_URI,
+            options={"verify_exp": True, "verify_aud": False},
         )
+
+        # Verify client_id matches our app client — prevents tokens issued for
+        # other Cognito app clients from being accepted by this service.
+        if config.COGNITO_AUDIENCE:
+            token_client_id = claims.get("client_id", "")
+            if token_client_id != config.COGNITO_AUDIENCE:
+                raise HTTPException(status_code=401, detail="Token client_id does not match expected audience")
 
         # Step 7a: Extract userId from the sub (subject) claim.
         # sub is the UUID Cognito assigned this user when they were created — never changes.
@@ -127,11 +135,12 @@ def validate_token(authorization: Optional[str] = Header(default=None)) -> Token
 
 def _resolve_role(groups: list) -> UserRole:
     """Pick the highest-privilege role from the Cognito groups list."""
-    if UserRole.ROOT_ADMIN.value in groups:
+    normalized = [g.upper() for g in groups]
+    if UserRole.ROOT_ADMIN.value in normalized:
         return UserRole.ROOT_ADMIN
-    if UserRole.ADMIN.value in groups:
+    if UserRole.ADMIN.value in normalized:
         return UserRole.ADMIN
-    if UserRole.AGENT.value in groups:
+    if UserRole.AGENT.value in normalized:
         return UserRole.AGENT
     raise HTTPException(status_code=401, detail="Token has no recognised role group")
 

@@ -46,6 +46,7 @@ bin/
 # Spring / local config (secrets)
 .env
 .env.local
+user-service/.env
 application-local.yml
 
 # Node (cognito-simulator)
@@ -61,6 +62,7 @@ __pycache__/
 __pycache__/
 *.py[cod]
 *$py.class
+**/venv/**
 
 # OS
 .DS_Store

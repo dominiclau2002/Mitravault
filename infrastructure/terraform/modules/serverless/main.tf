@@ -42,8 +42,15 @@ locals {
   log_group_lambda_notification = "/aws/lambda/${local.lambda_notification_name}"
 
   # SQS queue names
-  sqs_queue_logging_name            = "${var.project_name}-${var.environment}-queue-logging"
-  sqs_queue_fraud_notification_name = "${var.project_name}-${var.environment}-queue-fraud-notification"
+  sqs_queue_logging_name             = "${var.project_name}-${var.environment}-queue-logging"
+  sqs_queue_fraud_notification_name  = "${var.project_name}-${var.environment}-queue-fraud-notification"
+  sqs_queue_email_notifications_name = "${var.project_name}-${var.environment}-queue-email-notifications"
+
+  # Lambda function names (email)
+  lambda_email_name = "${var.project_name}-${var.environment}-email"
+
+  # CloudWatch log group names (email Lambda)
+  log_group_lambda_email = "/aws/lambda/${var.project_name}-${var.environment}-email"
 }
 
 
@@ -655,6 +662,111 @@ resource "aws_lambda_event_source_mapping" "transactions_stream" {
   batch_size                     = 10
   bisect_batch_on_function_error = true
 }
+
+# =============================================================================
+# Email Notifications Queue
+#
+# Receives email events from Client Service (and future services) for delivery
+# via SES. DLQ captures messages that fail 5 processing attempts so no email
+# is silently dropped. SSE-SQS is sufficient  -  email payloads contain
+# recipient address + subject + body, not long-lived PII at rest.
+# =============================================================================
+
+resource "aws_sqs_queue" "email_notifications_dlq" {
+  name = "${local.sqs_queue_email_notifications_name}-dlq"
+
+  message_retention_seconds = 1209600 # 14 days
+
+  sqs_managed_sse_enabled = true
+
+  tags = {
+    Name      = "${local.sqs_queue_email_notifications_name}-dlq"
+    Component = "sqs"
+  }
+}
+
+resource "aws_sqs_queue" "email_notifications" {
+  name = local.sqs_queue_email_notifications_name
+
+  message_retention_seconds = 345600 # 4 days
+
+  # 60 s visibility timeout = 6× the Email Lambda's 10 s execution timeout
+  visibility_timeout_seconds = 60
+
+  sqs_managed_sse_enabled = true
+
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.email_notifications_dlq.arn
+    maxReceiveCount     = 5
+  })
+
+  tags = {
+    Name      = local.sqs_queue_email_notifications_name
+    Component = "sqs"
+  }
+}
+
+
+# =============================================================================
+# Email Lambda  -  Log Group, Function, SQS Trigger
+# =============================================================================
+
+resource "aws_cloudwatch_log_group" "lambda_email" {
+  name              = local.log_group_lambda_email
+  retention_in_days = var.lambda_log_retention_days
+  kms_key_id        = var.kms_cloudwatch_arn
+
+  tags = {
+    Name      = local.log_group_lambda_email
+    Component = "lambda-logs"
+  }
+}
+
+# Email Lambda  -  triggered by email-notifications SQS queue; sends plain-text
+# emails via SES. Python 3.12, entry point matches email-service/src/handler.py.
+resource "aws_lambda_function" "email" {
+  function_name = local.lambda_email_name
+  role          = var.iam_role_lambda_email_arn
+
+  runtime          = "python3.12"
+  handler          = "src.handler.handler"
+  filename         = data.archive_file.lambda_placeholder.output_path
+  source_code_hash = data.archive_file.lambda_placeholder.output_base64sha256
+  publish          = true
+
+  # 10 s  -  one SES send per record; tight timeout surfaces hangs quickly
+  timeout     = 10
+  memory_size = 128
+
+  reserved_concurrent_executions = var.lambda_reserved_concurrency["email"]
+
+  environment {
+    variables = {
+      ENVIRONMENT  = var.environment
+      EMAIL_FROM   = var.ses_sender_email
+      SES_REGION   = var.aws_region
+    }
+  }
+
+  depends_on = [aws_cloudwatch_log_group.lambda_email]
+
+  tags = {
+    Name      = local.lambda_email_name
+    Component = "lambda"
+  }
+}
+
+# Triggers Email Lambda for each message on the email-notifications queue.
+# batch_size = 10  -  each record is one email; process up to 10 per invocation.
+# Each failure is caught in-handler (non-fatal), so partial batch success is handled
+# at application level rather than requiring ReportBatchItemFailures.
+resource "aws_lambda_event_source_mapping" "email_notifications_sqs" {
+  event_source_arn = aws_sqs_queue.email_notifications.arn
+  function_name    = aws_lambda_function.email.arn
+  batch_size       = 10
+  enabled          = true
+}
+
 
 # Accounts stream → Anomaly Detection Lambda
 # Purpose: detect anomalous account-level changes (unusual balance mutations,

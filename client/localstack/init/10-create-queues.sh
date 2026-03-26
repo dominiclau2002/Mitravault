@@ -38,4 +38,18 @@ awslocal sqs create-queue \
   --attributes "{\"RedrivePolicy\":\"{\\\"deadLetterTargetArn\\\":\\\"$REASSIGNMENT_DLQ_ARN\\\",\\\"maxReceiveCount\\\":\\\"5\\\"}\"}" \
   >/dev/null
 
-echo "LocalStack SQS queues ensured: logs, logs-dlq, client-agent-reassignment, client-agent-reassignment-dlq"
+EMAIL_NOTIFICATIONS_DLQ_URL="$(get_or_create_queue_url "email-notifications-dlq")"
+EMAIL_NOTIFICATIONS_DLQ_ARN="$(awslocal sqs get-queue-attributes \
+  --queue-url "$EMAIL_NOTIFICATIONS_DLQ_URL" \
+  --attribute-names QueueArn \
+  --query "Attributes.QueueArn" \
+  --output text)"
+awslocal sqs create-queue \
+  --queue-name "email-notifications" \
+  --attributes "{\"RedrivePolicy\":\"{\\\"deadLetterTargetArn\\\":\\\"$EMAIL_NOTIFICATIONS_DLQ_ARN\\\",\\\"maxReceiveCount\\\":\\\"5\\\"}\"}" \
+  >/dev/null
+
+awslocal ses verify-email-identity --email-address noreply@scroogebank.com
+
+echo "LocalStack SQS queues ensured: logs, logs-dlq, client-agent-reassignment, client-agent-reassignment-dlq, email-notifications, email-notifications-dlq"
+echo "LocalStack SES sender verified: noreply@scroogebank.com"
