@@ -21,20 +21,51 @@ invokes the same `src.handler.handler` function used by Lambda.
 
 ## Run locally
 
-1. Start the worker:
+1. Start the `client` stack first (provides LocalStack SQS/SES):
+
+```bash
+cd client
+docker-compose up -d
+```
+
+2. Start the email worker:
 
 ```bash
 cd email-service
 docker compose up --build
 ```
 
-2. Keep it running while you test disable/reassignment flows in the web UI.
-
 3. Watch logs for processing and send events:
 
 ```bash
 docker logs -f scrooge-email-worker
 ```
+
+## Running the tests
+
+Tests run locally on your machine — no Docker stack needed. All AWS calls are mocked.
+
+### First-time setup
+
+```bash
+# From email-service/
+make install
+```
+
+This creates a venv at `path/to/venv/` and installs all dev dependencies.
+
+### Run tests
+
+```bash
+make test
+```
+
+### What the tests cover
+
+| File | What it tests |
+|---|---|
+| `tests/unit/test_email_sender.py` | SES send logic, batch processing, error handling per record |
+| `tests/unit/test_sqs_worker.py` | SQS poll loop, SES sender verification, queue creation, error recovery |
 
 ## Important env vars
 
