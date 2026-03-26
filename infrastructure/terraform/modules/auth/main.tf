@@ -146,16 +146,23 @@ resource "aws_cognito_user_pool_client" "main" {
 # Cognito User Groups  -  RBAC via cognito:groups claim in JWT access tokens
 # -----------------------------------------------------------------------------
 
-# Admin group  -  full access to accounts, clients, users, and system configuration
-resource "aws_cognito_user_group" "admin" {
-  name         = "Admin"
+# ROOT_ADMIN group  -  top-level administrator, manages Admins only
+resource "aws_cognito_user_group" "root_admin" {
+  name         = "ROOT_ADMIN"
   user_pool_id = aws_cognito_user_pool.main.id
-  description  = "CRM Administrators  -  full access to accounts, clients, users, and system configuration"
+  description  = "Root Administrator  -  manages Admin accounts; cannot be disabled or deleted"
+}
+
+# Admin group  -  manages Agents; cannot touch ROOT_ADMIN
+resource "aws_cognito_user_group" "admin" {
+  name         = "ADMIN"
+  user_pool_id = aws_cognito_user_pool.main.id
+  description  = "CRM Administrators  -  manages Agent accounts and client operations"
 }
 
 # Agent group  -  client management and transaction review access
 resource "aws_cognito_user_group" "agent" {
-  name         = "Agent"
+  name         = "AGENT"
   user_pool_id = aws_cognito_user_pool.main.id
   description  = "CRM Agents  -  client management and transaction review access"
 }

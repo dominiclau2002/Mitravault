@@ -744,6 +744,8 @@ resource "aws_ecs_task_definition" "client" {
           { name = "LOG_SQS_QUEUE_URL", value = var.sqs_queue_logging_url },
           # SQS Email Notifications queue URL — name matches application.yml EMAIL_SQS_QUEUE_URL
           { name = "EMAIL_SQS_QUEUE_URL", value = var.sqs_queue_email_notifications_url },
+          # SQS Client-Agent Reassignment queue URL — client-service reads this to trigger client redistribution
+          { name = "REASSIGNMENT_SQS_QUEUE_URL", value = var.sqs_queue_reassignment_url },
           # Cognito — constructed from user pool ID so client-service can validate JWT tokens
           { name = "COGNITO_ISSUER_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}" },
           { name = "COGNITO_JWKS_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}/.well-known/jwks.json" },

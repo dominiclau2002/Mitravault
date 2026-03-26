@@ -111,6 +111,11 @@ variable "cognito_user_pool_id" {
   type        = string
 }
 
+variable "cognito_app_client_id" {
+  description = "Cognito app client ID  -  injected as COGNITO_AUDIENCE into User Lambda"
+  type        = string
+}
+
 variable "ses_sender_email" {
   description = "SES verified sender email for Verification and Notification Lambdas"
   type        = string

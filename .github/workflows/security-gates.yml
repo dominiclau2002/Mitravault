@@ -165,3 +165,23 @@ jobs:
           file: ./account_service/Dockerfile
           push: true
           tags: ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_ACCOUNT_SERVICE }}:${{ github.sha }}
+
+      - name: Build and push user lambda image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./user-service
+          file: ./user-service/Dockerfile.prod
+          push: true
+          platforms: linux/amd64
+          provenance: false
+          tags: ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_USER_LAMBDA_SERVICE }}:latest
+
+      - name: Build and push email lambda image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./email-service
+          file: ./email-service/Dockerfile.prod
+          push: true
+          platforms: linux/amd64
+          provenance: false
+          tags: ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_EMAIL_LAMBDA_SERVICE }}:latest

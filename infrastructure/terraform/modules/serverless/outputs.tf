@@ -47,6 +47,16 @@ output "sqs_queue_email_notifications_arn" {
   value       = aws_sqs_queue.email_notifications.arn
 }
 
+output "sqs_queue_reassignment_url" {
+  description = "URL of the Client-Agent Reassignment SQS queue  -  injected into Client Service ECS task env var REASSIGNMENT_SQS_QUEUE_URL"
+  value       = aws_sqs_queue.reassignment.url
+}
+
+output "sqs_queue_reassignment_arn" {
+  description = "ARN of the Client-Agent Reassignment SQS queue"
+  value       = aws_sqs_queue.reassignment.arn
+}
+
 
 # =============================================================================
 # Lambda Function ARNs

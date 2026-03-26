@@ -45,6 +45,7 @@ locals {
   sqs_queue_logging_name             = "${var.project_name}-${var.environment}-queue-logging"
   sqs_queue_fraud_notification_name  = "${var.project_name}-${var.environment}-queue-fraud-notification"
   sqs_queue_email_notifications_name = "${var.project_name}-${var.environment}-queue-email-notifications"
+  sqs_queue_reassignment_name        = "${var.project_name}-${var.environment}-queue-client-agent-reassignment"
 
   # Lambda function names (email)
   lambda_email_name = "${var.project_name}-${var.environment}-email"
@@ -87,10 +88,13 @@ resource "aws_sqs_queue" "logging" {
   name = local.sqs_queue_logging_name
 
   # 4-day retention gives enough window for the Logging Lambda to drain the queue
+  # if past 4 days, throw away the logs(expire)
   message_retention_seconds = 345600
 
   # 30 s visibility timeout = 6× the Logging Lambda's 5 s execution timeout
   # (AWS recommendation: visibility timeout >= 6× function timeout)
+  # When Lambda picks up a message to process it, SQS hides that message from everyone else for 30 seconds. This
+  # prevents two Lambda instances from processing the same message simultaneously.
   visibility_timeout_seconds = 30
 
   # SSE-SQS (AWS-managed)  -  adequate for transient log payloads
@@ -272,6 +276,10 @@ resource "aws_lambda_function" "verification" {
   # Ensures the log group (with retention) exists before Lambda first invocation
   depends_on = [aws_cloudwatch_log_group.lambda_verification]
 
+  lifecycle {
+    ignore_changes = [filename, source_code_hash]
+  }
+
   tags = {
     Name      = local.lambda_verification_name
     Component = "lambda"
@@ -305,6 +313,10 @@ resource "aws_lambda_function" "logging" {
 
   depends_on = [aws_cloudwatch_log_group.lambda_logging]
 
+  lifecycle {
+    ignore_changes = [filename, source_code_hash]
+  }
+
   tags = {
     Name      = local.lambda_logging_name
     Component = "lambda"
@@ -317,11 +329,9 @@ resource "aws_lambda_function" "user" {
   function_name = local.lambda_user_name
   role          = var.iam_role_lambda_user_arn
 
-  runtime          = "python3.12"
-  handler          = "index.handler"
-  filename         = data.archive_file.lambda_placeholder.output_path
-  source_code_hash = data.archive_file.lambda_placeholder.output_base64sha256
-  publish          = true
+  package_type = "Image"
+  image_uri    = "${aws_ecr_repository.lambda_user.repository_url}:latest"
+  publish      = true
 
   # 10 s  -  Cognito AdminCreate/Update calls are sub-second; headroom for retries
   timeout     = 10
@@ -331,10 +341,19 @@ resource "aws_lambda_function" "user" {
 
   environment {
     variables = {
-      ENVIRONMENT          = var.environment
-      COGNITO_USER_POOL_ID = var.cognito_user_pool_id
-      DYNAMODB_TABLE_USERS = var.dynamodb_table_users_name
+      ENVIRONMENT                  = var.environment
+      COGNITO_USER_POOL_ID         = var.cognito_user_pool_id
+      COGNITO_AUDIENCE             = var.cognito_app_client_id
+      COGNITO_ISSUER_URI           = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}"
+      COGNITO_JWKS_URI             = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}/.well-known/jwks.json"
+      DYNAMODB_TABLE_NAME          = var.dynamodb_table_users_name
+      REASSIGNMENT_SQS_QUEUE_URL   = aws_sqs_queue.reassignment.url
+      SQS_REGION                   = var.aws_region
     }
+  }
+
+  lifecycle {
+    ignore_changes = [image_uri]
   }
 
   depends_on = [aws_cloudwatch_log_group.lambda_user]
@@ -516,6 +535,10 @@ resource "aws_lambda_function" "notification" {
   }
 
   depends_on = [aws_cloudwatch_log_group.lambda_notification]
+
+  lifecycle {
+    ignore_changes = [filename, source_code_hash]
+  }
 
   tags = {
     Name      = local.lambda_notification_name
@@ -728,11 +751,9 @@ resource "aws_lambda_function" "email" {
   function_name = local.lambda_email_name
   role          = var.iam_role_lambda_email_arn
 
-  runtime          = "python3.12"
-  handler          = "src.handler.handler"
-  filename         = data.archive_file.lambda_placeholder.output_path
-  source_code_hash = data.archive_file.lambda_placeholder.output_base64sha256
-  publish          = true
+  package_type = "Image"
+  image_uri    = "${aws_ecr_repository.lambda_email.repository_url}:latest"
+  publish      = true
 
   # 10 s  -  one SES send per record; tight timeout surfaces hangs quickly
   timeout     = 10
@@ -746,6 +767,10 @@ resource "aws_lambda_function" "email" {
       EMAIL_FROM   = var.ses_sender_email
       SES_REGION   = var.aws_region
     }
+  }
+
+  lifecycle {
+    ignore_changes = [image_uri]
   }
 
   depends_on = [aws_cloudwatch_log_group.lambda_email]
@@ -765,6 +790,88 @@ resource "aws_lambda_event_source_mapping" "email_notifications_sqs" {
   function_name    = aws_lambda_function.email.arn
   batch_size       = 10
   enabled          = true
+}
+
+
+# =============================================================================
+# Client-Agent Reassignment Queue
+#
+# Receives AgentDisabledReassignmentEvent from User Lambda when an agent is
+# disabled. Client Service polls this queue and redistributes the agent's
+# clients among remaining active agents.
+# DLQ captures messages that fail 5 processing attempts so no reassignment
+# event is silently dropped.
+# =============================================================================
+
+resource "aws_sqs_queue" "reassignment_dlq" {
+  name = "${local.sqs_queue_reassignment_name}-dlq"
+
+  message_retention_seconds = 1209600 # 14 days
+
+  sqs_managed_sse_enabled = true
+
+  tags = {
+    Name      = "${local.sqs_queue_reassignment_name}-dlq"
+    Component = "sqs"
+  }
+}
+
+resource "aws_sqs_queue" "reassignment" {
+  name = local.sqs_queue_reassignment_name
+
+  message_retention_seconds  = 345600 # 4 days
+  visibility_timeout_seconds = 60
+
+  sqs_managed_sse_enabled = true
+
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.reassignment_dlq.arn
+    maxReceiveCount     = 5
+  })
+
+  tags = {
+    Name      = local.sqs_queue_reassignment_name
+    Component = "sqs"
+  }
+}
+
+
+# =============================================================================
+# ECR Repositories  -  Lambda Container Images
+#
+# User Lambda and Email Lambda are deployed as container images (not ZIP files).
+# MUTABLE tags allow pushing :latest without updating tfvars on every deploy.
+# force_delete = true allows repo deletion even when images exist (dev only).
+# =============================================================================
+
+resource "aws_ecr_repository" "lambda_user" {
+  name                 = "${var.project_name}-${var.environment}-user-lambda-service"
+  image_tag_mutability = "MUTABLE"
+  force_delete         = true
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-user-lambda-service"
+    Component = "ecr"
+  }
+}
+
+resource "aws_ecr_repository" "lambda_email" {
+  name                 = "${var.project_name}-${var.environment}-email-lambda-service"
+  image_tag_mutability = "MUTABLE"
+  force_delete         = true
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-email-lambda-service"
+    Component = "ecr"
+  }
 }
 
 
