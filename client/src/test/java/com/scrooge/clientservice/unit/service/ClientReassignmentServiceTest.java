@@ -18,13 +18,13 @@ import com.scrooge.clientservice.repository.ClientRepository;
 import com.scrooge.clientservice.service.AgentDisabledReassignmentEvent;
 import com.scrooge.clientservice.service.ClientReadCache;
 import com.scrooge.clientservice.service.ClientReassignmentService;
+import com.scrooge.clientservice.service.EmailOutboxService;
 import com.scrooge.clientservice.service.LogField;
 import com.scrooge.clientservice.service.LogMessage;
 import com.scrooge.clientservice.service.LogService;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -47,7 +47,7 @@ class ClientReassignmentServiceTest {
     private ClientReadCache clientReadCache;
 
     @Mock
-    private JavaMailSender mailSender;
+    private EmailOutboxService emailOutboxService;
 
     private ClientReassignmentService service;
 
@@ -58,7 +58,7 @@ class ClientReassignmentServiceTest {
                 assignmentHistoryRepository,
                 logService,
                 clientReadCache,
-                mailSender);
+                emailOutboxService);
     }
 
     @Test
@@ -68,6 +68,12 @@ class ClientReassignmentServiceTest {
         ClientEntity c1 = client(1L, "agent-disabled");
         ClientEntity c2 = client(2L, "agent-disabled");
         ClientEntity c3 = client(3L, "agent-disabled");
+        c1.setFirstName("Jane");
+        c2.setFirstName("John");
+        c3.setFirstName("Mary");
+        c1.setEmail("c1@example.com");
+        c2.setEmail("c2@example.com");
+        c3.setEmail("c3@example.com");
 
         when(clientRepository.findByAgentId("agent-disabled")).thenReturn(List.of(c1, c2, c3));
         when(clientRepository.countByAgentId("agent-A")).thenReturn(10L);
@@ -93,6 +99,7 @@ class ClientReassignmentServiceTest {
                 .count();
         assertEquals(2L, toAgentACount);
         assertEquals(1L, toAgentBCount);
+        verify(emailOutboxService, times(3)).enqueueClientLifecycleEmail(anyLong(), any(), any(), any());
     }
 
     @Test
@@ -105,6 +112,37 @@ class ClientReassignmentServiceTest {
                 () -> service.reassign(event));
 
         assertEquals("replacementAgentIds must not be empty", ex.getMessage());
+    }
+
+    @Test
+    void sendsAgentSummaryNotificationsViaOutboxWhenAgentEmailsProvided() {
+        AgentDisabledReassignmentEvent event = new AgentDisabledReassignmentEvent(
+                "evt-summary",
+                "agent-disabled",
+                List.of("agent-A"),
+                java.util.Map.of("agent-A", "agent.a@example.com"),
+                "admin-1",
+                "agent_disabled",
+                null);
+        ClientEntity c1 = client(51L, "agent-disabled");
+        c1.setFirstName("Jane");
+        c1.setEmail("jane.doe@example.com");
+        when(clientRepository.findByAgentId("agent-disabled")).thenReturn(List.of(c1));
+        when(clientRepository.countByAgentId("agent-A")).thenReturn(0L);
+
+        int reassigned = service.reassign(event);
+
+        assertEquals(1, reassigned);
+        verify(emailOutboxService).enqueueClientLifecycleEmail(
+                eq(null),
+                eq("agent.a@example.com"),
+                eq("New Clients Assigned to You"),
+                org.mockito.ArgumentMatchers.contains("assigned 1 new client"));
+        verify(emailOutboxService).enqueueClientLifecycleEmail(
+                eq(51L),
+                eq("jane.doe@example.com"),
+                eq("Your CRM Agent Has Been Updated"),
+                org.mockito.ArgumentMatchers.contains("assigned CRM agent has been updated"));
     }
 
     @Test

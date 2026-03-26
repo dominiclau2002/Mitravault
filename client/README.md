@@ -18,6 +18,7 @@ REST-based Spring Boot microservice for Scrooge Global Bank client profile manag
 - OAuth2 resource server with JWT bearer authentication (Cognito-compatible claims)
 - RBAC + ownership enforcement (`AGENT` only for client-domain operations)
 - Agent disable orchestration support: User Service publishes reassignment events to SQS; Client Service consumes asynchronously
+- Client lifecycle email notifications via transactional email outbox with pluggable transport (SMTP adapter today; easy swap to external email service)
 - Inbox monitoring endpoint: authenticated `GET /api/v1/monitoring/inbox` for dead-letter/backlog snapshot
 - Immutable logging pipeline: Client Service -> SQS -> Lambda -> DynamoDB
 - Flyway migrations for client service relational schema
@@ -35,6 +36,98 @@ REST-based Spring Boot microservice for Scrooge Global Bank client profile manag
 | `DELETE` | `/api/v1/clients/{clientId}` | Delete client (owner AGENT only) |
 
 This table is a summary. For full request/response details and examples, see [docs/API.md](docs/API.md).
+
+## Email notifications
+
+Emails are sent asynchronously via `email_outbox` after the business transaction commits successfully.
+
+Email trigger points:
+- `POST /api/v1/clients` -> welcome email to client.
+- `PATCH/PUT /api/v1/clients/{clientId}` -> profile updated email to client (only when at least one field changed).
+- `PATCH /api/v1/clients/{clientId}/verify` -> verification status update email to client.
+- `DELETE /api/v1/clients/{clientId}` -> profile removed email to client.
+- Disabled-agent reassignment event processing:
+  - per reassigned client -> reassignment email to client.
+  - per receiving agent -> summary email with assigned client count.
+
+<details>
+<summary>Example email content by trigger</summary>
+
+Create client (welcome)
+```text
+Subject: Welcome to Scrooge Global Bank
+Dear Jane,
+
+Your client profile has been created successfully.
+Current verification status: PENDING.
+
+Regards,
+Scrooge Global Bank
+```
+
+Update client profile
+```text
+Subject: Your Client Profile Was Updated
+Dear Janet,
+
+Your client profile details were updated in our CRM records.
+If you did not request this update, please contact support.
+
+Regards,
+Scrooge Global Bank
+```
+
+Update verification status
+```text
+Subject: Your Verification Status Has Been Updated
+Dear Jane,
+
+Your verification status is now: VERIFIED.
+If you have questions, please contact support.
+
+Regards,
+Scrooge Global Bank
+```
+
+Delete client profile
+```text
+Subject: Your Client Profile Was Removed
+Dear Jane,
+
+Your client profile has been removed from our CRM system.
+If this was unexpected, please contact support.
+
+Regards,
+Scrooge Global Bank
+```
+
+Reassignment notice to client
+```text
+Subject: Your CRM Agent Has Been Updated
+Dear Jane,
+
+We would like to inform you that your assigned CRM agent has been updated as part of an internal account change.
+
+Your client services will continue without interruption. If you have any questions, please contact us.
+
+Regards,
+Scrooge Global Bank
+```
+
+Reassignment summary to receiving agent
+```text
+Subject: New Clients Assigned to You
+Hello,
+
+You have been assigned 3 new clients as part of an internal account change.
+
+Please log in to the CRM to view your updated client list.
+
+Regards,
+Scrooge Global Bank
+```
+
+</details>
 
 ## Build and test
 ```bash
@@ -107,9 +200,10 @@ This section reflects Flyway migrations in `src/main/resources/db/migration`.
 Implemented relational tables:
 1. `client`
 2. `log_outbox`
-3. `client_agent_assignment_history`
-4. `client_reassignment_inbox`
-5. `flyway_schema_history` (framework-managed)
+3. `email_outbox`
+4. `client_agent_assignment_history`
+5. `client_reassignment_inbox`
+6. `flyway_schema_history` (framework-managed)
 
 ### `client`
 
@@ -159,6 +253,29 @@ Constraints:
 Indexes:
 - `idx_log_outbox_created` on `created_at`
 - `idx_log_outbox_next_attempt` on (`next_attempt_at`, `created_at`)
+
+### `email_outbox`
+
+Purpose: transactional outbox for reliable asynchronous email delivery.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | `BIGSERIAL` | No | auto | Primary key |
+| `client_id` | `BIGINT` | Yes | - | Related client id when applicable (nullable for agent summary notifications) |
+| `recipient` | `VARCHAR(255)` | No | - | Email recipient |
+| `subject` | `VARCHAR(255)` | No | - | Email subject |
+| `body` | `TEXT` | No | - | Email body content |
+| `created_at` | `TIMESTAMPTZ` | No | `NOW()` | Outbox record creation time |
+| `retry_count` | `INT` | No | `0` | Delivery retry counter |
+| `last_error` | `VARCHAR(4096)` | Yes | - | Last delivery failure detail |
+| `next_attempt_at` | `TIMESTAMPTZ` | No | `NOW()` | Next eligible delivery time |
+| `dead_lettered` | `BOOLEAN` | No | `FALSE` | Marked true when max retries are exhausted |
+
+Constraints:
+- PK: `email_outbox(id)`
+
+Indexes:
+- `idx_email_outbox_pending` on (`dead_lettered`, `next_attempt_at`, `created_at`)
 
 ### `client_agent_assignment_history`
 
@@ -260,6 +377,9 @@ Set production values for:
 - `REASSIGNMENT_PROCESSOR_BATCH_SIZE`, `REASSIGNMENT_PROCESSOR_INTERVAL_MS`, `REASSIGNMENT_MAX_RETRIES`
 - `REASSIGNMENT_BACKOFF_BASE_MS`, `REASSIGNMENT_BACKOFF_MAX_MS`, `REASSIGNMENT_BACKOFF_JITTER_RATIO`
 - `REASSIGNMENT_CLEANUP_INTERVAL_MS`, `REASSIGNMENT_PROCESSED_RETENTION_DAYS`
+- `EMAIL_OUTBOX_BATCH_SIZE`, `EMAIL_OUTBOX_INTERVAL_MS`, `EMAIL_OUTBOX_MAX_RETRIES`
+- `EMAIL_OUTBOX_BACKOFF_BASE_MS`, `EMAIL_OUTBOX_BACKOFF_MAX_MS`, `EMAIL_OUTBOX_BACKOFF_JITTER_RATIO`
+- `EMAIL_FROM_ADDRESS`
 - Cache (ElastiCache Redis): `CACHE_TYPE=redis`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD`, `REDIS_SSL=true`, `CLIENT_CACHE_TTL`
 
 Use AWS-native secret management for all credentials and connection secrets.
@@ -272,10 +392,9 @@ Use AWS-native secret management for all credentials and connection secrets.
 ## Things left to do
 
 Items tracked from codebase TODOs and known gaps:
-  - [ ] ask about how the verification status is being updated
+  - [x] ask about how the verification status is being updated
   - [x] endpoint for fetching all clients that belong to this agent
-  - [ ] call the notification lambda to let clients know when things changed (created, updated, deleted, reassigned)
-    - the lambda will then communicate with SES
+  - [ ] optionally replace email outbox SMTP publisher with Notification Lambda + SES integration for create/update/delete/verify/reassigned events
   - [ ] monitor index usage and prune unused indexes periodically
     <details>
     <summary>Implementation steps</summary>

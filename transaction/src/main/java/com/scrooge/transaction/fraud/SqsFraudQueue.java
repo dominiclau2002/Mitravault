@@ -44,7 +44,7 @@ public class SqsFraudQueue {
     private final ObjectMapper mapper = new ObjectMapper();
 
     public SqsFraudQueue() {
-        this.queueUrl = env("SQS_QUEUE_URL", "");
+        this.queueUrl = env("SQS_QUEUE_FRAUD_NOTIFICATION_URL", "");
         this.stubMode = queueUrl.isBlank();
 
         if (stubMode) {

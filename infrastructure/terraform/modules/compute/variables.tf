@@ -333,6 +333,12 @@ variable "alb_logs_bucket_name" {
 # Phase 10  -  ECS Auto Scaling Bounds
 # =============================================================================
 
+variable "enable_autoscaling" {
+  description = "Whether to create ECS Application Auto Scaling targets and policies. Set false in dev to keep services at fixed task counts."
+  type        = bool
+  default     = true
+}
+
 variable "ecs_min_capacity" {
   description = "Minimum ECS service task count per AZ service instance for auto-scaling (floor when scaling in)"
   type        = number

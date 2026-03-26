@@ -338,10 +338,29 @@ resource "aws_lambda_function" "user" {
   }
 }
 
+# Upload SFTP Fetch JAR to S3 before Lambda deployment.
+# Direct upload to Lambda is capped at ~70 MB; the fat JAR exceeds this limit.
+# Uses the existing SFTP bucket under a lambda-artifacts/ prefix.
+#
+# lifecycle.ignore_changes: teammates who don't have the JAR locally should not
+# trigger a destroy or re-upload. To force a re-deploy after a code change, run:
+#   terraform apply -replace=module.serverless.aws_s3_object.lambda_sftp_fetch_jar
+resource "aws_s3_object" "lambda_sftp_fetch_jar" {
+  bucket = var.s3_sftp_bucket_name
+  key    = "lambda-artifacts/sftp-fetch-lambda.jar"
+  source = var.lambda_sftp_fetch_jar_path
+  etag   = try(filemd5(var.lambda_sftp_fetch_jar_path), null)
+
+  lifecycle {
+    ignore_changes = [source, etag]
+  }
+}
+
 # SFTP Fetch Lambda  -  runs on the EventBridge schedule; reads new transaction CSV
 # files from the SFTP S3 bucket (transactions/incoming/ prefix), parses them,
-# writes rows to the DynamoDB Transactions table, and moves processed files to
-# the transactions/processed/ prefix for idempotency.
+# writes rows to the DynamoDB Transactions table, moves processed files to
+# the transactions/processed/ prefix for idempotency, and publishes each
+# transaction to EventBridge for fraud detection.
 # Java 17 runtime  -  deployed as a fat JAR built from the transaction service.
 # 1024 MB  -  Java cold start and CSV parsing are more memory-intensive than Python.
 # 300 s timeout (5 min)  -  handles large batch files with thousands of records.
@@ -349,10 +368,15 @@ resource "aws_lambda_function" "sftp_fetch" {
   function_name = local.lambda_sftp_fetch_name
   role          = var.iam_role_lambda_sftp_fetch_arn
 
-  runtime          = "java17"
-  handler          = "com.scrooge.transaction.lambda.S3IngestHandler::handleRequest"
-  filename         = fileexists(var.lambda_sftp_fetch_jar_path) ? var.lambda_sftp_fetch_jar_path : data.archive_file.lambda_placeholder.output_path
-  source_code_hash = try(filebase64sha256(var.lambda_sftp_fetch_jar_path), data.archive_file.lambda_placeholder.output_base64sha256)
+  runtime = "java17"
+  handler = "com.scrooge.transaction.lambda.SftpIngestHandler::handleRequest"
+
+  # Always deploy from S3 (JAR exceeds Lambda's 70 MB direct-upload limit).
+  # source_code_hash ignored so teammates without the JAR don't revert the
+  # deployed code back to the placeholder on their next apply.
+  s3_bucket        = var.s3_sftp_bucket_name
+  s3_key           = "lambda-artifacts/sftp-fetch-lambda.jar"
+  source_code_hash = try(filebase64sha256(var.lambda_sftp_fetch_jar_path), null)
   publish          = true
 
   timeout     = 300
@@ -368,10 +392,20 @@ resource "aws_lambda_function" "sftp_fetch" {
       S3_PROCESSED_PREFIX         = var.s3_processed_prefix
       DYNAMODB_TABLE_TRANSACTIONS = var.dynamodb_table_transactions_name
       AWS_REGION_OVERRIDE         = var.aws_region
+      # SFTP server connection details — set per environment via tfvars
+      SFTP_HOST                   = var.sftp_host
+      SFTP_PORT                   = var.sftp_port
+      SFTP_USERNAME               = var.sftp_username
+      SFTP_PASSWORD               = var.sftp_password
+      SFTP_BASE_DIR               = var.sftp_base_dir
     }
   }
 
-  depends_on = [aws_cloudwatch_log_group.lambda_sftp_fetch]
+  lifecycle {
+    ignore_changes = [source_code_hash]
+  }
+
+  depends_on = [aws_cloudwatch_log_group.lambda_sftp_fetch, aws_s3_object.lambda_sftp_fetch_jar]
 
   tags = {
     Name      = local.lambda_sftp_fetch_name
@@ -392,7 +426,7 @@ resource "aws_s3_object" "lambda_anomaly_detection_jar" {
   bucket = var.s3_sftp_bucket_name
   key    = "lambda-artifacts/anomaly-detection-lambda.jar"
   source = var.lambda_anomaly_detection_jar_path
-  etag   = filemd5(var.lambda_anomaly_detection_jar_path)
+  etag   = try(filemd5(var.lambda_anomaly_detection_jar_path), null)
 
   lifecycle {
     ignore_changes = [source, etag]

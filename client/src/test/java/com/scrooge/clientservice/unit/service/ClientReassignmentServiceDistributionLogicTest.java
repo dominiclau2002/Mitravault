@@ -9,9 +9,9 @@ import com.scrooge.clientservice.repository.ClientRepository;
 import com.scrooge.clientservice.service.AgentDisabledReassignmentEvent;
 import com.scrooge.clientservice.service.ClientReadCache;
 import com.scrooge.clientservice.service.ClientReassignmentService;
+import com.scrooge.clientservice.service.EmailOutboxService;
 import com.scrooge.clientservice.service.LogService;
 import java.util.ArrayList;
-import org.springframework.mail.javamail.JavaMailSender;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -47,7 +47,7 @@ class ClientReassignmentServiceDistributionLogicTest {
     private ClientReadCache clientReadCache;
 
     @Mock
-    private JavaMailSender mailSender;
+    private EmailOutboxService emailOutboxService;
 
     private ClientReassignmentService service;
 
@@ -58,7 +58,7 @@ class ClientReassignmentServiceDistributionLogicTest {
                 assignmentHistoryRepository,
                 logService,
                 clientReadCache,
-                mailSender);
+                emailOutboxService);
     }
 
     @ParameterizedTest(name = "{0}")

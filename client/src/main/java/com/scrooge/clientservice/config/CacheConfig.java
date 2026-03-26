@@ -8,6 +8,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.scrooge.clientservice.service.ClientReadCache;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.convert.DurationStyle;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Bean;
@@ -26,7 +27,9 @@ public class CacheConfig {
     @Bean
     public CacheManager cacheManager(
             RedisConnectionFactory redisConnectionFactory,
-            @Value("${client-service.cache.client-ttl:300s}") Duration clientTtl) {
+            @Value("${client-service.cache.client-ttl:300s}") String clientTtlRaw) {
+        Duration clientTtl = DurationStyle.detectAndParse(clientTtlRaw);
+
         ObjectMapper mapper = new ObjectMapper();
         mapper.registerModule(new JavaTimeModule());
         mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);

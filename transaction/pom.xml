@@ -116,10 +116,16 @@
                                 <configuration>
                                     <finalName>transaction-service-lambda</finalName>
                                     <createDependencyReducedPom>false</createDependencyReducedPom>
-
                                 </configuration>
                             </execution>
                         </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.springframework.boot</groupId>
+                        <artifactId>spring-boot-maven-plugin</artifactId>
+                        <configuration>
+                            <skip>true</skip>
+                        </configuration>
                     </plugin>
                 </plugins>
             </build>

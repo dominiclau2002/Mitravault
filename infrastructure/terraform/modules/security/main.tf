@@ -1617,6 +1617,15 @@ data "aws_iam_policy_document" "lambda_policy_sftp_fetch" {
       aws_kms_key.dynamodb.arn,
     ]
   }
+
+  statement {
+    sid     = "EventBridgePublish"
+    effect  = "Allow"
+    actions = ["events:PutEvents"]
+    resources = [
+      "arn:aws:events:${var.aws_region}:${data.aws_caller_identity.current.account_id}:event-bus/default",
+    ]
+  }
 }
 
 resource "aws_iam_policy" "lambda_policy_sftp_fetch" {

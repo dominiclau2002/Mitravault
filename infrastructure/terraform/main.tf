@@ -208,6 +208,14 @@ module "serverless" {
   lambda_log_retention_days = var.lambda_log_retention_days
   sftp_schedule_expression  = var.sftp_schedule_expression
 
+  # SFTP Fetch Lambda  -  server connection details
+  # sftp_username and sftp_password are read from Secrets Manager via data.tf (not input variables)
+  sftp_host     = var.sftp_host
+  sftp_port     = var.sftp_port
+  sftp_username = local.sftp_secret["username"]
+  sftp_password = local.sftp_secret["password"]
+  sftp_base_dir = var.sftp_base_dir
+
   # SFTP Fetch Lambda  -  Java JAR artifact and S3 prefix configuration
   lambda_sftp_fetch_jar_path = var.lambda_sftp_fetch_jar_path
 
@@ -302,8 +310,9 @@ module "compute" {
   alb_logs_bucket_name = module.storage.alb_logs_bucket_name
 
   # Phase 10  -  ECS Auto Scaling bounds (override via tfvars per environment)
-  ecs_min_capacity = var.ecs_min_capacity
-  ecs_max_capacity = var.ecs_max_capacity
+  enable_autoscaling = var.enable_autoscaling
+  ecs_min_capacity   = var.ecs_min_capacity
+  ecs_max_capacity   = var.ecs_max_capacity
 }
 
 module "cdn" {

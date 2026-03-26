@@ -82,4 +82,12 @@ client-service:
       backoff-jitter-ratio: ${REASSIGNMENT_BACKOFF_JITTER_RATIO:0.2}
       cleanup-interval-ms: ${REASSIGNMENT_CLEANUP_INTERVAL_MS:86400000}
       processed-retention-days: ${REASSIGNMENT_PROCESSED_RETENTION_DAYS:30}
-
+  email:
+    outbox:
+      batch-size: ${EMAIL_OUTBOX_BATCH_SIZE:200}
+      interval-ms: ${EMAIL_OUTBOX_INTERVAL_MS:1000}
+      max-retries: ${EMAIL_OUTBOX_MAX_RETRIES:8}
+      backoff-base-ms: ${EMAIL_OUTBOX_BACKOFF_BASE_MS:500}
+      backoff-max-ms: ${EMAIL_OUTBOX_BACKOFF_MAX_MS:60000}
+      backoff-jitter-ratio: ${EMAIL_OUTBOX_BACKOFF_JITTER_RATIO:0.2}
+      from: ${EMAIL_FROM_ADDRESS:noreply@scroogebank.com}

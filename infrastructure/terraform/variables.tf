@@ -225,6 +225,21 @@ variable "sftp_schedule_expression" {
   default     = "rate(1 hour)"
 }
 
+variable "sftp_host" {
+  description = "Hostname or IP of the SFTP server the sftp_fetch Lambda connects to"
+  type        = string
+}
+
+variable "sftp_port" {
+  description = "Port of the SFTP server (typically 22 or 2222)"
+  type        = string
+}
+
+variable "sftp_base_dir" {
+  description = "Base directory on the SFTP server to read transaction files from"
+  type        = string
+}
+
 variable "lambda_sftp_fetch_jar_path" {
   description = "Path to the built Java fat JAR for the SFTP Fetch Lambda. Build with: mvn clean package -Plambda then copy to this path."
   type        = string
@@ -306,6 +321,12 @@ variable "created_date" {
 
 variable "dynamodb_deletion_protection" {
   description = "Enable deletion protection on all DynamoDB tables. Set true for prod."
+  type        = bool
+  default     = true
+}
+
+variable "enable_autoscaling" {
+  description = "Whether to create ECS Application Auto Scaling targets and policies. Set false in dev to keep services at fixed task counts."
   type        = bool
   default     = true
 }
