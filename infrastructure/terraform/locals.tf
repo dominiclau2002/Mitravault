@@ -36,6 +36,10 @@ locals {
   secrets_prefix_client  = "${var.project_name}/${var.environment}/client-service"
   secrets_prefix_sftp    = "${var.project_name}/${var.environment}/sftp"
 
+  # Decoded SFTP credentials from Secrets Manager (see data.tf for the data source).
+  # Accessed as local.sftp_secret["username"] and local.sftp_secret["password"].
+  sftp_secret = jsondecode(data.aws_secretsmanager_secret_version.sftp_credentials.secret_string)
+
   # --- CloudWatch log group names (created when ECS/Lambda resources are deployed) ---
   # ECS services: /ecs/[project]-[env]-[service]
   log_group_ecs_account = "/ecs/${var.project_name}-${var.environment}-account-service"

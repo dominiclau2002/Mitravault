@@ -146,6 +146,7 @@ variable "sftp_port" {
 variable "sftp_username" {
   description = "Username for SFTP server authentication"
   type        = string
+  sensitive   = true
 }
 
 variable "sftp_password" {
