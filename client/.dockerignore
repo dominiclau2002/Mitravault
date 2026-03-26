@@ -5,3 +5,11 @@ target
 *.iml
 *.log
 .env
+.env.*
+.DS_Store
+node_modules
+postman
+docs
+localstack
+src/test
+*.md

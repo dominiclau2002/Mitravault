@@ -5,12 +5,12 @@ on:
   pull_request:
     paths:
       - "client/**"
-      - ".github/workflows/client-service-ci-cd.yml"
+      - ".github/workflows/client-service-ci.yml"
   # Run CI on pushes that touch this service.
   push:
     paths:
       - "client/**"
-      - ".github/workflows/client-service-ci-cd.yml"
+      - ".github/workflows/client-service-ci.yml"
   # Allow manual run from Actions tab.
   workflow_dispatch:
 
@@ -165,6 +165,8 @@ jobs:
           file: ./client/Dockerfile
           load: true
           push: false
+          cache-from: type=gha,scope=client-service
+          cache-to: type=gha,mode=max,scope=client-service
           tags: ${{ env.IMAGE_LOCAL_TAG }}
 
       - name: Restore Trivy cache
