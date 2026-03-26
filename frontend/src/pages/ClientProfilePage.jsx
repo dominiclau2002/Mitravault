@@ -208,6 +208,10 @@ function ClientProfilePage() {
               runAction(() => verifyClient(client.id, payload, user), {
                 reloadClient: true,
                 reloadLogs: true,
+              }).then(() => {
+                if (String(payload?.verificationStatus || '').toUpperCase() === 'VERIFIED') {
+                  showSuccess('Client verified successfully.');
+                }
               })
             }
             onSendVerificationEmail={async () => {

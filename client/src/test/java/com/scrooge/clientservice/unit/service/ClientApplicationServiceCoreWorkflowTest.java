@@ -44,7 +44,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         verify(clientRepository).saveAndFlush(captor.capture());
         ClientEntity saved = captor.getValue();
         assertEquals("agent-123", saved.getAgentId());
-        assertEquals(VerificationStatus.PENDING, saved.getVerificationStatus());
+        assertEquals(VerificationStatus.NOT_VERIFIED, saved.getVerificationStatus());
         verify(logService).log(
                 LogCrudType.CREATE,
                 List.of(),
