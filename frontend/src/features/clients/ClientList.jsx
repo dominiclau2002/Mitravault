@@ -39,6 +39,10 @@ const getStatusLabel = (status = '') => {
     return 'Pending';
   }
 
+  if (normalized === 'not_verified') {
+    return 'Not Verified';
+  }
+
   return 'Unknown';
 };
 

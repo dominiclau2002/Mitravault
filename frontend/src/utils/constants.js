@@ -8,6 +8,7 @@ export const USER_STATUS = {
 };
 
 export const CLIENT_VERIFICATION_STATUS = {
+  NOT_VERIFIED: 'not_verified',
   PENDING: 'pending',
   VERIFIED: 'verified',
   REJECTED: 'rejected',

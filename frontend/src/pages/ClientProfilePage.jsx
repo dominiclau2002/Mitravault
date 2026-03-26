@@ -17,6 +17,7 @@ import {
   deleteClient,
   getClientActivity,
   getClientById,
+  sendClientVerificationEmail,
   updateClient,
   verifyClient,
 } from '../services/clientService';
@@ -209,6 +210,16 @@ function ClientProfilePage() {
                 reloadLogs: true,
               })
             }
+            onSendVerificationEmail={async () => {
+              const updatedClient = await runAction(
+                () => sendClientVerificationEmail(client.id, user),
+                { reloadLogs: true }
+              );
+
+              if (updatedClient) {
+                setClient(updatedClient);
+              }
+            }}
           />
         </div>
       ) : null}

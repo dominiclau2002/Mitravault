@@ -3,6 +3,7 @@ import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
 import TextArea from '../../components/common/TextArea';
 import Select from '../../components/common/Select';
+import useToast from '../../hooks/useToast';
 import { formatDate, formatPhone } from '../../utils/formatters';
 import { hasErrors, isRequired, isValidEmail } from '../../utils/validators';
 
@@ -274,6 +275,10 @@ const validateProfileForm = (form) => {
 const getVerificationStatusMeta = (status = '') => {
   const normalized = String(status || '').toLowerCase();
 
+  if (normalized === 'not_verified') {
+    return { label: 'Not Verified', variant: 'warning' };
+  }
+
   if (normalized === 'verified') {
     return { label: 'Verified', variant: 'success' };
   }
@@ -282,10 +287,15 @@ const getVerificationStatusMeta = (status = '') => {
     return { label: 'Rejected', variant: 'danger' };
   }
 
-  return { label: 'Pending', variant: 'warning' };
+  if (normalized === 'pending') {
+    return { label: 'Pending', variant: 'warning' };
+  }
+
+  return { label: 'Not Verified', variant: 'warning' };
 };
 
-function ClientProfileView({ client, onSave, onVerify, loading }) {
+function ClientProfileView({ client, onSave, onVerify, onSendVerificationEmail, loading }) {
+  const { showSuccess } = useToast();
   const [isEditMode, setEditMode] = useState(false);
   const [form, setForm] = useState(buildFormState(client));
   const [errors, setErrors] = useState({});
@@ -335,9 +345,21 @@ function ClientProfileView({ client, onSave, onVerify, loading }) {
     setEditMode(false);
   };
 
+  const handleSendVerificationEmail = async () => {
+    if (!client?.id || typeof onSendVerificationEmail !== 'function') {
+      return;
+    }
+
+    showSuccess('Verification email is being sent.');
+    await onSendVerificationEmail();
+  };
+
   const verificationStatus = getVerificationStatusMeta(client.verificationStatus);
+  const normalizedVerificationStatus = String(client.verificationStatus || '').toLowerCase();
+  const shouldShowSendVerificationEmailButton =
+    normalizedVerificationStatus === 'not_verified' && typeof onSendVerificationEmail === 'function';
   const canVerifyClient =
-    String(client.verificationStatus || '').toLowerCase() === 'pending' && typeof onVerify === 'function';
+    normalizedVerificationStatus === 'pending' && typeof onVerify === 'function';
 
   return (
     <section>
@@ -482,6 +504,16 @@ function ClientProfileView({ client, onSave, onVerify, loading }) {
             <dt className="text-xs uppercase tracking-wide text-crm-textMuted">Verification Status</dt>
             <dd className="mt-1 flex flex-wrap items-center gap-2 text-sm text-crm-text">
               <span>{verificationStatus.label}</span>
+              {shouldShowSendVerificationEmailButton ? (
+                <Button
+                  variant="secondary"
+                  className="h-10 shrink-0 rounded-full px-5"
+                  loading={loading}
+                  onClick={handleSendVerificationEmail}
+                >
+                  Send Verification Email
+                </Button>
+              ) : null}
               {canVerifyClient ? (
                 <Button
                   variant="secondary"

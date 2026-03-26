@@ -56,7 +56,19 @@ const buildFullName = ({ firstName, lastName, fullName }) => {
 };
 
 const trimIfString = (value) => (typeof value === 'string' ? value.trim() : value);
-const toUiVerificationStatus = (value) => String(value || '').toLowerCase() || CLIENT_VERIFICATION_STATUS.PENDING;
+const normalizeVerificationStatus = (value) =>
+  String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '_');
+const toUiVerificationStatus = (value) => {
+  const normalized = normalizeVerificationStatus(value);
+  if (Object.values(CLIENT_VERIFICATION_STATUS).includes(normalized)) {
+    return normalized;
+  }
+
+  return CLIENT_VERIFICATION_STATUS.NOT_VERIFIED;
+};
 const toApiVerificationStatus = (value) => {
   const normalized = String(value || '').trim().toUpperCase();
   if (normalized === 'VERIFIED' || normalized === 'REJECTED') {
@@ -357,7 +369,7 @@ export const createClient = async (payload, viewer) => {
       dob: normalizedPayload.dob,
       dateOfBirth: normalizedPayload.dateOfBirth,
       gender: normalizedPayload.gender,
-      verificationStatus: CLIENT_VERIFICATION_STATUS.PENDING,
+      verificationStatus: CLIENT_VERIFICATION_STATUS.NOT_VERIFIED,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -434,6 +446,44 @@ export const updateClient = async (clientId, payload, viewer) => {
 
   const data = await fetchClientFromApi(clientId);
   const client = toUiClient(data);
+  rememberClientId(client.id);
+  return client;
+};
+
+export const sendClientVerificationEmail = async (clientId, viewer) => {
+  if (!USE_REAL_CLIENT_API && USE_MOCK) {
+    await simulateLatency();
+
+    const client = mockState.clients.find((item) => String(item.id) === String(clientId));
+    assertClientAccess(client, viewer);
+
+    if (client.verificationStatus === CLIENT_VERIFICATION_STATUS.NOT_VERIFIED) {
+      client.verificationStatus = CLIENT_VERIFICATION_STATUS.PENDING;
+      client.updatedAt = new Date().toISOString();
+      addLog({
+        clientId,
+        action: 'client_verification_email_sent',
+        message: `Verification email sent to ${client.email || 'client email address'}.`,
+        actorId: viewer?.id || null,
+      });
+    }
+
+    return toClientShape(client);
+  }
+
+  // TODO: Call the email-service endpoint to send verification email by client ID.
+  // Example placeholder:
+  // await apiRequest(`/api/v1/email/verification`, {
+  //   method: 'POST',
+  //   body: { clientId },
+  // });
+
+  const updated = await apiRequest(`${CLIENT_API_BASE_PATH}/${clientId}/verify`, {
+    method: 'PATCH',
+    body: { verificationStatus: 'PENDING' },
+  });
+
+  const client = toUiClient(updated);
   rememberClientId(client.id);
   return client;
 };
