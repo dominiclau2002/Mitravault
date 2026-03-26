@@ -170,12 +170,12 @@ This document describes tests grouped by folder.
 
 | Test                                                            | Description                                                                                                                              |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `createClientSetsAgentFromJwtSubjectForAgentRole`               | AGENT can create a client; `agent_id` is set from JWT subject.                                                                           |
+| `createClientSetsAgentFromJwtSubjectForAgentRole`               | AGENT can create a client; `agent_id` is set from JWT subject and initial verification state is `NOT_VERIFIED`.                          |
 | `createClientRejectsDuplicateEmail`                             | Rejects create when email already exists.                                                                                                |
 | `createClientRejectsNonAgentRole`                               | Rejects create for non-AGENT roles.                                                                                                      |
 | `updateClientWithoutClientIdFailsValidation`                    | Update without `clientId` throws `ValidationException`.                                                                                  |
 | `updateClientWithPartialFieldsSucceeds`                         | Partial update (for example only `firstName`) merges with existing fields.                                                               |
-| `updateVerificationStatusDisallowsRegression`                   | State regression (for example `VERIFIED` -> `PENDING`) is rejected.                                                                      |
+| `updateVerificationStatusDisallowsRegression`                   | Invalid transitions outside `NOT_VERIFIED -> PENDING -> VERIFIED/REJECTED` are rejected (for example `VERIFIED` -> `PENDING`).           |
 | `getClientAsWrongOwnerReturnsNotFound`                          | Wrong-owner AGENT lookup returns not found (ownership-scoped fetch).                                                                     |
 | `getClientUsesReadCache`                                        | Read path resolves ownership through cache-backed lookup.                                                                                |
 | `getClientsReturnsOwnedClientsInRepositoryOrderAndLogsEachRead` | List read returns owner-scoped clients and emits one read log per returned client.                                                       |
