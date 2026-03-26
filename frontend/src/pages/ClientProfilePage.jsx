@@ -165,7 +165,7 @@ function ClientProfilePage() {
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"
-            className="border-crm-danger/45 bg-transparent text-rose-300 hover:border-crm-danger/70 hover:bg-crm-danger/15 hover:text-rose-200"
+            className="h-10 shrink-0 rounded-full px-5"
             onClick={() => setShowDeleteClient(true)}
           >
             Delete Client

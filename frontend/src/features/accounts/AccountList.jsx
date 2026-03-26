@@ -64,6 +64,47 @@ function ChevronIcon({ direction = 'left' }) {
   );
 }
 
+function TrashIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      className="h-6 w-6 stroke-current"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <path
+        d="M4 7H20"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9 7V5.5C9 4.67157 9.67157 4 10.5 4H13.5C14.3284 4 15 4.67157 15 5.5V7"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M7 7L7.8 18.2C7.8573 19.0023 8.52474 19.625 9.329 19.625H14.671C15.4753 19.625 16.1427 19.0023 16.2 18.2L17 7"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M10 10.25V16.25"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M14 10.25V16.25"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function AccountList({ accounts, loading, actionLoading, onCreateAccount, onDeleteAccount }) {
   const [searchInput, setSearchInput] = useState('');
   const [rowsPerPage, setRowsPerPage] = useState(DEFAULT_ROWS_PER_PAGE);
@@ -170,7 +211,9 @@ function AccountList({ accounts, loading, actionLoading, onCreateAccount, onDele
                     <th className="w-[13%] px-4 py-4 text-left text-sm font-semibold text-crm-text">
                       Initial Deposit
                     </th>
-                    <th className="w-[6%] px-4 py-4 text-left text-sm font-semibold text-crm-text">Branch ID</th>
+                    <th className="w-[6%] whitespace-nowrap px-4 py-4 text-left text-sm font-semibold text-crm-text">
+                      Branch ID
+                    </th>
                     <th className="w-[6%] px-4 py-4 text-right text-sm font-semibold text-crm-text">
                       <span className="sr-only">Actions</span>
                     </th>
@@ -198,14 +241,15 @@ function AccountList({ accounts, loading, actionLoading, onCreateAccount, onDele
                         {account.branchID ?? account.branchId ?? '-'}
                       </td>
                       <td className="px-4 py-3.5 text-right align-top">
-                        <Button
-                          variant="danger"
-                          size="sm"
+                        <button
+                          type="button"
                           disabled={actionLoading}
                           onClick={() => onDeleteAccount(account)}
+                          aria-label={`Delete account ${account.id}`}
+                          className="inline-flex h-6 w-6 items-center justify-center text-crm-danger transition-colors hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          Delete
-                        </Button>
+                          <TrashIcon />
+                        </button>
                       </td>
                     </tr>
                   ))}

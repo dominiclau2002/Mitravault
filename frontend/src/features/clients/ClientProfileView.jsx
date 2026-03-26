@@ -352,7 +352,9 @@ function ClientProfileView({ client, onSave, onVerify, loading }) {
             </Button>
           </div>
         ) : (
-          <Button onClick={() => setEditMode(true)}>Edit</Button>
+          <Button variant="secondary" className="h-10 shrink-0 rounded-full px-5" onClick={() => setEditMode(true)}>
+            Edit
+          </Button>
         )}
       </header>
       {isEditMode ? (
@@ -481,7 +483,12 @@ function ClientProfileView({ client, onSave, onVerify, loading }) {
             <dd className="mt-1 flex flex-wrap items-center gap-2 text-sm text-crm-text">
               <span>{verificationStatus.label}</span>
               {canVerifyClient ? (
-                <Button loading={loading} size="sm" onClick={() => onVerify({ verificationStatus: 'VERIFIED' })}>
+                <Button
+                  variant="secondary"
+                  className="h-10 shrink-0 rounded-full px-5"
+                  loading={loading}
+                  onClick={() => onVerify({ verificationStatus: 'VERIFIED' })}
+                >
                   Verify Client
                 </Button>
               ) : null}
