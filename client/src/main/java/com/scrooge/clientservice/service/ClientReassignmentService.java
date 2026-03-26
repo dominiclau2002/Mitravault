@@ -17,6 +17,8 @@ import com.scrooge.clientservice.entity.ClientEntity;
 import com.scrooge.clientservice.entity.LogCrudType;
 import com.scrooge.clientservice.repository.ClientAgentAssignmentHistoryRepository;
 import com.scrooge.clientservice.repository.ClientRepository;
+import com.scrooge.clientservice.service.EmailNotificationPublisher;
+import com.scrooge.clientservice.service.EmailOutboxService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,6 +40,7 @@ public class ClientReassignmentService {
     private final ClientAgentAssignmentHistoryRepository assignmentHistoryRepository;
     private final LogService logService;
     private final ClientReadCache clientReadCache;
+    private final EmailNotificationPublisher emailPublisher;
     private final EmailOutboxService emailOutboxService;
 
     /**
@@ -116,16 +119,7 @@ public class ClientReassignmentService {
             if (entry.getValue() > 0 && agentEmails != null) {
                 String agentEmail = agentEmails.get(entry.getKey());
                 if (agentEmail != null) {
-                    emailPublisher.publish(
-                        agentEmail,
-                        "New Clients Assigned to You",
-                        "Hello,\n\n" +
-                        "You have been assigned " + entry.getValue() + " new client" +
-                        (entry.getValue() > 1 ? "s" : "") +
-                        " as part of an internal account change.\n\n" +
-                        "Please log in to the CRM to view your updated client list.\n\n" +
-                        "Regards,\nScrooge Global Bank"
-                    );
+                    sendAgentAssignmentEmail(agentEmail, entry.getValue());
                 }
             }
         }
