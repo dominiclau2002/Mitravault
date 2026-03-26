@@ -117,7 +117,9 @@ jobs:
           context: ./client
           file: ./client/Dockerfile
           load: true
-          push: false 
+          push: false
+          cache-from: type=gha,scope=client-service
+          cache-to: type=gha,mode=max,scope=client-service
           tags: local/client-service:${{ github.sha }}
 
       - name: Build account service image
@@ -127,6 +129,8 @@ jobs:
           file: ./account_service/Dockerfile
           load: true
           push: false
+          cache-from: type=gha,scope=account-service
+          cache-to: type=gha,mode=max,scope=account-service
           tags: local/account-service:${{ github.sha }}
 
   # Push immutable service images to both ECR and GHCR.
@@ -168,6 +172,8 @@ jobs:
           context: ./client
           file: ./client/Dockerfile
           push: true
+          cache-from: type=gha,scope=client-service
+          cache-to: type=gha,mode=max,scope=client-service
           tags: |
             ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_CLIENT_SERVICE }}:${{ github.sha }}
             ghcr.io/${{ github.repository_owner }}/client-service:${{ github.sha }}
@@ -178,6 +184,8 @@ jobs:
           context: ./account_service
           file: ./account_service/Dockerfile
           push: true
+          cache-from: type=gha,scope=account-service
+          cache-to: type=gha,mode=max,scope=account-service
           tags: |
             ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_ACCOUNT_SERVICE }}:${{ github.sha }}
             ghcr.io/${{ github.repository_owner }}/account-service:${{ github.sha }}
@@ -190,6 +198,8 @@ jobs:
           push: true
           platforms: linux/amd64
           provenance: false
+          cache-from: type=gha,scope=user-lambda
+          cache-to: type=gha,mode=max,scope=user-lambda
           tags: ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_USER_LAMBDA_SERVICE }}:latest
 
       - name: Build and push email lambda image
@@ -200,4 +210,6 @@ jobs:
           push: true
           platforms: linux/amd64
           provenance: false
+          cache-from: type=gha,scope=email-lambda
+          cache-to: type=gha,mode=max,scope=email-lambda
           tags: ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_EMAIL_LAMBDA_SERVICE }}:latest
