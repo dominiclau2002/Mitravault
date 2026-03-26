@@ -116,7 +116,7 @@ def _publish_reassignment_event(disabled_agent_id: str, caller_id: str) -> None:
         return
 
     replacement_ids = [u.userId for u in replacements]
-    # agentEmails: agentId -> email so client-service can notify agents by email
+    # agentEmails: agentId -> agent_email so client-service can notify agents by email
     agent_emails = {u.userId: u.email for u in replacements}
 
     event = {
@@ -152,6 +152,7 @@ def _get_pool_id() -> str:
 # ── Service functions ─────────────────────────────────────────────────────────
 
 def create_user(body: CreateUserRequest, caller: TokenClaims) -> UserResponse:
+    _log.info("create_user email=%s role=%s caller=%s", body.email, body.role, caller.userId)
     _require_roles(caller, UserRole.ROOT_ADMIN, UserRole.ADMIN)
 
     # ADMIN can only create AGENTs — only ROOT_ADMIN can create ADMINs
@@ -190,6 +191,17 @@ def create_user(body: CreateUserRequest, caller: TokenClaims) -> UserResponse:
         GroupName=body.role.value,
     )
 
+    # ── Cognito: set a temporary password so the user can log in ─────────────
+    import secrets, string
+    alphabet = string.ascii_letters + string.digits + "!@#$"
+    temp_password = "".join(secrets.choice(alphabet) for _ in range(12)) + "A1!"
+    cognito.admin_set_user_password(
+        UserPoolId=pool_id,
+        Username=body.email,
+        Password=temp_password,
+        Permanent=False,
+    )
+
     # ── DynamoDB: store profile ───────────────────────────────────────────────
     now = _now_iso()
     user = User(
@@ -204,10 +216,13 @@ def create_user(body: CreateUserRequest, caller: TokenClaims) -> UserResponse:
         ttl=_ttl(),
     )
     user_repo.create(user)
-    return UserResponse.from_user(user)
+    response = UserResponse.from_user(user)
+    response.tempPassword = temp_password
+    return response
 
 
 def get_user(user_id: str, caller: TokenClaims) -> UserResponse:
+    _log.info("get_user user_id=%s caller=%s", user_id, caller.userId)
     user = _get_or_404(user_id)
 
     if caller.role == UserRole.AGENT and caller.userId != user_id:
@@ -219,12 +234,20 @@ def get_user(user_id: str, caller: TokenClaims) -> UserResponse:
 
 
 def list_users(caller: TokenClaims) -> list[UserResponse]:
+    _log.info("list_users caller=%s", caller.userId)
     _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
     users = user_repo.get_all()
+    if caller.role == UserRole.ROOT_ADMIN:
+        # ROOT_ADMIN manages ADMINs only
+        users = [u for u in users if u.role == UserRole.ADMIN]
+    elif caller.role == UserRole.ADMIN:
+        # ADMIN manages AGENTs only
+        users = [u for u in users if u.role == UserRole.AGENT]
     return [UserResponse.from_user(u) for u in users]
 
 
 def update_user(user_id: str, body: UpdateUserRequest, caller: TokenClaims) -> UserResponse:
+    _log.info("update_user user_id=%s caller=%s", user_id, caller.userId)
     _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
     _get_or_404(user_id)  # 404 check
 
@@ -241,6 +264,7 @@ def update_user(user_id: str, body: UpdateUserRequest, caller: TokenClaims) -> U
 
 
 def change_role(user_id: str, body: ChangeRoleRequest, caller: TokenClaims) -> UserResponse:
+    _log.info("change_role user_id=%s new_role=%s caller=%s", user_id, body.role, caller.userId)
     _require_roles(caller, UserRole.ROOT_ADMIN)
     target = _get_or_404(user_id)
     _guard_root_admin(target, "change the role of")
@@ -267,6 +291,7 @@ def change_role(user_id: str, body: ChangeRoleRequest, caller: TokenClaims) -> U
 
 
 def disable_user(user_id: str, caller: TokenClaims) -> UserResponse:
+    _log.info("disable_user user_id=%s caller=%s", user_id, caller.userId)
     _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
     target = _get_or_404(user_id)
     _guard_root_admin(target, "disable")
@@ -288,6 +313,7 @@ def disable_user(user_id: str, caller: TokenClaims) -> UserResponse:
 
 
 def enable_user(user_id: str, caller: TokenClaims) -> UserResponse:
+    _log.info("enable_user user_id=%s caller=%s", user_id, caller.userId)
     _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
     target = _get_or_404(user_id)
 
@@ -303,6 +329,7 @@ def enable_user(user_id: str, caller: TokenClaims) -> UserResponse:
 
 
 def delete_user(user_id: str, caller: TokenClaims) -> None:
+    _log.info("delete_user user_id=%s caller=%s", user_id, caller.userId)
     _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
     target = _get_or_404(user_id)
     _guard_root_admin(target, "delete")
@@ -314,3 +341,36 @@ def delete_user(user_id: str, caller: TokenClaims) -> None:
     deleted = user_repo.delete(user_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="User not found")
+
+
+def reset_password(user_id: str, caller: TokenClaims) -> None:
+    _log.info("reset_password user_id=%s caller=%s", user_id, caller.userId)
+    _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
+    target = _get_or_404(user_id)
+    _guard_root_admin(target, "reset the password of")
+
+    cognito = _get_cognito()
+    pool_id = _get_pool_id()
+    try:
+        if os.environ.get("COGNITO_ENDPOINT"):
+            # Local dev (moto): admin_reset_user_password requires CONFIRMED status which
+            # moto-created users don't have. Use admin_set_user_password instead so the
+            # call succeeds. No email is sent in local dev anyway.
+            import secrets, string
+            alphabet = string.ascii_letters + string.digits + "!@#$"
+            temp_password = "".join(secrets.choice(alphabet) for _ in range(12)) + "A1!"
+            cognito.admin_set_user_password(
+                UserPoolId=pool_id,
+                Username=target.email,
+                Password=temp_password,
+                Permanent=False,
+            )
+        else:
+            # Production (real Cognito): triggers a password reset email to the user.
+            cognito.admin_reset_user_password(
+                UserPoolId=pool_id,
+                Username=target.email,
+            )
+    except ClientError as e:
+        code = e.response["Error"]["Code"]
+        raise HTTPException(status_code=500, detail=f"Cognito error: {code}")

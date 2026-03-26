@@ -1,10 +1,5 @@
 package com.scrooge.clientservice.service;
 
-import com.scrooge.clientservice.entity.ClientAgentAssignmentHistoryEntity;
-import com.scrooge.clientservice.entity.ClientEntity;
-import com.scrooge.clientservice.entity.LogCrudType;
-import com.scrooge.clientservice.repository.ClientAgentAssignmentHistoryRepository;
-import com.scrooge.clientservice.repository.ClientRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -16,6 +11,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import com.scrooge.clientservice.entity.ClientAgentAssignmentHistoryEntity;
+import com.scrooge.clientservice.entity.ClientEntity;
+import com.scrooge.clientservice.entity.LogCrudType;
+import com.scrooge.clientservice.repository.ClientAgentAssignmentHistoryRepository;
+import com.scrooge.clientservice.repository.ClientRepository;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Applies disabled-agent client reassignment to target agents.
@@ -46,7 +50,7 @@ public class ClientReassignmentService {
      * @param event disabled-agent reassignment request from inbox processing
      * @return number of clients successfully reassigned
      */
-    @Transactional
+    @Transactional // ensures that if any db operations fail, then the whole function fails collectively - enforce atomicity
     public int reassign(AgentDisabledReassignmentEvent event) {
         // Validate required fields and invariants before any DB work.
         validate(event);
@@ -112,7 +116,16 @@ public class ClientReassignmentService {
             if (entry.getValue() > 0 && agentEmails != null) {
                 String agentEmail = agentEmails.get(entry.getKey());
                 if (agentEmail != null) {
-                    sendAgentAssignmentEmail(agentEmail, entry.getValue());
+                    emailPublisher.publish(
+                        agentEmail,
+                        "New Clients Assigned to You",
+                        "Hello,\n\n" +
+                        "You have been assigned " + entry.getValue() + " new client" +
+                        (entry.getValue() > 1 ? "s" : "") +
+                        " as part of an internal account change.\n\n" +
+                        "Please log in to the CRM to view your updated client list.\n\n" +
+                        "Regards,\nScrooge Global Bank"
+                    );
                 }
             }
         }

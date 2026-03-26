@@ -287,6 +287,16 @@ variable "sqs_queue_logging_url" {
   type        = string
 }
 
+variable "sqs_queue_email_notifications_url" {
+  description = "SQS Email Notifications queue URL  -  injected into Client Service ECS task as EMAIL_SQS_QUEUE_URL"
+  type        = string
+}
+
+variable "sqs_queue_reassignment_url" {
+  description = "SQS Client-Agent Reassignment queue URL  -  injected into Client Service ECS task as REASSIGNMENT_SQS_QUEUE_URL"
+  type        = string
+}
+
 # =============================================================================
 # Phase 9  -  Domain & HTTPS
 # =============================================================================

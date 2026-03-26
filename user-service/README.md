@@ -89,38 +89,33 @@ docker-compose down
 
 ## Running the tests
 
-### Unit tests (no Docker stack needed — uses moto in-process)
+Unit tests use moto to mock AWS in-process. No Docker stack required.
+
+### First-time setup
+
+Python 3.12 is required — pydantic does not support Python 3.14 yet.
 
 ```bash
-docker-compose run --rm app pytest tests/unit/ -v
+# Install Python 3.12 if you don't have it
+brew install python@3.12
+
+# From user-service/
+make install
 ```
 
-### Integration tests (requires the full stack to be running first)
+### Run tests
 
 ```bash
-# Start the stack if not already running
-docker-compose up -d --build
-
-# Run integration tests
-docker-compose run --rm app pytest tests/integration/ -v
+make test
 ```
 
-### Run all tests
+### What the tests cover
 
-```bash
-docker-compose run --rm app pytest tests/ -v
-```
-
-**What the test command means:**
-
-| Part | Meaning |
+| File | What it tests |
 |---|---|
-| `docker-compose run` | Start a one-off container using a service definition |
-| `--rm` | Delete the container after it exits |
-| `app` | Use the `app` service (Python container with all dependencies) |
-| `pytest tests/integration/ -v` | Run pytest verbosely on the given folder |
-
-Tests run inside Docker so they can reach other containers by hostname (`cognito-simulator`, `dynamodb-local`, `moto-server`). These hostnames only resolve inside the Docker network — running pytest directly on your host machine will fail.
+| `tests/unit/test_jwt_validator.py` | JWT signature, issuer, audience, expiry checks |
+| `tests/unit/test_user_repo.py` | DynamoDB read/write via moto |
+| `tests/unit/test_user_service.py` | Business logic, role enforcement, Cognito calls via moto |
 
 ---
 

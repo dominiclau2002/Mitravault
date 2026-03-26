@@ -1,109 +1,61 @@
-import {
-  COGNITO_AUDIENCE,
-  COGNITO_ISSUER,
-  DEV_TOKEN_ENDPOINT,
-  USE_COGNITO_AUTH,
-  USE_CLIENT_API,
-  USE_MOCK,
-} from '../config/env';
-import { ROLES } from '../config/roles';
+import { USE_COGNITO_AUTH } from '../config/env';
 import { apiRequest, createServiceError } from './apiClient';
 import {
-  completeCognitoLogin as completeCognitoLoginInternal,
-  logoutFromCognito,
-  startCognitoLogin,
+    completeCognitoLogin as completeCognitoLoginInternal,
+    logoutFromCognito,
+    startCognitoLogin,
 } from './cognitoAuthService';
-import { mockState, sanitizeUser, simulateLatency } from './mockStore';
 
-const buildToken = (userId) => `mock-token-${userId}-${Date.now()}`;
-const mapRoleToGroups = (role) => (role === ROLES.AGENT ? 'AGENT' : 'ADMIN');
-
-const getDevClientApiToken = async (user) => {
-  const endpointBase = DEV_TOKEN_ENDPOINT.startsWith('http')
-    ? DEV_TOKEN_ENDPOINT
-    : `${window.location.origin}${DEV_TOKEN_ENDPOINT}`;
-
-  const params = new URLSearchParams({
-    user: user.id,
-    groups: mapRoleToGroups(user.role),
-    issuer: COGNITO_ISSUER,
-    aud: COGNITO_AUDIENCE,
-  });
-
-  const tokenResponse = await apiRequest(`${endpointBase}?${params.toString()}`, {
-    method: 'GET',
-    skipAuth: true,
-  });
-
-  if (!tokenResponse?.access_token) {
-    throw createServiceError('Failed to acquire a client-service JWT from cognito simulator.', 500);
-  }
-
-  return tokenResponse.access_token;
-};
-
-export const login = async ({ email, password } = {}) => {
-  if (USE_COGNITO_AUTH) {
+/**
+ * Redirects the browser to the Cognito (or cognito-simulator) login page.
+ * Returns null — the page navigates away so there is no return value to handle.
+ * AuthContext.login() accounts for this by checking for a null response.
+ */
+export const login = async () => {
+    if (!USE_COGNITO_AUTH) {
+        throw createServiceError(
+            'Cognito auth is not configured. Set VITE_COGNITO_DOMAIN, VITE_COGNITO_CLIENT_ID, and VITE_COGNITO_REDIRECT_URI in .env.',
+            500
+        );
+    }
     await startCognitoLogin();
     return null;
-  }
-
-  if (USE_MOCK) {
-    await simulateLatency();
-
-    const normalizedEmail = String(email || '').trim().toLowerCase();
-    const user = mockState.users.find((entry) => entry.email.toLowerCase() === normalizedEmail);
-
-    if (!user || user.password !== password) {
-      throw createServiceError('Invalid email or password.', 401);
-    }
-
-    if (!user.isActive) {
-      throw createServiceError('User account is disabled.', 403);
-    }
-
-    user.lastLoginAt = new Date().toISOString();
-    const sanitizedUser = sanitizeUser(user);
-    const token = USE_CLIENT_API
-      ? await getDevClientApiToken(sanitizedUser)
-      : buildToken(user.id);
-
-    return {
-      token,
-      user: sanitizedUser,
-    };
-  }
-
-  const data = await apiRequest('/api/auth', {
-    method: 'POST',
-    body: { email, password },
-    skipAuth: true,
-  });
-
-  return {
-    token: data.token,
-    user: mapLoginUser(data.user),
-  };
 };
 
+/**
+ * Called by the /auth/callback page after Cognito redirects back with a code.
+ * Exchanges the code for tokens, then enriches the user object with the full
+ * profile from user-service (firstName, lastName, createdAt, etc.).
+ */
 export const completeCognitoLogin = async ({ code, state }) => {
-  if (!USE_COGNITO_AUTH) {
-    throw createServiceError('Cognito auth is not enabled.', 400);
-  }
+    if (!USE_COGNITO_AUTH) {
+        throw createServiceError('Cognito auth is not enabled.', 400);
+    }
 
-  return completeCognitoLoginInternal({ code, state });
+    const result = await completeCognitoLoginInternal({ code, state });
+
+    // Fetch full profile from user-service so the UI has firstName/lastName.
+    // The token is not yet in localStorage at this point, so we pass it manually.
+    try {
+        const profile = await apiRequest(`/users/${result.user.id}`, {
+            skipAuth: true,
+            headers: { Authorization: `Bearer ${result.token}` },
+        });
+        if (profile?.userId) {
+            result.user.firstName  = profile.firstName  || '';
+            result.user.lastName   = profile.lastName   || '';
+            result.user.createdAt  = profile.createdAt  || result.user.createdAt;
+            result.user.updatedAt  = profile.updatedAt  || null;
+            result.user.isActive   = profile.status === 'ACTIVE';
+        }
+    } catch {
+        // Non-fatal — continue with the partial user data from the JWT.
+    }
+
+    return result;
 };
 
 export const logout = async () => {
-  if (USE_COGNITO_AUTH) {
     logoutFromCognito();
     return { success: true };
-  }
-
-  if (USE_MOCK) {
-    await simulateLatency(120, 220);
-    return { success: true };
-  }
-
-  return { success: true };
 };

@@ -92,7 +92,9 @@ function AuthProvider({ children }) {
 
   const completeCognitoLogin = useCallback(async (code, stateParam) => {
     const response = await completeCognitoLoginService({ code, state: stateParam });
+    console.log('[AuthContext] completeCognitoLogin response:', { user: response.user, hasToken: !!response.token });
     const normalizedUser = normalizeRootUserRole(response.user);
+    console.log('[AuthContext] normalizedUser:', normalizedUser);
 
     const nextState = {
       user: normalizedUser,

@@ -60,6 +60,7 @@ class UserResponse(BaseModel):
     """
     API response shape — what callers receive back.
     Excludes ttl (internal DynamoDB field, not relevant to the frontend).
+    tempPassword is only set on POST /users — the admin must share it with the new user.
     """
     userId: str
     email: str
@@ -69,6 +70,7 @@ class UserResponse(BaseModel):
     status: UserStatus
     createdAt: str
     updatedAt: str
+    tempPassword: Optional[str] = None
 
     @classmethod
     def from_user(cls, user: User) -> "UserResponse":
@@ -95,13 +97,3 @@ class TokenClaims(BaseModel):
     role: UserRole
 
 
-class LoginRequest(BaseModel):
-    """Body for POST /api/auth (local dev only — production uses Cognito OAuth2)."""
-    email: str
-    password: str
-
-
-class LoginResponse(BaseModel):
-    """Response for POST /api/auth."""
-    token: str
-    user: UserResponse

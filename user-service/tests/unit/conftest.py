@@ -15,14 +15,16 @@ from moto import mock_aws
 # Force clear — docker-compose sets these; setdefault would not override them
 os.environ["DYNAMODB_ENDPOINT"] = ""
 os.environ["COGNITO_ENDPOINT"] = ""
+# Force region to us-east-1 so moto table creation and _get_table() use the same
+# region. Inside Docker, AWS_REGION=ap-southeast-1 would cause a mismatch.
+os.environ["AWS_REGION"] = "us-east-1"
+os.environ["AWS_DEFAULT_REGION"] = "us-east-1"
 os.environ.setdefault("COGNITO_JWKS_URI", "http://localhost:9999/.well-known/jwks.json")
 os.environ.setdefault("COGNITO_AUDIENCE", "user-service")
 os.environ.setdefault("COGNITO_ISSUER_URI", "http://localhost:9999")
-os.environ.setdefault("AWS_REGION", "us-east-1")
 os.environ.setdefault("DYNAMODB_TABLE_NAME", "users")
 os.environ.setdefault("AWS_ACCESS_KEY_ID", "test")
 os.environ.setdefault("AWS_SECRET_ACCESS_KEY", "test")
-os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
 
 
 @pytest.fixture

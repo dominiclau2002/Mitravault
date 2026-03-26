@@ -186,6 +186,7 @@ module "serverless" {
   iam_role_lambda_sftp_fetch_arn        = module.security.iam_role_lambda_sftp_fetch_arn
   iam_role_lambda_anomaly_detection_arn = module.security.iam_role_lambda_anomaly_detection_arn
   iam_role_lambda_notification_arn      = module.security.iam_role_lambda_notification_arn
+  iam_role_lambda_email_arn             = module.security.iam_role_lambda_email_arn
 
   # Data layer  -  DynamoDB table names
   dynamodb_table_accounts_name     = module.data-layer.dynamodb_table_accounts_name
@@ -198,8 +199,9 @@ module "serverless" {
   s3_documents_bucket_name = module.storage.s3_documents_bucket_name
 
   # Auth  -  Cognito + SES
-  cognito_user_pool_id = module.auth.cognito_user_pool_id
-  ses_sender_email     = var.ses_sender_email
+  cognito_user_pool_id  = module.auth.cognito_user_pool_id
+  cognito_app_client_id = module.auth.cognito_client_id
+  ses_sender_email      = var.ses_sender_email
 
   # KMS key for Lambda log group encryption (from security module)
   kms_cloudwatch_arn = module.security.kms_cloudwatch_arn
@@ -299,6 +301,12 @@ module "compute" {
 
   # Phase 8  -  SQS Logging queue URL from serverless module
   sqs_queue_logging_url = module.serverless.sqs_queue_logging_url
+
+  # Email  -  SQS Email Notifications queue URL from serverless module
+  sqs_queue_email_notifications_url = module.serverless.sqs_queue_email_notifications_url
+
+  # Reassignment  -  SQS Client-Agent Reassignment queue URL from serverless module
+  sqs_queue_reassignment_url = module.serverless.sqs_queue_reassignment_url
 
   # Phase 9  -  HTTPS listener + Lambda routing
   domain_name             = var.domain_name

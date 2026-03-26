@@ -40,6 +40,10 @@ const sha256Base64Url = async (value) => {
 const mapCognitoGroupToRole = (group) => {
   const normalizedGroup = String(group || '').trim().toUpperCase();
 
+  if (normalizedGroup === 'ROOT_ADMIN') {
+    return ROLES.ROOT;
+  }
+
   if (normalizedGroup === 'AGENT') {
     return ROLES.AGENT;
   }

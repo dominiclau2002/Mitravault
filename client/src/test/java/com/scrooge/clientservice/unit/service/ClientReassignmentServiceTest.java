@@ -1,35 +1,34 @@
 package com.scrooge.clientservice.unit.service;
 
+import java.util.Arrays;
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import org.mockito.Mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.scrooge.clientservice.entity.ClientAgentAssignmentHistoryEntity;
-import com.scrooge.clientservice.entity.ClientEntity;
 import com.scrooge.clientservice.entity.LogCrudType;
 import com.scrooge.clientservice.repository.ClientAgentAssignmentHistoryRepository;
 import com.scrooge.clientservice.repository.ClientRepository;
 import com.scrooge.clientservice.service.AgentDisabledReassignmentEvent;
 import com.scrooge.clientservice.service.ClientReadCache;
 import com.scrooge.clientservice.service.ClientReassignmentService;
-import com.scrooge.clientservice.service.EmailOutboxService;
 import com.scrooge.clientservice.service.LogField;
 import com.scrooge.clientservice.service.LogMessage;
 import com.scrooge.clientservice.service.LogService;
-import java.util.Arrays;
-import java.util.List;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class ClientReassignmentServiceTest {

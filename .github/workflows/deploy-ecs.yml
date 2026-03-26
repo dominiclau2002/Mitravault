@@ -125,3 +125,23 @@ jobs:
               "${{ vars.ECS_SERVICE_ACCOUNT_SECONDARY }}" \
               "${{ vars.ECS_SERVICE_CLIENT_PRIMARY }}" \
               "${{ vars.ECS_SERVICE_CLIENT_SECONDARY }}"
+
+      - name: Deploy user lambda
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+          REGISTRY="${ACCOUNT_ID}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com"
+          aws lambda update-function-code \
+            --function-name "${{ vars.LAMBDA_USER_FUNCTION_NAME }}" \
+            --image-uri "${REGISTRY}/${{ vars.ECR_REPO_USER_LAMBDA_SERVICE }}:latest"
+
+      - name: Deploy email lambda
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+          REGISTRY="${ACCOUNT_ID}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com"
+          aws lambda update-function-code \
+            --function-name "${{ vars.LAMBDA_EMAIL_FUNCTION_NAME }}" \
+            --image-uri "${REGISTRY}/${{ vars.ECR_REPO_EMAIL_LAMBDA_SERVICE }}:latest"

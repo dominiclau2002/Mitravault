@@ -1,10 +1,9 @@
 #!/bin/sh
 # Startup script for the user-service Docker container.
-# 1. Waits for dynamodb-local and moto-server to be reachable.
+# 1. Waits for dynamodb-local to be reachable.
 # 2. Creates the DynamoDB table.
-# 3. Creates the Cognito user pool + groups in moto-server; captures the pool ID.
-# 4. Seeds the ROOT_ADMIN account.
-# 5. Starts uvicorn with the correct COGNITO_USER_POOL_ID.
+# 3. Seeds the ROOT_ADMIN DynamoDB record (Cognito user already exists in real AWS).
+# 4. Starts uvicorn.
 set -e
 
 # ── Wait helpers (Python-based — no nc/curl needed in slim image) ────────────
@@ -26,21 +25,12 @@ EOF
 }
 
 wait_for dynamodb-local 8000
-wait_for moto-server    5000
 
 # ── Initialise DynamoDB ───────────────────────────────────────────────────────
 python scripts/create_table.py
 
-# ── Initialise Cognito pool and capture the generated pool ID ─────────────────
-# init_cognito.py prints ONLY the pool ID to stdout; diagnostics go to stderr.
-POOL_ID=$(python scripts/init_cognito.py)
-export COGNITO_USER_POOL_ID="$POOL_ID"
-echo "[start] Using Cognito pool: $COGNITO_USER_POOL_ID"
-
-# ── Seed ROOT_ADMIN ───────────────────────────────────────────────────────────
+# ── Seed ROOT_ADMIN DynamoDB record ──────────────────────────────────────────
 python scripts/seed_root_admin.py
 
 # ── Start app ─────────────────────────────────────────────────────────────────
-# exec replaces the shell process so uvicorn inherits the exported env vars
-# (including COGNITO_USER_POOL_ID set above).
 exec uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload

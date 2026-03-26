@@ -118,7 +118,10 @@ public class CognitoJwtValidator {
     
     private void addRole(EnumSet<UserRole> roles, Object value) {
         if (value != null) {
-            roles.add(UserRole.fromGroup(String.valueOf(value)));
+            UserRole role = UserRole.fromGroup(String.valueOf(value));
+            if (role != null) {
+                roles.add(role);
+            }
         }
     }
 

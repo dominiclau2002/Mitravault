@@ -1,16 +1,5 @@
 package com.scrooge.clientservice.unit.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.Mockito.when;
-
-import com.scrooge.clientservice.entity.ClientEntity;
-import com.scrooge.clientservice.repository.ClientAgentAssignmentHistoryRepository;
-import com.scrooge.clientservice.repository.ClientRepository;
-import com.scrooge.clientservice.service.AgentDisabledReassignmentEvent;
-import com.scrooge.clientservice.service.ClientReadCache;
-import com.scrooge.clientservice.service.ClientReassignmentService;
-import com.scrooge.clientservice.service.EmailOutboxService;
-import com.scrooge.clientservice.service.LogService;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -18,13 +7,23 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
+import static org.mockito.Mockito.when;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.junit.jupiter.api.extension.ExtendWith;
+
+import com.scrooge.clientservice.repository.ClientAgentAssignmentHistoryRepository;
+import com.scrooge.clientservice.repository.ClientRepository;
+import com.scrooge.clientservice.service.AgentDisabledReassignmentEvent;
+import com.scrooge.clientservice.service.ClientReadCache;
+import com.scrooge.clientservice.service.ClientReassignmentService;
+import com.scrooge.clientservice.service.LogService;
 
 /**
  * Scenario matrix for reassignment distribution behavior.

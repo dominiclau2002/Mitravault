@@ -61,6 +61,11 @@ variable "iam_role_lambda_notification_arn" {
   type        = string
 }
 
+variable "iam_role_lambda_email_arn" {
+  description = "IAM role ARN for Email Lambda"
+  type        = string
+}
+
 
 # =============================================================================
 # Data Layer References
@@ -103,6 +108,11 @@ variable "s3_sftp_bucket_name" {
 
 variable "cognito_user_pool_id" {
   description = "Cognito user pool ID"
+  type        = string
+}
+
+variable "cognito_app_client_id" {
+  description = "Cognito app client ID  -  injected as COGNITO_AUDIENCE into User Lambda"
   type        = string
 }
 
@@ -221,5 +231,6 @@ variable "lambda_reserved_concurrency" {
     sftp_fetch        = -1
     anomaly_detection = -1
     notification      = -1
+    email             = -1
   }
 }

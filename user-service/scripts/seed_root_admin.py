@@ -22,8 +22,9 @@ USER_POOL_ID = os.environ.get("COGNITO_USER_POOL_ID", "")
 TABLE = os.environ.get("DYNAMODB_TABLE_NAME", "users")
 REGION = os.environ.get("AWS_REGION", "us-east-1")
 
-# Fixed values — hardcoded so integration tests can reference ROOT_ADMIN_ID
-ROOT_ADMIN_ID = "00000000-0000-0000-0000-000000000001"
+# ROOT_ADMIN_COGNITO_SUB can be set to the real AWS Cognito sub so local DynamoDB
+# stays in sync with the real Cognito user. Falls back to fixed ID for integration tests.
+ROOT_ADMIN_ID = os.environ.get("ROOT_ADMIN_COGNITO_SUB", "00000000-0000-0000-0000-000000000001")
 ROOT_ADMIN_EMAIL = "root@scrooge.bank"
 
 
@@ -62,49 +63,7 @@ def seed() -> None:
         else:
             raise
 
-    # ── Cognito (moto-server) ─────────────────────────────────────────────────
-    if not USER_POOL_ID:
-        print("[seed] COGNITO_USER_POOL_ID not set — skipping Cognito seed.", file=sys.stderr)
-        return
-
-    cognito = boto3.client(
-        "cognito-idp",
-        region_name=REGION,
-        endpoint_url=COGNITO_ENDPOINT,
-        aws_access_key_id="test",
-        aws_secret_access_key="test",
-    )
-    try:
-        cognito.admin_create_user(
-            UserPoolId=USER_POOL_ID,
-            Username=ROOT_ADMIN_EMAIL,
-            UserAttributes=[
-                {"Name": "email", "Value": ROOT_ADMIN_EMAIL},
-                {"Name": "email_verified", "Value": "true"},
-            ],
-            MessageAction="SUPPRESS",
-        )
-        cognito.admin_add_user_to_group(
-            UserPoolId=USER_POOL_ID,
-            Username=ROOT_ADMIN_EMAIL,
-            GroupName="ROOT_ADMIN",
-        )
-        print(
-            f"[seed] ROOT_ADMIN created in Cognito pool {USER_POOL_ID}: {ROOT_ADMIN_EMAIL}",
-            flush=True,
-        )
-    except ClientError as e:
-        if e.response["Error"]["Code"] == "UsernameExistsException":
-            print("[seed] ROOT_ADMIN already in Cognito — skipping.", flush=True)
-        else:
-            raise
-
-    print(
-        f"\n[seed] Done. Use this token to test:\n"
-        f"  curl 'http://localhost:9999/token"
-        f"?user={ROOT_ADMIN_ID}&groups=ROOT_ADMIN&aud=user-service'\n",
-        flush=True,
-    )
+    print("[seed] Done. ROOT_ADMIN DynamoDB record is ready.", flush=True)
 
 
 if __name__ == "__main__":

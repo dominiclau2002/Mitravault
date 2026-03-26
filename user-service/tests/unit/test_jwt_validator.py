@@ -66,7 +66,7 @@ def _make_token(
     payload = {
         "sub": sub,
         "cognito:groups": groups if groups is not None else ["AGENT"],
-        "aud": audience,
+        "client_id": audience,  # Cognito access tokens use client_id, not aud
         "iss": issuer,
         "exp": int(time.time()) + exp_offset,
         "iat": int(time.time()),
