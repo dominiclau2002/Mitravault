@@ -184,6 +184,7 @@ module "serverless" {
   iam_role_lambda_logging_arn           = module.security.iam_role_lambda_logging_arn
   iam_role_lambda_user_arn              = module.security.iam_role_lambda_user_arn
   iam_role_lambda_sftp_fetch_arn        = module.security.iam_role_lambda_sftp_fetch_arn
+  iam_role_lambda_s3_ingest_arn         = module.security.iam_role_lambda_s3_ingest_arn
   iam_role_lambda_anomaly_detection_arn = module.security.iam_role_lambda_anomaly_detection_arn
   iam_role_lambda_notification_arn      = module.security.iam_role_lambda_notification_arn
 
@@ -206,7 +207,9 @@ module "serverless" {
 
   # Config (with defaults  -  override in tfvars)
   lambda_log_retention_days = var.lambda_log_retention_days
-  sftp_schedule_expression  = var.sftp_schedule_expression
+  sftp_schedule_expression      = var.sftp_schedule_expression
+  s3_ingest_schedule_expression = var.s3_ingest_schedule_expression
+  max_files_per_run             = var.max_files_per_run
 
   # SFTP Fetch Lambda  -  server connection details
   # sftp_username and sftp_password are read from Secrets Manager via data.tf (not input variables)

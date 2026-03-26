@@ -30,6 +30,7 @@ locals {
   lambda_logging_name      = "${var.project_name}-${var.environment}-logging"
   lambda_user_name         = "${var.project_name}-${var.environment}-user"
   lambda_sftp_fetch_name   = "${var.project_name}-${var.environment}-sftp-fetch"
+  lambda_s3_ingest_name    = "${var.project_name}-${var.environment}-s3-ingest"
   lambda_anomaly_name      = "${var.project_name}-${var.environment}-anomaly-detection"
   lambda_notification_name = "${var.project_name}-${var.environment}-notification"
 
@@ -38,6 +39,7 @@ locals {
   log_group_lambda_logging      = "/aws/lambda/${local.lambda_logging_name}"
   log_group_lambda_user         = "/aws/lambda/${local.lambda_user_name}"
   log_group_lambda_sftp_fetch   = "/aws/lambda/${local.lambda_sftp_fetch_name}"
+  log_group_lambda_s3_ingest    = "/aws/lambda/${local.lambda_s3_ingest_name}"
   log_group_lambda_anomaly      = "/aws/lambda/${local.lambda_anomaly_name}"
   log_group_lambda_notification = "/aws/lambda/${local.lambda_notification_name}"
 
@@ -398,6 +400,7 @@ resource "aws_lambda_function" "sftp_fetch" {
       SFTP_USERNAME               = var.sftp_username
       SFTP_PASSWORD               = var.sftp_password
       SFTP_BASE_DIR               = var.sftp_base_dir
+      MAX_FILES_PER_RUN           = tostring(var.max_files_per_run)
     }
   }
 
@@ -409,6 +412,65 @@ resource "aws_lambda_function" "sftp_fetch" {
 
   tags = {
     Name      = local.lambda_sftp_fetch_name
+    Component = "lambda"
+  }
+}
+
+# Log group for S3 Ingest Lambda (processes transaction CSVs from S3 incoming prefix)
+resource "aws_cloudwatch_log_group" "lambda_s3_ingest" {
+  name              = local.log_group_lambda_s3_ingest
+  retention_in_days = var.lambda_log_retention_days
+  kms_key_id        = var.kms_cloudwatch_arn
+
+  tags = {
+    Name      = local.log_group_lambda_s3_ingest
+    Component = "lambda-logs"
+  }
+}
+
+# S3 Ingest Lambda  -  triggered by EventBridge on a recurring schedule;
+# polls the S3 SFTP bucket under transactions/incoming/, parses CSV rows via
+# TransactionIngestHelper, writes them to DynamoDB, moves files to
+# transactions/processed/, and publishes transaction-for-review events to
+# EventBridge for downstream fraud detection.
+# Uses the same JAR as sftp_fetch (different handler class).
+resource "aws_lambda_function" "s3_ingest" {
+  function_name = local.lambda_s3_ingest_name
+  role          = var.iam_role_lambda_s3_ingest_arn
+
+  runtime = "java17"
+  handler = "com.scrooge.transaction.lambda.S3IngestHandler::handleRequest"
+
+  s3_bucket        = var.s3_sftp_bucket_name
+  s3_key           = "lambda-artifacts/sftp-fetch-lambda.jar"
+  source_code_hash = try(filebase64sha256(var.lambda_sftp_fetch_jar_path), null)
+  publish          = true
+
+  timeout     = 300
+  memory_size = 1024
+
+  reserved_concurrent_executions = var.lambda_reserved_concurrency["s3_ingest"]
+
+  environment {
+    variables = {
+      ENVIRONMENT                 = var.environment
+      S3_BUCKET_SFTP              = var.s3_sftp_bucket_name
+      S3_INCOMING_PREFIX          = var.s3_incoming_prefix
+      S3_PROCESSED_PREFIX         = var.s3_processed_prefix
+      DYNAMODB_TABLE_TRANSACTIONS = var.dynamodb_table_transactions_name
+      EVENT_BUS_NAME              = "default"
+      MAX_FILES_PER_RUN           = tostring(var.max_files_per_run)
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [source_code_hash]
+  }
+
+  depends_on = [aws_cloudwatch_log_group.lambda_s3_ingest, aws_s3_object.lambda_sftp_fetch_jar]
+
+  tags = {
+    Name      = local.lambda_s3_ingest_name
     Component = "lambda"
   }
 }
@@ -607,6 +669,27 @@ resource "aws_cloudwatch_event_target" "anomaly_detection_lambda" {
   arn  = aws_lambda_function.anomaly_detection.arn
 }
 
+# Scheduled rule that invokes S3 Ingest Lambda on a recurring cadence to
+# process CSV files uploaded by SFTP Fetch Lambda (or any other upload method).
+# Default: rate(15 minutes)  -  frequent polling ensures files are processed
+# shortly after SFTP Fetch deposits them in S3.
+resource "aws_cloudwatch_event_rule" "s3_ingest_schedule" {
+  name                = "${var.project_name}-${var.environment}-s3-ingest-schedule"
+  description         = "Triggers S3 Ingest Lambda on a recurring schedule to process uploaded transaction files"
+  schedule_expression = var.s3_ingest_schedule_expression
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-s3-ingest-schedule"
+    Component = "eventbridge"
+  }
+}
+
+# Target: S3 ingest schedule rule → S3 Ingest Lambda
+resource "aws_cloudwatch_event_target" "s3_ingest_lambda" {
+  rule = aws_cloudwatch_event_rule.s3_ingest_schedule.name
+  arn  = aws_lambda_function.s3_ingest.arn
+}
+
 
 # =============================================================================
 # Lambda Resource-Based Permissions  -  EventBridge
@@ -623,6 +706,15 @@ resource "aws_lambda_permission" "sftp_fetch_eventbridge" {
   function_name = aws_lambda_function.sftp_fetch.function_name
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.sftp_schedule.arn
+}
+
+# Allows the S3 ingest schedule EventBridge rule to invoke S3 Ingest Lambda
+resource "aws_lambda_permission" "s3_ingest_eventbridge" {
+  statement_id  = "AllowEventBridgeS3IngestSchedule"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.s3_ingest.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.s3_ingest_schedule.arn
 }
 
 # Allows the transaction-review EventBridge rule to invoke Anomaly Detection Lambda

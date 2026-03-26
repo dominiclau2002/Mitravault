@@ -62,6 +62,11 @@ output "lambda_sftp_fetch_arn" {
   value       = aws_lambda_function.sftp_fetch.arn
 }
 
+output "lambda_s3_ingest_arn" {
+  description = "ARN of the S3 Ingest Lambda function"
+  value       = aws_lambda_function.s3_ingest.arn
+}
+
 output "lambda_anomaly_detection_arn" {
   description = "ARN of the Anomaly Detection Lambda function"
   value       = aws_lambda_function.anomaly_detection.arn
@@ -82,6 +87,11 @@ output "eventbridge_sftp_schedule_arn" {
   value       = aws_cloudwatch_event_rule.sftp_schedule.arn
 }
 
+output "eventbridge_s3_ingest_schedule_arn" {
+  description = "ARN of the S3 Ingest schedule EventBridge rule"
+  value       = aws_cloudwatch_event_rule.s3_ingest_schedule.arn
+}
+
 output "eventbridge_transaction_review_arn" {
   description = "ARN of the transaction-review EventBridge rule"
   value       = aws_cloudwatch_event_rule.transaction_review.arn
@@ -95,6 +105,11 @@ output "eventbridge_transaction_review_arn" {
 output "lambda_verification_function_name" {
   description = "Verification Lambda function name  -  used as CloudWatch alarm FunctionName dimension"
   value       = aws_lambda_function.verification.function_name
+}
+
+output "lambda_s3_ingest_function_name" {
+  description = "S3 Ingest Lambda function name  -  used as CloudWatch alarm FunctionName dimension"
+  value       = aws_lambda_function.s3_ingest.function_name
 }
 
 output "lambda_anomaly_detection_function_name" {
