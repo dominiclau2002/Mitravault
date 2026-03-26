@@ -19,7 +19,7 @@ Use local defaults in `.env`:
 SPRING_PROFILES_ACTIVE=dev
 DB_URL=jdbc:postgresql://localhost:5432/scrooge_bank
 DB_USERNAME=postgres
-DB_PASSWORD=postgres
+DB_PASSWORD=<set-in-local-env>
 
 COGNITO_ISSUER_URI=http://localhost:9999
 COGNITO_JWKS_URI=http://localhost:9999/.well-known/jwks.json
