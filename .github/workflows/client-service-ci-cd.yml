@@ -3,17 +3,11 @@ name: Client Service CI/CD
 on:
   # Run CI on pull requests that touch this service.
   pull_request:
-    branches:
-      - main
-      - clientservice
     paths:
       - "client/**"
       - ".github/workflows/client-service-ci-cd.yml"
   # Run CI + CD on pushes to main for this service.
   push:
-    branches:
-      - main
-      - clientservice
     paths:
       - "client/**"
       - ".github/workflows/client-service-ci-cd.yml"
