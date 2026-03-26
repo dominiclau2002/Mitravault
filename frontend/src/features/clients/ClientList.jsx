@@ -277,11 +277,11 @@ function ClientList({
         <>
           <div className="overflow-hidden rounded-panel border border-crm-border bg-transparent">
             <div className="overflow-x-auto">
-              <table className="min-w-[980px] w-full text-sm">
+              <table className="min-w-[980px] w-full table-fixed text-sm">
                 <thead className="border-b border-crm-border">
                   <tr>
                     <th
-                      className="w-[32%] px-4 py-4 text-left text-sm font-semibold text-crm-text"
+                      className="w-[10%] px-4 py-4 text-left text-sm font-semibold text-crm-text"
                       aria-sort={sortBy === 'id' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
                     >
                       <button
@@ -294,7 +294,7 @@ function ClientList({
                       </button>
                     </th>
                     <th
-                      className="w-[12%] px-4 py-4 text-left text-sm font-semibold text-crm-text"
+                      className="w-[16%] px-4 py-4 text-left text-sm font-semibold text-crm-text"
                       aria-sort={sortBy === 'fullName' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
                     >
                       <button
@@ -306,9 +306,9 @@ function ClientList({
                         <SortIcon active={sortBy === 'fullName'} direction={sortDirection} />
                       </button>
                     </th>
-                    <th className="w-[12%] px-4 py-4 text-left text-sm font-semibold text-crm-text">Last Name</th>
-                    <th className="w-[20%] px-4 py-4 text-left text-sm font-semibold text-crm-text">Email</th>
-                    <th className="w-[12%] px-4 py-4 text-left text-sm font-semibold text-crm-text">Phone</th>
+                    <th className="w-[16%] px-4 py-4 text-left text-sm font-semibold text-crm-text">Last Name</th>
+                    <th className="w-[32%] px-4 py-4 text-left text-sm font-semibold text-crm-text">Email</th>
+                    <th className="w-[16%] px-4 py-4 text-left text-sm font-semibold text-crm-text">Phone</th>
                     <th
                       className="w-[10%] px-4 py-4 text-left text-sm font-semibold text-crm-text"
                       aria-sort={
