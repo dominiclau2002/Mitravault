@@ -116,12 +116,39 @@ jobs:
 
       - name: Wait for ECS services to become stable
         shell: bash
+        # aws ecs wait services-stable has a hardcoded 10m limit (40x15s).
+        # Client service takes ~130s to start so rolling deploy needs more time.
+        # Poll manually for up to 20 minutes instead.
         run: |
           set -euo pipefail
-          aws ecs wait services-stable \
-            --cluster "${{ vars.ECS_CLUSTER_NAME }}" \
-            --services \
-              "${{ vars.ECS_SERVICE_ACCOUNT_PRIMARY }}" \
-              "${{ vars.ECS_SERVICE_ACCOUNT_SECONDARY }}" \
-              "${{ vars.ECS_SERVICE_CLIENT_PRIMARY }}" \
-              "${{ vars.ECS_SERVICE_CLIENT_SECONDARY }}"
+          CLUSTER="${{ vars.ECS_CLUSTER_NAME }}"
+          SERVICES=(
+            "${{ vars.ECS_SERVICE_ACCOUNT_PRIMARY }}"
+            "${{ vars.ECS_SERVICE_ACCOUNT_SECONDARY }}"
+            "${{ vars.ECS_SERVICE_CLIENT_PRIMARY }}"
+            "${{ vars.ECS_SERVICE_CLIENT_SECONDARY }}"
+          )
+          DEADLINE=$(( $(date +%s) + 1200 ))
+          while true; do
+            ALL_STABLE=true
+            for SVC in "${SERVICES[@]}"; do
+              RESULT=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SVC" \
+                --query 'services[0].[runningCount,desiredCount,pendingCount]' --output text)
+              RUNNING=$(echo "$RESULT" | awk '{print $1}')
+              DESIRED=$(echo "$RESULT" | awk '{print $2}')
+              PENDING=$(echo "$RESULT" | awk '{print $3}')
+              echo "$SVC: running=$RUNNING desired=$DESIRED pending=$PENDING"
+              if [[ "$RUNNING" != "$DESIRED" || "$PENDING" != "0" ]]; then
+                ALL_STABLE=false
+              fi
+            done
+            if $ALL_STABLE; then
+              echo "All ECS services are stable."
+              break
+            fi
+            if [[ $(date +%s) -ge $DEADLINE ]]; then
+              echo "Timed out waiting for ECS services to stabilize after 20 minutes."
+              exit 1
+            fi
+            sleep 15
+          done

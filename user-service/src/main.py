@@ -40,12 +40,12 @@ app.add_middleware(
   TokenClaims object. That object is then injected as caller.
 """
 
-@app.get("/users/health")
+@app.get("/api/users/health")
 def health_check():
     return {"status": "ok"}
 
 
-@app.post("/users", status_code=201, response_model=UserResponse)
+@app.post("/api/users", status_code=201, response_model=UserResponse)
 def create_user(
     body: CreateUserRequest,
     caller: TokenClaims = Depends(validate_token),
@@ -53,14 +53,14 @@ def create_user(
     return user_service.create_user(body, caller)
 
 
-@app.get("/users", response_model=list[UserResponse])
+@app.get("/api/users", response_model=list[UserResponse])
 def list_users(
     caller: TokenClaims = Depends(validate_token),
 ) -> list[UserResponse]:
     return user_service.list_users(caller)
 
 
-@app.get("/users/{user_id}", response_model=UserResponse)
+@app.get("/api/users/{user_id}", response_model=UserResponse)
 def get_user(
     user_id: str,
     caller: TokenClaims = Depends(validate_token),
@@ -68,7 +68,7 @@ def get_user(
     return user_service.get_user(user_id, caller)
 
 
-@app.put("/users/{user_id}", response_model=UserResponse)
+@app.put("/api/users/{user_id}", response_model=UserResponse)
 def update_user(
     user_id: str,
     body: UpdateUserRequest,
@@ -77,7 +77,7 @@ def update_user(
     return user_service.update_user(user_id, body, caller)
 
 
-@app.put("/users/{user_id}/role", response_model=UserResponse)
+@app.put("/api/users/{user_id}/role", response_model=UserResponse)
 def change_role(
     user_id: str,
     body: ChangeRoleRequest,
@@ -86,7 +86,7 @@ def change_role(
     return user_service.change_role(user_id, body, caller)
 
 
-@app.put("/users/{user_id}/disable", response_model=UserResponse)
+@app.put("/api/users/{user_id}/disable", response_model=UserResponse)
 def disable_user(
     user_id: str,
     caller: TokenClaims = Depends(validate_token),
@@ -94,7 +94,7 @@ def disable_user(
     return user_service.disable_user(user_id, caller)
 
 
-@app.put("/users/{user_id}/enable", response_model=UserResponse)
+@app.put("/api/users/{user_id}/enable", response_model=UserResponse)
 def enable_user(
     user_id: str,
     caller: TokenClaims = Depends(validate_token),
@@ -102,7 +102,7 @@ def enable_user(
     return user_service.enable_user(user_id, caller)
 
 
-@app.delete("/users/{user_id}", status_code=204)
+@app.delete("/api/users/{user_id}", status_code=204)
 def delete_user(
     user_id: str,
     caller: TokenClaims = Depends(validate_token),
@@ -110,7 +110,7 @@ def delete_user(
     user_service.delete_user(user_id, caller)
 
 
-@app.post("/users/{user_id}/reset-password", status_code=204)
+@app.post("/api/users/{user_id}/reset-password", status_code=204)
 def reset_password(
     user_id: str,
     caller: TokenClaims = Depends(validate_token),

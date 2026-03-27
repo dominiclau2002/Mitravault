@@ -8,9 +8,10 @@ export default defineConfig({
     port: 5173,
     proxy: {
       // user-service user management endpoints
-      '/users': {
+      '/api/users': {
         target: 'http://localhost:8000',
         changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api/, ''),
       },
       // client-service endpoints
       '/api/transactions': {
