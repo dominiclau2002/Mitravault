@@ -280,11 +280,11 @@ resource "aws_lb_target_group" "client" {
   vpc_id      = var.vpc_id
 
   health_check {
-    path                = var.health_check_path
+    path                = "/actuator/health/liveness"
     protocol            = "HTTP"
     matcher             = "200"
     interval            = 30
-    timeout             = 5
+    timeout             = 10
     healthy_threshold   = 3
     unhealthy_threshold = 3
   }
