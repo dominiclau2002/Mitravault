@@ -46,7 +46,8 @@ alb_deletion_protection = false # Set true for prod
 
 # --- Event-Driven (Phase 8) ---
 lambda_log_retention_days = 30 # Dev: 30 days (cost savings). Prod: set 365 (CKV_AWS_338 compliance baseline)
-sftp_schedule_expression  = "rate(1 hour)"
+sftp_schedule_expression  = "rate(5 minutes)"
+s3_ingest_schedule_expression = "rate(5 minutes)"
 sftp_host                 = "ec2-54-198-15-117.compute-1.amazonaws.com"
 sftp_port                 = "2222"
 # sftp_username and sftp_password are managed in AWS Secrets Manager:
