@@ -40,6 +40,11 @@ app.add_middleware(
   TokenClaims object. That object is then injected as caller.
 """
 
+@app.get("/users/health")
+def health_check():
+    return {"status": "ok"}
+
+
 @app.post("/users", status_code=201, response_model=UserResponse)
 def create_user(
     body: CreateUserRequest,
