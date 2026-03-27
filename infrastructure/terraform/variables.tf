@@ -343,3 +343,8 @@ variable "ecs_max_capacity" {
   default     = 3
 }
 
+
+variable "cloudfront_distribution_id" {
+  description = "CloudFront distribution ID for the frontend — used to scope GitHub Actions invalidation permission"
+  type        = string
+}
