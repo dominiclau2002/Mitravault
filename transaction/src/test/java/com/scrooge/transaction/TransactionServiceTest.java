@@ -7,6 +7,7 @@ import com.scrooge.transaction.model.Transaction;
 import com.scrooge.transaction.model.Transaction.TransactionStatus;
 import com.scrooge.transaction.model.Transaction.TransactionType;
 import com.scrooge.transaction.repository.TransactionRepository;
+import com.scrooge.transaction.service.AgentClientLookupService;
 import com.scrooge.transaction.service.CesiumIonService;
 import com.scrooge.transaction.service.TransactionService;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -33,6 +35,9 @@ class TransactionServiceTest {
     @Mock
     private CesiumIonService cesiumIonService;
 
+    @Mock
+    private AgentClientLookupService agentClientLookupService;
+
     @InjectMocks
     private TransactionService transactionService;
 
@@ -40,6 +45,7 @@ class TransactionServiceTest {
     void createTransaction_shouldSaveAndReturnResponse() {
         var request = CreateRequest.builder()
                 .clientId("client-001")
+                .accountId("acct-001")
                 .type(TransactionType.D)
                 .amount(new BigDecimal("500.00"))
                 .date(LocalDate.now())
@@ -52,6 +58,7 @@ class TransactionServiceTest {
 
         assertThat(response.getId()).isNotBlank();
         assertThat(response.getClientId()).isEqualTo("client-001");
+        assertThat(response.getAccountId()).isEqualTo("acct-001");
         assertThat(response.getType()).isEqualTo(TransactionType.D);
         assertThat(response.getAmount()).isEqualByComparingTo("500.00");
         verify(transactionRepository).save(any(Transaction.class));
@@ -60,7 +67,7 @@ class TransactionServiceTest {
     @Test
     void getTransactionById_shouldReturnResponse_whenFound() {
         var transaction = Transaction.builder()
-                .transactionId("txn-001").clientId("client-001")
+                .transactionId("txn-001").clientId("client-001").accountId("acct-001")
                 .type(TransactionType.W).amount(new BigDecimal("100.00"))
                 .date(LocalDate.now()).status(TransactionStatus.PENDING)
                 .build();
@@ -69,6 +76,7 @@ class TransactionServiceTest {
 
         Response response = transactionService.getTransactionById("txn-001");
         assertThat(response.getId()).isEqualTo("txn-001");
+        assertThat(response.getAccountId()).isEqualTo("acct-001");
         assertThat(response.getStatus()).isEqualTo(TransactionStatus.PENDING);
     }
 
@@ -83,7 +91,7 @@ class TransactionServiceTest {
     @Test
     void getTransactionsByClientId_shouldReturnList() {
         var transaction = Transaction.builder()
-                .transactionId("txn-001").clientId("client-001")
+                .transactionId("txn-001").clientId("client-001").accountId("acct-001")
                 .type(TransactionType.D).amount(new BigDecimal("250.00"))
                 .date(LocalDate.now()).status(TransactionStatus.COMPLETED)
                 .build();
@@ -93,6 +101,7 @@ class TransactionServiceTest {
         List<Response> results = transactionService.getTransactionsByClientId("client-001");
         assertThat(results).hasSize(1);
         assertThat(results.get(0).getClientId()).isEqualTo("client-001");
+        assertThat(results.get(0).getAccountId()).isEqualTo("acct-001");
     }
 
     @Test
@@ -100,6 +109,50 @@ class TransactionServiceTest {
         when(transactionRepository.deleteById("missing")).thenReturn(false);
         assertThatThrownBy(() -> transactionService.deleteTransaction("missing"))
                 .isInstanceOf(TransactionNotFoundException.class);
+    }
+
+    @Test
+    void getTransactionsByAgentId_shouldAggregateAcrossOwnedClients() {
+        var newer = Transaction.builder()
+                .transactionId("txn-200")
+                .clientId("client-200")
+                .type(TransactionType.D)
+                .amount(new BigDecimal("100.00"))
+                .date(LocalDate.of(2026, 3, 12))
+                .timestamp(200L)
+                .status(TransactionStatus.COMPLETED)
+                .build();
+
+        var older = Transaction.builder()
+                .transactionId("txn-100")
+                .clientId("client-100")
+                .type(TransactionType.W)
+                .amount(new BigDecimal("40.00"))
+                .date(LocalDate.of(2026, 3, 10))
+                .timestamp(100L)
+                .status(TransactionStatus.COMPLETED)
+                .build();
+
+        when(agentClientLookupService.resolveClientIds("agent-1", "token-abc"))
+                .thenReturn(List.of("client-100", "client-200"));
+        when(transactionRepository.findByClientId("client-100")).thenReturn(List.of(older));
+        when(transactionRepository.findByClientId("client-200")).thenReturn(List.of(newer));
+
+        List<Response> results = transactionService.getTransactionsByAgentId("agent-1", "token-abc");
+
+        assertThat(results).hasSize(2);
+        assertThat(results).extracting(Response::getId).containsExactly("txn-200", "txn-100");
+    }
+
+    @Test
+    void getTransactionsByAgentId_shouldReturnEmpty_whenAgentHasNoClients() {
+        when(agentClientLookupService.resolveClientIds("agent-1", "token-abc"))
+                .thenReturn(List.of());
+
+        List<Response> results = transactionService.getTransactionsByAgentId("agent-1", "token-abc");
+
+        assertThat(results).isEmpty();
+        verify(transactionRepository, never()).findByClientId(anyString());
     }
 
     @Test

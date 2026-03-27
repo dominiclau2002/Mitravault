@@ -3,13 +3,17 @@ package com.scrooge.transaction.controller;
 import com.scrooge.transaction.dto.TransactionDto.CreateRequest;
 import com.scrooge.transaction.dto.TransactionDto.Response;
 import com.scrooge.transaction.dto.TransactionGlobalViewDto;
+import com.scrooge.transaction.exception.TransactionAccessException;
 import com.scrooge.transaction.service.TransactionService;
 import jakarta.validation.Valid;
+import java.util.Collection;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.util.StringUtils;
 
@@ -30,6 +34,21 @@ public class TransactionController {
     public ResponseEntity<List<Response>> getTransactions(@RequestParam String clientId) {
         log.info("GET /api/transactions?clientId={}", clientId);
         return ResponseEntity.ok(transactionService.getTransactionsByClientId(clientId));
+    }
+
+    @GetMapping("/agent")
+    public ResponseEntity<List<Response>> getTransactionsForAuthenticatedAgent(JwtAuthenticationToken authentication) {
+        Jwt jwt = authentication != null ? authentication.getToken() : null;
+        if (jwt == null || !StringUtils.hasText(jwt.getSubject())) {
+            throw new TransactionAccessException(HttpStatus.UNAUTHORIZED, "Missing subject claim");
+        }
+        if (!hasAgentRole(jwt)) {
+            throw new TransactionAccessException(HttpStatus.FORBIDDEN, "Role not permitted");
+        }
+
+        String agentId = jwt.getSubject();
+        log.info("GET /api/transactions/agent agentId={}", agentId);
+        return ResponseEntity.ok(transactionService.getTransactionsByAgentId(agentId, jwt.getTokenValue()));
     }
 
     @GetMapping("/global-view")
@@ -81,5 +100,28 @@ public class TransactionController {
         log.info("DELETE /api/transactions/{}", id);
         transactionService.deleteTransaction(id);
         return ResponseEntity.noContent().build();
+    }
+
+    private boolean hasAgentRole(Jwt jwt) {
+        Object groups = jwt.getClaims().get("cognito:groups");
+
+        if (groups instanceof Collection<?> values) {
+            for (Object value : values) {
+                if (value != null && "AGENT".equalsIgnoreCase(String.valueOf(value).trim())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        if (groups instanceof String text) {
+            String[] tokens = text.split(",");
+            for (String token : tokens) {
+                if ("AGENT".equalsIgnoreCase(token.trim())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }

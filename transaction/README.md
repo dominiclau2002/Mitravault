@@ -42,6 +42,7 @@ Base URL (docker-compose local): `http://localhost:7000`
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/api/transactions?clientId={clientId}` | List transactions for one client |
+| GET | `/api/transactions/agent` | List transactions for authenticated agent (`jwt.sub`) |
 | GET | `/api/transactions/{id}` | Get one transaction by ID |
 | POST | `/api/transactions` | Create a transaction |
 | DELETE | `/api/transactions/{id}` | Delete a transaction |
@@ -58,6 +59,14 @@ Base URL (docker-compose local): `http://localhost:7000`
 - `dateFrom` / `dateTo` (optional): ISO date `yyyy-MM-dd`
 - `minAmount` / `maxAmount` (optional): decimal filters
 - `limit` (optional): defaults to `500`, max `1500`
+
+### Agent Transactions Endpoint
+`GET /api/transactions/agent`
+
+- Requires `Authorization: Bearer <jwt>`
+- Uses `jwt.sub` as the agent ID
+- Requires `cognito:groups` to include `AGENT`
+- Resolves owned client IDs through client-service (`/api/v1/clients`) and returns the aggregated transactions list
 
 ### Example Create Request
 ```json
@@ -151,11 +160,24 @@ Set via `SPRING_PROFILES_ACTIVE=local` or `prod`.
 - `SQS_QUEUE_URL` (blank = stub logging mode)
 - `SQS_ENDPOINT` (set for LocalStack, leave blank for AWS)
 - `AWS_REGION`
+- `COGNITO_ISSUER_URI` (expected `iss` claim in bearer JWT)
+- `COGNITO_JWKS_URI` (JWKS endpoint used to validate JWT signature)
+- `COGNITO_AUDIENCE` (expected `aud` claim in bearer JWT)
+- `CLIENT_SERVICE_BASE_URL` (base URL of client-service, default `http://localhost:8080`)
+- `CLIENT_SERVICE_CLIENTS_PATH` (default `/api/v1/clients`)
+- `CLIENT_SERVICE_TIMEOUT_MS` (default `5000`)
+- `DYNAMODB_ENDPOINT` (host/protocol only; default `http://dynamodb-local` in local profile)
+- `DYNAMODB_PORT` (default `8000`)
+- `DYNAMODB_TABLE_NAME` (default `transactions` for local profile)
 - `CESIUM_ION_ENABLED`
 - `CESIUM_ION_ACCESS_TOKEN`
 - `CESIUM_ION_ASSET_ID`
 - `CESIUM_ION_API_BASE_URL` (optional override)
 - `CESIUM_ION_TIMEOUT_MS` (optional)
+
+Notes:
+- `application.yml` loads `transaction/.env` via `spring.config.import`.
+- Docker Compose also loads `transaction/.env` via `env_file`.
 
 ## Local Fraud API Test Script
 The repository includes `test-fraud.ps1` for quick fraud workflow checks.

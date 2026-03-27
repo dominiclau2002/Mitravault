@@ -16,6 +16,7 @@ public class Transaction {
 
     private String transactionId;
     private String clientId;
+    private String accountId;
     private TransactionType type;
     private BigDecimal amount;
     private LocalDate date;

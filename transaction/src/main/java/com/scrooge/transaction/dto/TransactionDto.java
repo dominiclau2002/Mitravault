@@ -22,6 +22,8 @@ public class TransactionDto {
         @NotBlank(message = "clientId is required")
         private String clientId;
 
+        private String accountId;
+
         @NotNull(message = "type is required (D or W)")
         private TransactionType type;
 
@@ -51,6 +53,7 @@ public class TransactionDto {
     public static class Response {
         private String id;
         private String clientId;
+        private String accountId;
         private TransactionType type;
         private BigDecimal amount;
         private LocalDate date;

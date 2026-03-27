@@ -236,6 +236,11 @@ const fetchTransactionsByClientId = async (clientId) => {
   }
 };
 
+const fetchTransactionsForAuthenticatedAgent = async () => {
+  const response = await apiRequest('/api/transactions/agent');
+  return Array.isArray(response) ? response : [];
+};
+
 const fetchTransactionsByAccountId = async (accountId, limit = 5000) => {
   const resolvedAccountId = toLookupId(accountId);
   if (!resolvedAccountId) {
@@ -582,6 +587,48 @@ export const listTransactions = async ({
 
     return {
       items: paged,
+      total,
+      page,
+      pageSize,
+    };
+  }
+
+  if (viewer?.role === ROLES.AGENT) {
+    const records = await fetchTransactionsForAuthenticatedAgent();
+    let clientLookup = new Map();
+
+    try {
+      const clientResponse = await listClients({
+        sortBy: 'id',
+        sortDirection: 'asc',
+        viewer,
+      });
+      clientLookup = buildClientLookup(clientResponse?.items || []);
+    } catch (error) {
+      if (!isIgnorableLookupError(error)) {
+        throw error;
+      }
+    }
+
+    const normalized = dedupeTransactions(records.map((entry) => normalizeTransaction(entry)));
+    const filtered = applyCommonFilters({
+      transactions: normalized,
+      clientLookup,
+      clientId,
+      search: searchTerm,
+      type,
+      dateFrom,
+      dateTo,
+      minAmount,
+      maxAmount,
+    });
+
+    const total = filtered.length;
+    const start = (page - 1) * pageSize;
+    const items = filtered.slice(start, start + pageSize).map(clone);
+
+    return {
+      items,
       total,
       page,
       pageSize,

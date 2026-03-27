@@ -64,6 +64,7 @@ public class TransactionGlobalViewDto {
         private String id;
         private String transactionId;
         private String clientId;
+        private String accountId;
         private String type;
         private BigDecimal amount;
         private LocalDate date;

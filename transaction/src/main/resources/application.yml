@@ -1,3 +1,5 @@
+spring.config.import: optional:file:.env[.properties]
+
 spring:
   application:
     name: transaction-service
@@ -6,6 +8,17 @@ spring:
 
 server:
   port: 8080
+
+transaction-service:
+  security:
+    cognito:
+      issuer-uri: ${COGNITO_ISSUER_URI:https://example.auth.us-east-1.amazoncognito.com}
+      audience: ${COGNITO_AUDIENCE:transaction-service}
+      jwks-uri: ${COGNITO_JWKS_URI:https://example.auth.us-east-1.amazoncognito.com/.well-known/jwks.json}
+  client-service:
+    base-url: ${CLIENT_SERVICE_BASE_URL:http://localhost:8080}
+    clients-path: ${CLIENT_SERVICE_CLIENTS_PATH:/api/v1/clients}
+    timeout-ms: ${CLIENT_SERVICE_TIMEOUT_MS:5000}
 
 cesium:
   ion:
@@ -22,12 +35,12 @@ spring:
       on-profile: local
 
 aws:
-  region: ap-southeast-1
+  region: ${AWS_REGION:ap-southeast-1}
   dynamodb:
-    endpoint: http://dynamodb-local:8000
-    table-name: transactions
-  access-key: local
-  secret-key: local
+    endpoint: ${DYNAMODB_ENDPOINT:http://dynamodb-local}:${DYNAMODB_PORT:8000}
+    table-name: ${DYNAMODB_TABLE_NAME:transactions}
+  access-key: ${DYNAMODB_ACCESS_KEY:local}
+  secret-key: ${DYNAMODB_SECRET_KEY:local}
 
 ---
 spring:
@@ -36,7 +49,7 @@ spring:
       on-profile: prod
 
 aws:
-  region: ap-southeast-1
+  region: ${AWS_REGION:ap-southeast-1}
   dynamodb:
     endpoint:
-    table-name: itsa-testing-setup-dev-table-transactions
+    table-name: ${DYNAMODB_TABLE_NAME:itsa-testing-setup-dev-table-transactions}

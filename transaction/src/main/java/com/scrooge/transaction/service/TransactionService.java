@@ -27,6 +27,7 @@ public class TransactionService {
 
     private final TransactionRepository transactionRepository;
     private final CesiumIonService cesiumIonService;
+    private final AgentClientLookupService agentClientLookupService;
 
     private static final int DEFAULT_GLOBAL_LIMIT = 500;
     private static final int MAX_GLOBAL_LIMIT = 1500;
@@ -66,6 +67,7 @@ public class TransactionService {
         var transaction = Transaction.builder()
                 .transactionId(UUID.randomUUID().toString())
                 .clientId(request.getClientId())
+                .accountId(request.getAccountId())
                 .type(request.getType())
                 .amount(request.getAmount())
                 .date(request.getDate())
@@ -89,6 +91,20 @@ public class TransactionService {
         log.debug("Fetching transactions for clientId={}", clientId);
         return transactionRepository.findByClientId(clientId)
                 .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    public List<Response> getTransactionsByAgentId(String agentId, String bearerToken) {
+        List<String> clientIds = agentClientLookupService.resolveClientIds(agentId, bearerToken);
+        log.debug("Fetching transactions for agentId={} across {} client(s)", agentId, clientIds.size());
+        if (clientIds.isEmpty()) {
+            return List.of();
+        }
+
+        return clientIds.stream()
+                .flatMap(clientId -> transactionRepository.findByClientId(clientId).stream())
+                .sorted(Comparator.comparingLong(this::toSortableTimestamp).reversed())
                 .map(this::toResponse)
                 .toList();
     }
@@ -155,6 +171,7 @@ public class TransactionService {
                     .id(transaction.getTransactionId())
                     .transactionId(transaction.getTransactionId())
                     .clientId(transaction.getClientId())
+                    .accountId(transaction.getAccountId())
                     .type(transaction.getType() != null ? transaction.getType().name() : "")
                     .amount(transaction.getAmount())
                     .date(transaction.getDate())
@@ -196,6 +213,7 @@ public class TransactionService {
         return Response.builder()
                 .id(t.getTransactionId())
                 .clientId(t.getClientId())
+                .accountId(t.getAccountId())
                 .type(t.getType())
                 .amount(t.getAmount())
                 .date(t.getDate())
