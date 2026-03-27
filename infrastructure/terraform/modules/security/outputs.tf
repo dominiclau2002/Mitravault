@@ -130,6 +130,11 @@ output "iam_role_lambda_sftp_fetch_arn" {
   value       = aws_iam_role.lambda_execution_role_sftp_fetch.arn
 }
 
+output "iam_role_lambda_s3_ingest_arn" {
+  description = "ARN of the execution role for S3 Ingest Lambda"
+  value       = aws_iam_role.lambda_execution_role_s3_ingest.arn
+}
+
 output "iam_role_lambda_anomaly_detection_arn" {
   description = "ARN of the execution role for Anomaly Detection Lambda"
   value       = aws_iam_role.lambda_execution_role_anomaly_detection.arn

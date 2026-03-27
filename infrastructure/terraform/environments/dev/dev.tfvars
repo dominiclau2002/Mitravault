@@ -47,7 +47,7 @@ alb_deletion_protection = false # Set true for prod
 # --- Event-Driven (Phase 8) ---
 lambda_log_retention_days = 30 # Dev: 30 days (cost savings). Prod: set 365 (CKV_AWS_338 compliance baseline)
 sftp_schedule_expression  = "rate(1 hour)"
-sftp_host                 = "54.197.129.237"
+sftp_host                 = "ec2-54-198-15-117.compute-1.amazonaws.com"
 sftp_port                 = "2222"
 # sftp_username and sftp_password are managed in AWS Secrets Manager:
 #   itsa-testing-setup/dev/sftp/credentials (JSON: username + password)

@@ -50,6 +50,7 @@ locals {
   log_group_lambda_logging      = "/aws/lambda/${var.project_name}-${var.environment}-logging"
   log_group_lambda_user         = "/aws/lambda/${var.project_name}-${var.environment}-user"
   log_group_lambda_sftp_fetch   = "/aws/lambda/${var.project_name}-${var.environment}-sftp-fetch"
+  log_group_lambda_s3_ingest    = "/aws/lambda/${var.project_name}-${var.environment}-s3-ingest"
   log_group_lambda_anomaly      = "/aws/lambda/${var.project_name}-${var.environment}-anomaly-detection"
   log_group_lambda_notification = "/aws/lambda/${var.project_name}-${var.environment}-notification"
 }

@@ -59,6 +59,7 @@ public class S3IngestHandler implements RequestHandler<ScheduledEvent, String> {
     private final String processedPrefix;
     private final String tableName;
     private final String eventBusName;
+    private final int maxFilesPerRun;
     private final ObjectMapper mapper;
 
     public S3IngestHandler() {
@@ -70,6 +71,7 @@ public class S3IngestHandler implements RequestHandler<ScheduledEvent, String> {
         this.processedPrefix = LambdaClientFactory.env("S3_PROCESSED_PREFIX", "transactions/processed/");
         this.tableName       = LambdaClientFactory.env("DYNAMODB_TABLE_TRANSACTIONS", "transactions");
         this.eventBusName    = LambdaClientFactory.env("EVENT_BUS_NAME", "default");
+        this.maxFilesPerRun  = Integer.parseInt(LambdaClientFactory.env("MAX_FILES_PER_RUN", "2"));
         this.mapper          = new ObjectMapper().registerModule(new JavaTimeModule());
     }
 
@@ -99,6 +101,11 @@ public class S3IngestHandler implements RequestHandler<ScheduledEvent, String> {
             ListObjectsV2Response response = s3.listObjectsV2(reqBuilder.build());
 
             for (S3Object obj : response.contents()) {
+                if (filesProcessed >= maxFilesPerRun) {
+                    LOG.info(() -> String.format("Reached max files per run limit (%d), stopping", maxFilesPerRun));
+                    break;
+                }
+
                 String key = obj.key();
 
                 if (obj.size() == 0 || !key.endsWith(".csv")) {
@@ -130,6 +137,7 @@ public class S3IngestHandler implements RequestHandler<ScheduledEvent, String> {
                 }
             }
 
+            if (filesProcessed >= maxFilesPerRun) break;
             continuationToken = response.isTruncated() ? response.nextContinuationToken() : null;
         } while (continuationToken != null);
 

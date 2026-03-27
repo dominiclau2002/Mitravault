@@ -51,6 +51,11 @@ variable "iam_role_lambda_sftp_fetch_arn" {
   type        = string
 }
 
+variable "iam_role_lambda_s3_ingest_arn" {
+  description = "IAM role ARN for S3 Ingest Lambda"
+  type        = string
+}
+
 variable "iam_role_lambda_anomaly_detection_arn" {
   description = "IAM role ARN for Anomaly Detection Lambda"
   type        = string
@@ -138,9 +143,21 @@ variable "kms_cloudwatch_arn" {
 }
 
 variable "sftp_schedule_expression" {
-  description = "EventBridge schedule expression for SFTP fetch (e.g. rate(1 hour))"
+  description = "EventBridge schedule expression for SFTP fetch (e.g. rate(5 minutes))"
   type        = string
-  default     = "rate(1 hour)"
+  default     = "rate(5 minutes)"
+}
+
+variable "s3_ingest_schedule_expression" {
+  description = "EventBridge schedule expression for S3 ingest (e.g. rate(5 minutes))"
+  type        = string
+  default     = "rate(5 minutes)"
+}
+
+variable "max_files_per_run" {
+  description = "Maximum number of CSV files each Lambda processes per invocation. Remaining files are picked up on the next scheduled run."
+  type        = number
+  default     = 2
 }
 
 variable "sftp_host" {
@@ -229,6 +246,7 @@ variable "lambda_reserved_concurrency" {
     logging           = -1
     user              = -1
     sftp_fetch        = -1
+    s3_ingest         = -1
     anomaly_detection = -1
     notification      = -1
     email             = -1
