@@ -878,7 +878,7 @@ resource "aws_ecs_service" "client_primary" {
   desired_count        = 0
   launch_type          = "FARGATE"
   force_new_deployment = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
-  health_check_grace_period_seconds = 120
+  health_check_grace_period_seconds = 240 # App takes ~130s to start; 240s = 130s startup + 90s for 3 health checks to pass
 
   network_configuration {
     subnets          = [var.private_app_subnet_1_id] # AZ-1a only
@@ -912,7 +912,7 @@ resource "aws_ecs_service" "client_secondary" {
   desired_count        = 0
   launch_type          = "FARGATE"
   force_new_deployment = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
-  health_check_grace_period_seconds = 120
+  health_check_grace_period_seconds = 240 # App takes ~130s to start; 240s = 130s startup + 90s for 3 health checks to pass
 
   network_configuration {
     subnets          = [var.private_app_subnet_2_id] # AZ-1b only
