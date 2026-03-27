@@ -53,7 +53,7 @@ sftp_port                 = "2222"
 #   itsa-testing-setup/dev/sftp/credentials (JSON: username + password)
 # Terraform reads them automatically via data.tf — no local setup needed.
 sftp_base_dir             = "/upload"
-sftp_processed_dir        = "/processed"
+sftp_processed_dir        = "/upload/processed"
 
 # --- Frontend & CDN (Phase 9) ---
 domain_name       = "crm.itsag1t2.com"  # Subdomain served by CloudFront + ALB HTTPS listeners
