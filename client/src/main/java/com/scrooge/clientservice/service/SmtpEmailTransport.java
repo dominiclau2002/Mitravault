@@ -2,6 +2,7 @@ package com.scrooge.clientservice.service;
 
 import com.scrooge.clientservice.config.EmailOutboxProperties;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Component;
  * SMTP-backed transport adapter for outbound email delivery.
  */
 @Component
+@ConditionalOnProperty(name = "spring.mail.host")
 @RequiredArgsConstructor
 public class SmtpEmailTransport implements EmailTransport {
     private final JavaMailSender mailSender;
