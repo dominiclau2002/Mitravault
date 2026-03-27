@@ -221,6 +221,7 @@ module "serverless" {
   sftp_username = local.sftp_secret["username"]
   sftp_password = local.sftp_secret["password"]
   sftp_base_dir = var.sftp_base_dir
+  sftp_processed_dir = var.sftp_processed_dir
 
   # SFTP Fetch Lambda  -  Java JAR artifact and S3 prefix configuration
   lambda_sftp_fetch_jar_path = var.lambda_sftp_fetch_jar_path

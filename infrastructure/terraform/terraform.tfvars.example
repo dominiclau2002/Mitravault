@@ -49,6 +49,7 @@ lambda_log_retention_days  = 30  # Dev: 30 days (cost savings). Prod: set 365 (C
 sftp_schedule_expression       = "rate(5 minutes)"
 s3_ingest_schedule_expression  = "rate(5 minutes)"
 max_files_per_run              = 2
+sftp_processed_dir             = "/processed"
 
 # --- Frontend & CDN (Phase 9) ---
 domain_name            = ""              # Subdomain served by CloudFront + ALB (e.g. "crm.example.com"). Empty = CloudFront default cert, no HTTPS/R53 resources created.

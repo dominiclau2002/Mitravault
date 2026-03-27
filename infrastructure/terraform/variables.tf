@@ -252,6 +252,12 @@ variable "sftp_base_dir" {
   type        = string
 }
 
+variable "sftp_processed_dir" {
+  description = "Directory on the SFTP server where SFTP fetch moves processed files after upload"
+  type        = string
+  default     = ""
+}
+
 variable "lambda_sftp_fetch_jar_path" {
   description = "Path to the built Java fat JAR for the SFTP Fetch Lambda. Build with: mvn clean package -Plambda then copy to this path."
   type        = string
