@@ -2121,6 +2121,15 @@ resource "aws_iam_role_policy" "github_actions_frontend_deploy" {
         ]
       },
       {
+        Sid    = "KMSFrontendBucket"
+        Effect = "Allow"
+        Action = [
+          "kms:GenerateDataKey",
+          "kms:Decrypt",
+        ]
+        Resource = aws_kms_key.s3.arn
+      },
+      {
         Sid    = "CloudFrontInvalidation"
         Effect = "Allow"
         Action = ["cloudfront:CreateInvalidation"]
