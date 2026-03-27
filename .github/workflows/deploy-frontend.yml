@@ -32,6 +32,15 @@ jobs:
 
       - name: Build
         working-directory: frontend
+        env:
+          VITE_USE_MOCK: "false"
+          VITE_COGNITO_DOMAIN: ${{ vars.VITE_COGNITO_DOMAIN }}
+          VITE_COGNITO_CLIENT_ID: ${{ vars.VITE_COGNITO_CLIENT_ID }}
+          VITE_COGNITO_REDIRECT_URI: ${{ vars.VITE_COGNITO_REDIRECT_URI }}
+          VITE_COGNITO_LOGOUT_URI: ${{ vars.VITE_COGNITO_LOGOUT_URI }}
+          VITE_COGNITO_SCOPE: "openid profile email"
+          VITE_API_BASE_URL: ""
+          VITE_ACCOUNT_API_BASE_URL: ${{ vars.VITE_ACCOUNT_API_BASE_URL }}
         run: npm run build
 
       - name: Configure AWS credentials (OIDC)
