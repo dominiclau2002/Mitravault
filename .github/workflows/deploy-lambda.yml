@@ -1,0 +1,41 @@
+name: Deploy Lambda
+
+on:
+  workflow_run:
+    workflows: ["Security Gates"]
+    types: [completed]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy-lambda:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Deploy user lambda
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+          REGISTRY="${ACCOUNT_ID}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com"
+          aws lambda update-function-code \
+            --function-name "${{ vars.LAMBDA_USER_FUNCTION_NAME }}" \
+            --image-uri "${REGISTRY}/${{ vars.ECR_REPO_USER_LAMBDA_SERVICE }}:latest"
+
+      - name: Deploy email lambda
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+          REGISTRY="${ACCOUNT_ID}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com"
+          aws lambda update-function-code \
+            --function-name "${{ vars.LAMBDA_EMAIL_FUNCTION_NAME }}" \
+            --image-uri "${REGISTRY}/${{ vars.ECR_REPO_EMAIL_LAMBDA_SERVICE }}:latest"
