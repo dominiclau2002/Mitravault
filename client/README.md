@@ -134,6 +134,31 @@ Scrooge Global Bank
 mvn clean test
 ```
 
+### Testing email notifications locally
+
+**Prerequisites:** docker compose must be running (`docker compose up` from `client/`).
+
+Insert a row directly into the email outbox — the scheduler picks it up within ~1 second:
+```bash
+docker exec scrooge-postgres psql -U postgres -d scrooge_bank -c \
+  "INSERT INTO email_outbox (client_id, recipient, subject, body, retry_count, dead_lettered, created_at, next_attempt_at) \
+   VALUES (1, 'test@example.com', 'Test Subject', 'Test Body', 0, false, NOW(), NOW());"
+```
+
+Then check the client service logs for confirmation:
+```bash
+docker logs scrooge-client-service --tail 5
+# Look for: Email notification queued for test@example.com
+```
+
+**Automated integration test** (also requires docker compose running):
+```bash
+cd client
+mvn test -Dtest=EmailNotificationPublisherLocalStackIntegrationTest
+```
+
+This test calls `EmailNotificationPublisher.publish()` directly against LocalStack SQS and asserts the message lands in the queue with the correct JSON payload. If LocalStack is not running, the test is skipped (not failed).
+
 For documentation split:
 - [docs/RUNBOOK.md](docs/RUNBOOK.md): environment bootstrap, local runtime operations, AWS deployment/integration, and monitoring checks.
 - [docs/TESTING.md](docs/TESTING.md): endpoint-by-endpoint validation scenarios, request examples, and expected outcomes.
