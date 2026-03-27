@@ -292,7 +292,7 @@ resource "aws_dynamodb_table" "logs" {
 resource "aws_dynamodb_table" "users" {
   name         = local.dynamodb_table_users_name
   billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "user_id"
+  hash_key     = "userId"
 
   stream_enabled = false
 
@@ -308,7 +308,7 @@ resource "aws_dynamodb_table" "users" {
   deletion_protection_enabled = var.dynamodb_deletion_protection
 
   attribute {
-    name = "user_id"
+    name = "userId"
     type = "S"
   }
 

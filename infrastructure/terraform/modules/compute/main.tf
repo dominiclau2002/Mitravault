@@ -515,14 +515,14 @@ resource "aws_lb_listener_rule" "client_https" {
   }
 }
 
-# Route /api/users/* traffic to User Lambda  -  HTTP listener rule (priority 300)
+# Route /api/users and /api/users/* traffic to User Lambda  -  HTTP listener rule (priority 300)
 resource "aws_lb_listener_rule" "user_http" {
   listener_arn = aws_lb_listener.http.arn
   priority     = 300
 
   condition {
     path_pattern {
-      values = ["/api/users/*"]
+      values = ["/api/users", "/api/users/*"]
     }
   }
 
@@ -537,7 +537,7 @@ resource "aws_lb_listener_rule" "user_http" {
   }
 }
 
-# Route /api/users/* traffic to User Lambda  -  HTTPS listener rule (when domain configured)
+# Route /api/users and /api/users/* traffic to User Lambda  -  HTTPS listener rule (when domain configured)
 resource "aws_lb_listener_rule" "user_https" {
   count        = var.domain_name != "" ? 1 : 0
   listener_arn = aws_lb_listener.https[0].arn
@@ -545,7 +545,7 @@ resource "aws_lb_listener_rule" "user_https" {
 
   condition {
     path_pattern {
-      values = ["/api/users/*"]
+      values = ["/api/users", "/api/users/*"]
     }
   }
 
@@ -809,7 +809,7 @@ resource "aws_ecs_service" "account_primary" {
   task_definition      = aws_ecs_task_definition.account.arn
   desired_count        = 0
   launch_type          = "FARGATE"
-  force_new_deployment = true # Ensures task replacement on task definition revision change
+  force_new_deployment = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
   health_check_grace_period_seconds = 120
 
   network_configuration {
@@ -843,7 +843,7 @@ resource "aws_ecs_service" "account_secondary" {
   task_definition      = aws_ecs_task_definition.account.arn
   desired_count        = 0
   launch_type          = "FARGATE"
-  force_new_deployment = true
+  force_new_deployment = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
   health_check_grace_period_seconds = 120
 
   network_configuration {
@@ -877,7 +877,7 @@ resource "aws_ecs_service" "client_primary" {
   task_definition      = aws_ecs_task_definition.client.arn
   desired_count        = 0
   launch_type          = "FARGATE"
-  force_new_deployment = true
+  force_new_deployment = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
   health_check_grace_period_seconds = 120
 
   network_configuration {
@@ -911,7 +911,7 @@ resource "aws_ecs_service" "client_secondary" {
   task_definition      = aws_ecs_task_definition.client.arn
   desired_count        = 0
   launch_type          = "FARGATE"
-  force_new_deployment = true
+  force_new_deployment = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
   health_check_grace_period_seconds = 120
 
   network_configuration {
