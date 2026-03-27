@@ -31,7 +31,7 @@ elasticache_snapshot_retention_days = 7
 
 # --- Authentication (Phase 6) ---
 # cognito_domain_prefix = null  # Defaults to ${project_name}-${environment}
-callback_urls    = ["https://crm.itsag1t2.com/callback", "http://localhost:5173/auth/callback"]
+callback_urls    = ["https://crm.itsag1t2.com/auth/callback", "http://localhost:5173/auth/callback"]
 logout_urls      = ["https://crm.itsag1t2.com/logout", "http://localhost:5173/login"]
 ses_sender_email = "dominic.lau.2023@scis.smu.edu.sg" # Must verify in SES after first apply
 
