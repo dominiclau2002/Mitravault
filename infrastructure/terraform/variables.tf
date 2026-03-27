@@ -293,6 +293,12 @@ variable "domain_name" {
   default     = ""
 }
 
+variable "cors_allowed_origins" {
+  description = "Comma-separated list of allowed CORS origins for the client service."
+  type        = string
+  default     = "http://localhost:5173"
+}
+
 variable "route53_zone_name" {
   description = "Root Route 53 hosted zone name (e.g. itsag1t2.com). Must be one level up from domain_name. Used to look up the zone ID for ACM DNS validation and CloudFront alias records. Leave empty to use domain_name as zone lookup (only valid when domain_name is itself a root domain)."
   type        = string
