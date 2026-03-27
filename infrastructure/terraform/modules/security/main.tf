@@ -1946,3 +1946,186 @@ resource "aws_iam_role_policy_attachment" "lambda_email" {
   role       = aws_iam_role.lambda_execution_role_email.name
   policy_arn = aws_iam_policy.lambda_policy_email.arn
 }
+
+# --- GitHub Actions Deploy Role ---
+
+data "aws_iam_openid_connect_provider" "github_actions" {
+  url = "https://token.actions.githubusercontent.com"
+}
+
+data "aws_iam_policy_document" "github_actions_assume_role" {
+  statement {
+    effect  = "Allow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    principals {
+      type        = "Federated"
+      identifiers = [data.aws_iam_openid_connect_provider.github_actions.arn]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+    condition {
+      test     = "StringLike"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = [
+        "repo:cs301-itsa/project-2025-26-t2-project-2025-26t2-g1-t2:ref:refs/heads/main",
+        "repo:cs301-itsa/project-2025-26-t2-project-2025-26t2-g1-t2:pull_request",
+      ]
+    }
+  }
+}
+
+resource "aws_iam_role" "github_actions_deploy" {
+  name               = "github-actions-deploy-role"
+  assume_role_policy = data.aws_iam_policy_document.github_actions_assume_role.json
+  description        = "Role assumed by GitHub Actions via OIDC for CI/CD deployments"
+}
+
+# Managed policy: ECR push/pull for ECS repos + ECS deploy permissions
+resource "aws_iam_policy" "github_actions_ecr_ecs" {
+  name        = "GitHubActionsEcrEcsDeployPolicy"
+  description = "ECR push/pull for ECS services and ECS deploy permissions for GitHub Actions"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ECRAuthToken"
+        Effect   = "Allow"
+        Action   = "ecr:GetAuthorizationToken"
+        Resource = "*"
+      },
+      {
+        Sid    = "ECRPushPullClientAndAccount"
+        Effect = "Allow"
+        Action = [
+          "ecr:BatchCheckLayerAvailability",
+          "ecr:CompleteLayerUpload",
+          "ecr:GetDownloadUrlForLayer",
+          "ecr:InitiateLayerUpload",
+          "ecr:PutImage",
+          "ecr:UploadLayerPart",
+          "ecr:BatchGetImage",
+          "ecr:DescribeImages",
+          "ecr:DescribeRepositories",
+        ]
+        Resource = [
+          "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/${var.project_name}-${var.environment}-client-service",
+          "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/${var.project_name}-${var.environment}-account-service",
+        ]
+      },
+      {
+        Sid    = "ECSDeployPermissions"
+        Effect = "Allow"
+        Action = [
+          "ecs:DescribeServices",
+          "ecs:DescribeTaskDefinition",
+          "ecs:RegisterTaskDefinition",
+          "ecs:UpdateService",
+          "ecs:ListServices",
+          "ecs:ListTaskDefinitions",
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "PassRolesForECSTasks"
+        Effect = "Allow"
+        Action = "iam:PassRole"
+        Resource = [
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/*ecs*",
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/*ECS*",
+        ]
+        Condition = {
+          StringEquals = {
+            "iam:PassedToService" = "ecs-tasks.amazonaws.com"
+          }
+        }
+      },
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "github_actions_ecr_ecs" {
+  role       = aws_iam_role.github_actions_deploy.name
+  policy_arn = aws_iam_policy.github_actions_ecr_ecs.arn
+}
+
+# Inline policy: ECR push for Lambda repos
+resource "aws_iam_role_policy" "github_actions_ecr_lambda" {
+  name = "ecr-push-lambda-repos"
+  role = aws_iam_role.github_actions_deploy.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "ECRPushLambdaImages"
+        Effect = "Allow"
+        Action = [
+          "ecr:BatchCheckLayerAvailability",
+          "ecr:InitiateLayerUpload",
+          "ecr:UploadLayerPart",
+          "ecr:CompleteLayerUpload",
+          "ecr:PutImage",
+          "ecr:GetDownloadUrlForLayer",
+          "ecr:BatchGetImage",
+        ]
+        Resource = [
+          "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/${var.project_name}-${var.environment}-user-lambda-service",
+          "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/${var.project_name}-${var.environment}-email-lambda-service",
+        ]
+      },
+    ]
+  })
+}
+
+# Inline policy: Lambda update-function-code
+resource "aws_iam_role_policy" "github_actions_lambda_deploy" {
+  name = "lambda-update-function-code"
+  role = aws_iam_role.github_actions_deploy.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "LambdaUpdateFunctionCode"
+        Effect = "Allow"
+        Action = ["lambda:UpdateFunctionCode"]
+        Resource = [
+          "arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.project_name}-${var.environment}-user",
+          "arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.project_name}-${var.environment}-email",
+        ]
+      },
+    ]
+  })
+}
+
+# Inline policy: S3 frontend deploy + CloudFront invalidation
+resource "aws_iam_role_policy" "github_actions_frontend_deploy" {
+  name = "s3-frontend-deploy"
+  role = aws_iam_role.github_actions_deploy.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "S3FrontendDeploy"
+        Effect = "Allow"
+        Action = [
+          "s3:ListBucket",
+          "s3:GetObject",
+          "s3:PutObject",
+          "s3:DeleteObject",
+        ]
+        Resource = [
+          "arn:aws:s3:::${var.project_name}-${var.environment}-bucket-frontend",
+          "arn:aws:s3:::${var.project_name}-${var.environment}-bucket-frontend/*",
+        ]
+      },
+      {
+        Sid    = "CloudFrontInvalidation"
+        Effect = "Allow"
+        Action = ["cloudfront:CreateInvalidation"]
+        Resource = "arn:aws:cloudfront::${data.aws_caller_identity.current.account_id}:distribution/${var.cloudfront_distribution_id}"
+      },
+    ]
+  })
+}
