@@ -220,9 +220,21 @@ variable "lambda_log_retention_days" {
 }
 
 variable "sftp_schedule_expression" {
-  description = "EventBridge schedule expression for SFTP fetch trigger (e.g. rate(1 hour), cron(0 * * * ? *))"
+  description = "EventBridge schedule expression for SFTP fetch trigger (e.g. rate(5 minutes), cron(0 * * * ? *))"
   type        = string
-  default     = "rate(1 hour)"
+  default     = "rate(5 minutes)"
+}
+
+variable "s3_ingest_schedule_expression" {
+  description = "EventBridge schedule expression for S3 ingest trigger (e.g. rate(5 minutes)). Controls how often the S3 Ingest Lambda polls for new CSV files uploaded by SFTP Fetch."
+  type        = string
+  default     = "rate(5 minutes)"
+}
+
+variable "max_files_per_run" {
+  description = "Maximum number of CSV files each Lambda (sftp-fetch and s3-ingest) processes per invocation. Remaining files are picked up on the next scheduled run."
+  type        = number
+  default     = 2
 }
 
 variable "sftp_host" {

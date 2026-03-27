@@ -3,35 +3,27 @@ package com.scrooge.transaction.lambda;
 import com.amazonaws.services.lambda.runtime.Context;
 import com.amazonaws.services.lambda.runtime.RequestHandler;
 import com.amazonaws.services.lambda.runtime.events.ScheduledEvent;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.scrooge.transaction.model.Transaction;
 import net.schmizz.sshj.SSHClient;
 import net.schmizz.sshj.sftp.RemoteResourceInfo;
 import net.schmizz.sshj.sftp.SFTPClient;
 import net.schmizz.sshj.transport.verification.PromiscuousVerifier;
-import software.amazon.awssdk.services.eventbridge.EventBridgeClient;
-import software.amazon.awssdk.services.eventbridge.model.PutEventsRequest;
-import software.amazon.awssdk.services.eventbridge.model.PutEventsRequestEntry;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
-import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * <strong>LOCAL TESTING UTILITY — NOT THE AWS LAMBDA HANDLER.</strong>
-use  *
- * <p>This class is for local development only. It connects directly to a
- * Docker SFTP server (e.g. {@code atmoz/sftp} on {@code localhost:2222})
- * and is invoked via {@link LocalIngestRunner}.
+ * AWS Lambda handler that transfers CSV files from an external SFTP server
+ * into the S3 SFTP bucket under {@code transactions/incoming/}.
  *
- * <p>The production Lambda handler deployed to AWS is {@link S3IngestHandler},
- * which reads CSV files from S3 (placed there by AWS Transfer Family) rather
- * than connecting to SFTP directly.
+ * <p>Triggered by an EventBridge schedule. Downloaded files are placed in S3
+ * where the separate {@link S3IngestHandler} Lambda picks them up, parses
+ * them into DynamoDB, and publishes events for fraud detection.
  *
  * <p>Environment variables (SFTP):
  * <ul>
@@ -40,58 +32,58 @@ use  *
  *   <li>{@code SFTP_USERNAME}      — required</li>
  *   <li>{@code SFTP_PASSWORD}      — required</li>
  *   <li>{@code SFTP_BASE_DIR}      — directory to scan (default: /incoming)</li>
- *   <li>{@code SFTP_PROCESSED_DIR} — move files here after publish (optional)</li>
+ *   <li>{@code SFTP_PROCESSED_DIR} — move files here after upload (optional)</li>
  * </ul>
  *
- * <p>Environment variables (EventBridge):
+ * <p>Environment variables (S3):
  * <ul>
- *   <li>{@code EVENT_BUS_NAME}     — custom bus name (default: scrooge-transactions)</li>
- *   <li>{@code EVENTBRIDGE_ENDPOINT} — override for LocalStack (e.g. http://localhost:4566)</li>
+ *   <li>{@code S3_BUCKET_SFTP}     — target S3 bucket (required)</li>
+ *   <li>{@code S3_INCOMING_PREFIX} — S3 key prefix (default: transactions/incoming/)</li>
  * </ul>
  */
 public class SftpIngestHandler implements RequestHandler<ScheduledEvent, String> {
 
     private static final Logger LOG = Logger.getLogger(SftpIngestHandler.class.getName());
 
-    private static final String EVENT_SOURCE      = "scrooge.transaction";
-    private static final String EVENT_DETAIL_TYPE = "transaction-for-review";
-
-    private final EventBridgeClient eventBridge;
-    private final String            eventBusName;
-    private final String            sftpHost;
-    private final int               sftpPort;
-    private final String            sftpUsername;
-    private final String            sftpPassword;
-    private final String            baseDir;
-    private final String            processedDir;
-    private final ObjectMapper      mapper;
+    private final S3Client s3;
+    private final String   s3Bucket;
+    private final String   s3IncomingPrefix;
+    private final String   sftpHost;
+    private final int      sftpPort;
+    private final String   sftpUsername;
+    private final String   sftpPassword;
+    private final String   baseDir;
+    private final String   processedDir;
+    private final int      maxFilesPerRun;
 
     public SftpIngestHandler() {
-        this.eventBridge  = LambdaClientFactory.eventBridgeClient();
-        this.eventBusName = LambdaClientFactory.env("EVENT_BUS_NAME", "scrooge-transactions");
-        this.sftpHost     = LambdaClientFactory.env("SFTP_HOST", "");
-        this.sftpPort     = Integer.parseInt(LambdaClientFactory.env("SFTP_PORT", "22"));
-        this.sftpUsername = LambdaClientFactory.env("SFTP_USERNAME", "");
-        this.sftpPassword = LambdaClientFactory.env("SFTP_PASSWORD", "");
-        this.baseDir      = LambdaClientFactory.env("SFTP_BASE_DIR", "/incoming");
-        this.processedDir = LambdaClientFactory.env("SFTP_PROCESSED_DIR", "");
-        this.mapper       = new ObjectMapper().registerModule(new JavaTimeModule());
+        this.s3               = LambdaClientFactory.s3Client();
+        this.s3Bucket         = LambdaClientFactory.env("S3_BUCKET_SFTP", "");
+        this.s3IncomingPrefix = LambdaClientFactory.env("S3_INCOMING_PREFIX", "transactions/incoming/");
+        this.sftpHost         = LambdaClientFactory.env("SFTP_HOST", "");
+        this.sftpPort         = Integer.parseInt(LambdaClientFactory.env("SFTP_PORT", "22"));
+        this.sftpUsername     = LambdaClientFactory.env("SFTP_USERNAME", "");
+        this.sftpPassword     = LambdaClientFactory.env("SFTP_PASSWORD", "");
+        this.baseDir          = LambdaClientFactory.env("SFTP_BASE_DIR", "/incoming");
+        this.processedDir     = LambdaClientFactory.env("SFTP_PROCESSED_DIR", "");
+        this.maxFilesPerRun   = Integer.parseInt(LambdaClientFactory.env("MAX_FILES_PER_RUN", "2"));
     }
 
     /** Package-private constructor for testing. */
-    SftpIngestHandler(EventBridgeClient eventBridge, String eventBusName,
+    SftpIngestHandler(S3Client s3, String s3Bucket, String s3IncomingPrefix,
                       String sftpHost, int sftpPort,
                       String sftpUsername, String sftpPassword,
-                      String baseDir, String processedDir) {
-        this.eventBridge  = eventBridge;
-        this.eventBusName = eventBusName;
-        this.sftpHost     = sftpHost;
-        this.sftpPort     = sftpPort;
-        this.sftpUsername = sftpUsername;
-        this.sftpPassword = sftpPassword;
-        this.baseDir      = baseDir;
-        this.processedDir = processedDir;
-        this.mapper       = new ObjectMapper().registerModule(new JavaTimeModule());
+                      String baseDir, String processedDir, int maxFilesPerRun) {
+        this.s3               = s3;
+        this.s3Bucket         = s3Bucket;
+        this.s3IncomingPrefix = s3IncomingPrefix;
+        this.sftpHost         = sftpHost;
+        this.sftpPort         = sftpPort;
+        this.sftpUsername     = sftpUsername;
+        this.sftpPassword     = sftpPassword;
+        this.baseDir          = baseDir;
+        this.processedDir     = processedDir;
+        this.maxFilesPerRun   = maxFilesPerRun;
     }
 
     @Override
@@ -100,9 +92,13 @@ public class SftpIngestHandler implements RequestHandler<ScheduledEvent, String>
             LOG.severe("SFTP_HOST and SFTP_USERNAME env vars must be set");
             return "ERROR: SFTP config missing";
         }
+        if (s3Bucket.isBlank()) {
+            LOG.severe("S3_BUCKET_SFTP env var must be set");
+            return "ERROR: S3 bucket not configured";
+        }
 
-        LOG.info(() -> String.format("SFTP ingest → EventBridge — host=%s:%d dir=%s bus=%s",
-                sftpHost, sftpPort, baseDir, eventBusName));
+        LOG.info(() -> String.format("SFTP fetch → S3 — host=%s:%d dir=%s bucket=%s prefix=%s",
+                sftpHost, sftpPort, baseDir, s3Bucket, s3IncomingPrefix));
 
         try (SSHClient ssh = new SSHClient()) {
             ssh.addHostKeyVerifier(new PromiscuousVerifier());
@@ -119,20 +115,32 @@ public class SftpIngestHandler implements RequestHandler<ScheduledEvent, String>
                     return "No files to process";
                 }
 
-                int totalEvents  = 0;
-                int filesHandled = 0;
+                int filesUploaded = 0;
 
                 for (RemoteResourceInfo file : csvFiles) {
+                    if (filesUploaded >= maxFilesPerRun) {
+                        LOG.info(() -> String.format("Reached max files per run limit (%d), stopping", maxFilesPerRun));
+                        break;
+                    }
                     String remotePath = baseDir + "/" + file.getName();
                     try (InputStream in = sftp.open(remotePath).new ReadAheadRemoteFileInputStream(16)) {
-                        int published = publishFileToEventBridge(in, file.getName());
-                        totalEvents += published;
-                        filesHandled++;
+                        byte[] content = readAllBytes(in);
+                        String s3Key = s3IncomingPrefix + file.getName();
+
+                        s3.putObject(
+                                PutObjectRequest.builder()
+                                        .bucket(s3Bucket)
+                                        .key(s3Key)
+                                        .build(),
+                                RequestBody.fromBytes(content));
+
+                        LOG.info(() -> "Uploaded " + remotePath + " → s3://" + s3Bucket + "/" + s3Key);
+                        filesUploaded++;
 
                         if (!processedDir.isBlank()) {
                             String destPath = processedDir + "/" + file.getName();
                             sftp.rename(remotePath, destPath);
-                            LOG.info(() -> "Moved " + remotePath + " → " + destPath);
+                            LOG.info(() -> "Moved SFTP " + remotePath + " → " + destPath);
                         }
                     } catch (Exception ex) {
                         LOG.log(Level.WARNING, ex,
@@ -140,11 +148,9 @@ public class SftpIngestHandler implements RequestHandler<ScheduledEvent, String>
                     }
                 }
 
-                int fTotal  = totalEvents;
-                int fFiles  = filesHandled;
-                LOG.info(() -> String.format("SFTP ingest complete — %d files, %d events published",
-                        fFiles, fTotal));
-                return String.format("Published %d events from %d files", totalEvents, filesHandled);
+                int finalFiles = filesUploaded;
+                LOG.info(() -> String.format("SFTP fetch complete — %d files uploaded to S3", finalFiles));
+                return String.format("Uploaded %d files to S3", filesUploaded);
             }
 
         } catch (Exception ex) {
@@ -153,86 +159,13 @@ public class SftpIngestHandler implements RequestHandler<ScheduledEvent, String>
         }
     }
 
-    // ── EventBridge publishing ────────────────────────────────────────────────
-
-    /**
-     * Parses a CSV file line-by-line and publishes each valid row as a
-     * {@code transaction-for-review} event. EventBridge accepts up to 10 events
-     * per PutEvents call, so rows are batched accordingly.
-     *
-     * @return number of events successfully published
-     */
-    private int publishFileToEventBridge(InputStream in, String fileName) throws Exception {
-        BufferedReader reader = new BufferedReader(
-                new InputStreamReader(in, StandardCharsets.UTF_8));
-
-        String headerLine = reader.readLine();
-        if (headerLine == null) {
-            LOG.warning("Empty file: " + fileName);
-            return 0;
+    private static byte[] readAllBytes(InputStream in) throws Exception {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        byte[] chunk = new byte[8192];
+        int bytesRead;
+        while ((bytesRead = in.read(chunk)) != -1) {
+            buffer.write(chunk, 0, bytesRead);
         }
-
-        String[] headers = headerLine.split(",");
-        int published    = 0;
-        int lineNum      = 1;
-        String line;
-
-        // EventBridge PutEvents accepts max 10 entries per call
-        List<PutEventsRequestEntry> batch = new java.util.ArrayList<>();
-
-        while ((line = reader.readLine()) != null) {
-            lineNum++;
-            if (line.isBlank()) continue;
-
-            try {
-                String[] cols  = line.split(",", -1);
-                Transaction tx = TransactionIngestHelper.parseLine(headers, cols);
-                String detail  = mapper.writeValueAsString(tx);
-
-                batch.add(PutEventsRequestEntry.builder()
-                        .eventBusName(eventBusName)
-                        .source(EVENT_SOURCE)
-                        .detailType(EVENT_DETAIL_TYPE)
-                        .detail(detail)
-                        .build());
-
-                if (batch.size() == 10) {
-                    published += flushBatch(batch);
-                    batch.clear();
-                }
-
-            } catch (Exception ex) {
-                int num = lineNum;
-                LOG.log(Level.WARNING, ex,
-                        () -> String.format("Skipping line %d in %s: %s", num, fileName, ex.getMessage()));
-            }
-        }
-
-        // Flush remaining
-        if (!batch.isEmpty()) {
-            published += flushBatch(batch);
-        }
-
-        int totalPublished = published;
-        LOG.info(() -> String.format("Published %d events from %s", totalPublished, fileName));
-        return totalPublished;
-    }
-
-    private int flushBatch(List<PutEventsRequestEntry> entries) {
-        try {
-            var response = eventBridge.putEvents(PutEventsRequest.builder()
-                    .entries(entries)
-                    .build());
-
-            int failed = response.failedEntryCount();
-            if (failed > 0) {
-                LOG.warning(() -> failed + " EventBridge entries failed in batch");
-            }
-            return entries.size() - failed;
-
-        } catch (Exception ex) {
-            LOG.log(Level.SEVERE, ex, () -> "EventBridge PutEvents batch failed: " + ex.getMessage());
-            return 0;
-        }
+        return buffer.toByteArray();
     }
 }

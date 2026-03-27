@@ -56,6 +56,7 @@ locals {
   log_group_lambda_logging      = "/aws/lambda/${var.project_name}-${var.environment}-logging"
   log_group_lambda_user         = "/aws/lambda/${var.project_name}-${var.environment}-user"
   log_group_lambda_sftp_fetch   = "/aws/lambda/${var.project_name}-${var.environment}-sftp-fetch"
+  log_group_lambda_s3_ingest    = "/aws/lambda/${var.project_name}-${var.environment}-s3-ingest"
   log_group_lambda_anomaly      = "/aws/lambda/${var.project_name}-${var.environment}-anomaly-detection"
   log_group_lambda_notification = "/aws/lambda/${var.project_name}-${var.environment}-notification"
 }
@@ -1698,6 +1699,110 @@ resource "aws_iam_policy" "lambda_policy_sftp_fetch" {
 resource "aws_iam_role_policy_attachment" "lambda_sftp_fetch" {
   role       = aws_iam_role.lambda_execution_role_sftp_fetch.name
   policy_arn = aws_iam_policy.lambda_policy_sftp_fetch.arn
+}
+
+# --- Lambda 4b: S3 Ingest Lambda ---
+
+resource "aws_iam_role" "lambda_execution_role_s3_ingest" {
+  name               = "${var.project_name}-${var.environment}-role-lambda-s3-ingest"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume_role.json
+  description        = "Execution role for S3 Ingest Lambda  -  S3 SFTP bucket read/write, DynamoDB Transactions write, EventBridge publish"
+}
+
+data "aws_iam_policy_document" "lambda_policy_s3_ingest" {
+  statement {
+    sid    = "CloudWatchLogs"
+    effect = "Allow"
+    actions = [
+      "logs:CreateLogGroup",
+      "logs:CreateLogStream",
+      "logs:PutLogEvents",
+    ]
+    resources = [
+      "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:${local.log_group_lambda_s3_ingest}:*",
+    ]
+  }
+
+  statement {
+    sid     = "S3ListSFTPBucket"
+    effect  = "Allow"
+    actions = ["s3:ListBucket"]
+    resources = [
+      "arn:aws:s3:::${local.s3_bucket_sftp_name}",
+    ]
+  }
+
+  statement {
+    sid    = "S3AccessSFTPTransactionFiles"
+    effect = "Allow"
+    actions = [
+      "s3:GetObject",
+      "s3:PutObject",
+      "s3:DeleteObject",
+      "s3:CopyObject",
+    ]
+    resources = [
+      "arn:aws:s3:::${local.s3_bucket_sftp_name}/transactions/*",
+    ]
+  }
+
+  statement {
+    sid    = "KMSAccessS3"
+    effect = "Allow"
+    actions = [
+      "kms:Decrypt",
+      "kms:GenerateDataKey*",
+      "kms:DescribeKey",
+    ]
+    resources = [
+      aws_kms_key.s3.arn,
+    ]
+  }
+
+  statement {
+    sid    = "DynamoDBTransactionsWrite"
+    effect = "Allow"
+    actions = [
+      "dynamodb:PutItem",
+      "dynamodb:BatchWriteItem",
+    ]
+    resources = [
+      "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_transactions_name}",
+    ]
+  }
+
+  statement {
+    sid    = "KMSAccessDynamoDB"
+    effect = "Allow"
+    actions = [
+      "kms:Decrypt",
+      "kms:GenerateDataKey*",
+      "kms:DescribeKey",
+    ]
+    resources = [
+      aws_kms_key.dynamodb.arn,
+    ]
+  }
+
+  statement {
+    sid     = "EventBridgePublish"
+    effect  = "Allow"
+    actions = ["events:PutEvents"]
+    resources = [
+      "arn:aws:events:${var.aws_region}:${data.aws_caller_identity.current.account_id}:event-bus/default",
+    ]
+  }
+}
+
+resource "aws_iam_policy" "lambda_policy_s3_ingest" {
+  name        = "${var.project_name}-${var.environment}-policy-lambda-s3-ingest"
+  description = "Permissions for S3 Ingest Lambda: S3 SFTP bucket read/write/move, DynamoDB Transactions write, EventBridge publish"
+  policy      = data.aws_iam_policy_document.lambda_policy_s3_ingest.json
+}
+
+resource "aws_iam_role_policy_attachment" "lambda_s3_ingest" {
+  role       = aws_iam_role.lambda_execution_role_s3_ingest.name
+  policy_arn = aws_iam_policy.lambda_policy_s3_ingest.arn
 }
 
 # --- Lambda 5: Anomaly Detection Lambda ---

@@ -88,3 +88,5 @@ infrastructure/terraform/import-preserved-resources.sh
 infrastructure/terraform/tfplan
 infrastructure/terraform/tfplan*.out
 .env
+# Ignore generated transaction CSV docs
+transaction/docs/
