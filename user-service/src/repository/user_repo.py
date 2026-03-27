@@ -63,7 +63,7 @@ def get_by_id(user_id: str) -> Optional[User]:
 def get_by_email(email: str) -> Optional[User]:
     table = _get_table()
     result = table.query(
-        IndexName="email-index",
+        IndexName="EmailIndex",
         KeyConditionExpression=Key("email").eq(email),
         Limit=1,
     )

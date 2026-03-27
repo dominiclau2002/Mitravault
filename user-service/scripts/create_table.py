@@ -28,7 +28,7 @@ def create_table() -> None:
             BillingMode="PAY_PER_REQUEST",
             GlobalSecondaryIndexes=[
                 {
-                    "IndexName": "email-index",
+                    "IndexName": "EmailIndex",
                     "KeySchema": [{"AttributeName": "email", "KeyType": "HASH"}],
                     "Projection": {"ProjectionType": "ALL"},
                 }
