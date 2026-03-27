@@ -56,18 +56,6 @@ services:
       timeout: 3s
       retries: 5
 
-  # cognito-simulator:
-  #   build: ../cognito-simulator
-  #   container_name: scrooge-cognito-simulator
-  #   ports:
-  #     - "9999:9999"
-  #   environment:
-  #     PORT: 9999
-  #     HOST: 0.0.0.0
-  #     AUDIENCE: client-service
-  #     # Issuer in JWT must match how client-service sees cognito (cognito-simulator:9999 in Docker)
-  #     ISSUER: http://cognito-simulator:9999
-
   client-service:
     build: .
     container_name: scrooge-client-service

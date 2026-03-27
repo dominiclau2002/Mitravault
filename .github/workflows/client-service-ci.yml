@@ -53,6 +53,11 @@ jobs:
             exit 0
           fi
 
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            echo "Base SHA ${BASE_SHA} not reachable (force-push rebase); skipping test README sync check."
+            exit 0
+          fi
+
           CHANGED_FILES="$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}")"
           TEST_FILE_CHANGES="$(echo "${CHANGED_FILES}" | grep -E '^client/src/test/java/.*Test\.java$' || true)"
           README_CHANGED="$(echo "${CHANGED_FILES}" | grep -Fx 'client/src/test/README.md' || true)"

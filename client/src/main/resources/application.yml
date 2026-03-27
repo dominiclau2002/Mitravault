@@ -73,6 +73,7 @@ client-service:
       cleanup-interval-ms: ${REASSIGNMENT_CLEANUP_INTERVAL_MS:86400000}
       processed-retention-days: ${REASSIGNMENT_PROCESSED_RETENTION_DAYS:30}
   email:
+    queue-url: ${EMAIL_SQS_QUEUE_URL:}
     outbox:
       batch-size: ${EMAIL_OUTBOX_BATCH_SIZE:200}
       interval-ms: ${EMAIL_OUTBOX_INTERVAL_MS:1000}
