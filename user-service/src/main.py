@@ -1,26 +1,20 @@
 import logging
-import os
-import requests as http_requests
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends
+from fastapi.middleware.cors import CORSMiddleware
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s — %(message)s",
 )
-from fastapi.middleware.cors import CORSMiddleware
 from src.models.user_schemas import (
     CreateUserRequest,
     UpdateUserRequest,
     ChangeRoleRequest,
     UserResponse,
     TokenClaims,
-    LoginRequest,
-    LoginResponse,
 )
 from src.security.jwt_validator import validate_token
 from src.business import user_service
-from src.repository import user_repo
-from src.models.user_entity import UserStatus
 from src import config
 
 """
@@ -38,62 +32,13 @@ app.add_middleware(
 )
 
 
-def _get_simulator_token(user_id: str, role: str) -> str:
-    """Calls the local cognito-simulator to get a signed JWT. Local dev only."""
-    sim_url = os.environ.get("COGNITO_SIMULATOR_URL", config.COGNITO_SIMULATOR_URL)
-    issuer = os.environ.get("COGNITO_ISSUER_URI", config.COGNITO_ISSUER_URI)
-    resp = http_requests.get(
-        f"{sim_url}/token",
-        params={
-            "user": user_id,
-            "groups": role,
-            "aud": config.COGNITO_AUDIENCE,
-            "issuer": issuer,
-        },
-        timeout=5,
-    )
-    resp.raise_for_status()
-    return resp.json()["access_token"]
 
 """
   Depends() is FastAPI's dependency injection system. Before the route
   function runs, FastAPI automatically calls validate_token(), which
   reads the Authorization header, validates the JWT, and returns a
   TokenClaims object. That object is then injected as caller.
-
-  If validate_token raises an exception (401 for bad token), FastAPI
-  stops there and never calls the route function at all. The business
-  layer is never reached.
-
-  So the flow for every request is:
-  HTTP request → validate_token() runs first → if OK, route function
-  runs with caller injected
-
-  response_model=UserResponse — FastAPI serialises the return value
-  to JSON using this schema, and strips any fields not in UserResponse
-  (e.g. ttl)
 """
-
-@app.post("/api/auth", response_model=LoginResponse)
-def authenticate(body: LoginRequest) -> LoginResponse:
-    """
-    Local dev login endpoint. Looks up the user by email in DynamoDB and
-    returns a signed JWT from the cognito-simulator.
-
-    Production: login goes through Cognito OAuth2 directly — this endpoint
-    is not deployed or used in production.
-    """
-    user = user_repo.get_by_email(body.email)
-    if not user:
-        raise HTTPException(status_code=401, detail="Invalid email or password")
-    if user.status == UserStatus.DISABLED:
-        raise HTTPException(status_code=403, detail="Account is disabled")
-    try:
-        token = _get_simulator_token(user.userId, user.role.value)
-    except Exception:
-        raise HTTPException(status_code=503, detail="Auth service unavailable")
-    return LoginResponse(token=token, user=UserResponse.from_user(user))
-
 
 @app.post("/users", status_code=201, response_model=UserResponse)
 def create_user(
