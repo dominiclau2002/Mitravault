@@ -1,21 +1,6 @@
 import Table from '../../components/common/Table';
-import Badge from '../../components/common/Badge';
 import SkeletonRows from '../../components/feedback/SkeletonRows';
-import { formatCurrency, formatDate } from '../../utils/formatters';
-
-const getStatusVariant = (status) => {
-  const normalized = String(status || '').toUpperCase();
-  if (normalized === 'COMPLETED' || normalized === 'APPROVED' || normalized === 'POSTED') {
-    return 'success';
-  }
-  if (normalized === 'PENDING' || normalized === 'PENDING_REVIEW') {
-    return 'warning';
-  }
-  if (normalized === 'FAILED' || normalized === 'REJECTED' || normalized === 'REVERSED') {
-    return 'danger';
-  }
-  return 'info';
-};
+import { formatCurrency, formatDate, formatTransactionType } from '../../utils/formatters';
 
 const getStatusLabel = (status) => {
   const normalized = String(status || '').toUpperCase();
@@ -33,7 +18,7 @@ function TransactionsTable({ transactions, loading }) {
     {
       key: 'type',
       header: 'Type',
-      render: (row) => <Badge label={row.type || '-'} variant={row.type === 'D' ? 'warning' : 'info'} />,
+      render: (row) => formatTransactionType(row.type),
     },
     {
       key: 'amount',
@@ -48,7 +33,7 @@ function TransactionsTable({ transactions, loading }) {
     {
       key: 'status',
       header: 'Status',
-      render: (row) => <Badge label={getStatusLabel(row.status)} variant={getStatusVariant(row.status)} />,
+      render: (row) => getStatusLabel(row.status),
     },
   ];
 

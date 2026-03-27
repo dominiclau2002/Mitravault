@@ -12,7 +12,7 @@ import { ROLES } from '../config/roles';
 import { getAccountById } from '../services/accountService';
 import { getClientById } from '../services/clientService';
 import { getRecentTransactions } from '../services/transactionService';
-import { formatCurrency, formatDateTime } from '../utils/formatters';
+import { formatCurrency, formatDateTime, formatTransactionType } from '../utils/formatters';
 
 function AccountDetailsPage() {
   const { accountId } = useParams();
@@ -67,6 +67,7 @@ function AccountDetailsPage() {
     {
       key: 'type',
       header: 'Type',
+      render: (row) => formatTransactionType(row.type),
     },
     {
       key: 'description',

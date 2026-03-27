@@ -10,7 +10,7 @@ import TransactionGlobeView from '../features/transactions/TransactionGlobeView'
 import useAuth from '../hooks/useAuth';
 import { DEFAULT_PAGE_SIZE } from '../utils/constants';
 import { getTransactionGlobalView, listTransactions } from '../services/transactionService';
-import { formatDate } from '../utils/formatters';
+import { formatDate, formatTransactionType } from '../utils/formatters';
 
 const baseFilters = {
   search: '',
@@ -150,7 +150,7 @@ function TransactionsPage() {
     }
 
     if (appliedFilters.type !== 'all') {
-      chips.push({ id: 'type', label: `Type: ${appliedFilters.type}` });
+      chips.push({ id: 'type', label: `Type: ${formatTransactionType(appliedFilters.type)}` });
     }
 
     if (appliedFilters.dateFrom || appliedFilters.dateTo) {

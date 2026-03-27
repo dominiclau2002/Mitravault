@@ -40,6 +40,30 @@ export const formatDate = (value) => {
   }).format(date);
 };
 
+export const formatTransactionType = (value) => {
+  const normalized = String(value || '').trim().toUpperCase();
+
+  if (!normalized) {
+    return '-';
+  }
+
+  if (normalized === 'D' || normalized === 'DEPOSIT' || normalized === 'C' || normalized === 'CREDIT') {
+    return 'Deposit';
+  }
+
+  if (
+    normalized === 'W' ||
+    normalized === 'WITHDRAWAL' ||
+    normalized === 'T' ||
+    normalized === 'TRANSFER' ||
+    normalized === 'DEBIT'
+  ) {
+    return 'Withdrawal';
+  }
+
+  return normalized;
+};
+
 export const maskNric = (value, visibleLength = 4) => {
   const normalized = String(value || '').trim();
 
