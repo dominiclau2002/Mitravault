@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Spinner from '../../components/feedback/Spinner';
-import { formatCurrency } from '../../utils/formatters';
 import 'cesium/Build/Cesium/Widgets/widgets.css';
 
 const FALLBACK_BANK = {
@@ -15,9 +14,42 @@ const toFiniteNumber = (value, fallback = 0) => {
   return Number.isFinite(parsed) ? parsed : fallback;
 };
 
+const differsFrom = (latitude, longitude, otherLatitude, otherLongitude, epsilon = 0.0001) =>
+  Math.abs(latitude - otherLatitude) > epsilon || Math.abs(longitude - otherLongitude) > epsilon;
+
+const resolveFlowCoordinates = (flow, bankLatitude, bankLongitude) => {
+  const fromLatitude = toFiniteNumber(flow?.fromLatitude, bankLatitude);
+  const fromLongitude = toFiniteNumber(flow?.fromLongitude, bankLongitude);
+  const toLatitude = toFiniteNumber(flow?.toLatitude, bankLatitude);
+  const toLongitude = toFiniteNumber(flow?.toLongitude, bankLongitude);
+  const direction = String(flow?.direction || '').toUpperCase();
+
+  if (direction === 'INBOUND') {
+    return differsFrom(fromLatitude, fromLongitude, bankLatitude, bankLongitude)
+      ? { latitude: fromLatitude, longitude: fromLongitude }
+      : { latitude: toLatitude, longitude: toLongitude };
+  }
+
+  if (direction === 'OUTBOUND') {
+    return differsFrom(toLatitude, toLongitude, bankLatitude, bankLongitude)
+      ? { latitude: toLatitude, longitude: toLongitude }
+      : { latitude: fromLatitude, longitude: fromLongitude };
+  }
+
+  return differsFrom(toLatitude, toLongitude, bankLatitude, bankLongitude)
+    ? { latitude: toLatitude, longitude: toLongitude }
+    : { latitude: fromLatitude, longitude: fromLongitude };
+};
+
+const CLIENT_PIN_DATA_URL = `data:image/svg+xml;utf8,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 56">' +
+    '<path d="M22 1C11.5 1 3 9.5 3 20c0 14.5 17.1 31.8 18.1 32.8.5.5 1.3.5 1.8 0C23.9 51.8 41 34.5 41 20 41 9.5 32.5 1 22 1z" fill="#38bdf8" stroke="#e2e8f0" stroke-width="2"/>' +
+    '<circle cx="22" cy="20" r="7" fill="#0f172a"/>' +
+  '</svg>'
+)}`;
+
 function TransactionGlobeView({
   flows = [],
-  summary = null,
   bank = FALLBACK_BANK,
   terrain = null,
   loading = false,
@@ -26,31 +58,20 @@ function TransactionGlobeView({
   const viewerRef = useRef(null);
   const cesiumRef = useRef(null);
   const [initError, setInitError] = useState('');
+  const [viewerReadyVersion, setViewerReadyVersion] = useState(0);
 
   const bankLatitude = toFiniteNumber(bank?.latitude, FALLBACK_BANK.latitude);
   const bankLongitude = toFiniteNumber(bank?.longitude, FALLBACK_BANK.longitude);
-  const bankName = String(bank?.name || FALLBACK_BANK.name);
+  const showRecenterButton = !loading && !initError;
 
-  const resolvedSummary = useMemo(() => {
-    if (summary) {
-      return summary;
+  const handleRecenter = useCallback(() => {
+    const viewer = viewerRef.current;
+    if (!viewer) {
+      return;
     }
 
-    return flows.reduce(
-      (accumulator, flow) => {
-        const isInbound = String(flow?.direction || '').toUpperCase() === 'INBOUND';
-        if (isInbound) {
-          accumulator.inboundCount += 1;
-          accumulator.inboundAmount += toFiniteNumber(flow?.amount);
-        } else {
-          accumulator.outboundCount += 1;
-          accumulator.outboundAmount += toFiniteNumber(flow?.amount);
-        }
-        return accumulator;
-      },
-      { inboundCount: 0, outboundCount: 0, inboundAmount: 0, outboundAmount: 0 }
-    );
-  }, [flows, summary]);
+    viewer.camera.flyHome();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -96,7 +117,7 @@ function TransactionGlobeView({
           baseLayerPicker: false,
           baseLayer,
           navigationHelpButton: false,
-          homeButton: true,
+          homeButton: false,
           fullscreenButton: false,
           infoBox: false,
           selectionIndicator: false,
@@ -116,6 +137,7 @@ function TransactionGlobeView({
         });
 
         viewerRef.current = viewer;
+        setViewerReadyVersion((previous) => previous + 1);
         setInitError('');
       } catch (error) {
         setInitError(error?.message || 'Unable to initialize Cesium global view.');
@@ -145,79 +167,63 @@ function TransactionGlobeView({
     }
 
     viewer.entities.removeAll();
-
-    viewer.entities.add({
-      position: Cesium.Cartesian3.fromDegrees(bankLongitude, bankLatitude),
-      point: {
-        pixelSize: 11,
-        color: Cesium.Color.fromCssColorString('#38bdf8'),
-        outlineColor: Cesium.Color.fromCssColorString('#0f172a'),
-        outlineWidth: 2,
-      },
-      label: {
-        text: bankName,
-        font: '13px Segoe UI',
-        fillColor: Cesium.Color.WHITE,
-        pixelOffset: new Cesium.Cartesian2(0, -24),
-      },
-    });
+    const markerScaleByDistance = new Cesium.NearFarScalar(700000.0, 0.38, 32000000.0, 0.06);
+    const labelScaleByDistance = new Cesium.NearFarScalar(700000.0, 1.18, 32000000.0, 0.88);
+    const labelOffsetScaleByDistance = new Cesium.NearFarScalar(700000.0, 1.35, 32000000.0, 0.75);
 
     flows.forEach((flow) => {
-      const fromLatitude = toFiniteNumber(flow?.fromLatitude, bankLatitude);
-      const fromLongitude = toFiniteNumber(flow?.fromLongitude, bankLongitude);
-      const toLatitude = toFiniteNumber(flow?.toLatitude, bankLatitude);
-      const toLongitude = toFiniteNumber(flow?.toLongitude, bankLongitude);
-      const direction = String(flow?.direction || '').toUpperCase() === 'INBOUND' ? 'INBOUND' : 'OUTBOUND';
-      const amount = toFiniteNumber(flow?.amount);
-
-      const lineColor = direction === 'INBOUND'
-        ? Cesium.Color.fromCssColorString('#22c55e')
-        : Cesium.Color.fromCssColorString('#f97316');
-
-      const midpointHeight = Math.max(220000, Math.min(2000000, amount * 900));
-      const midpointLongitude = (fromLongitude + toLongitude) / 2;
-      const midpointLatitude = (fromLatitude + toLatitude) / 2;
+      const { latitude, longitude } = resolveFlowCoordinates(flow, bankLatitude, bankLongitude);
+      const clientId = String(flow?.clientId || '').trim();
+      const clientLabel = `Client ${clientId || '-'}`;
 
       viewer.entities.add({
-        polyline: {
-          positions: Cesium.Cartesian3.fromDegreesArrayHeights([
-            fromLongitude,
-            fromLatitude,
-            0,
-            midpointLongitude,
-            midpointLatitude,
-            midpointHeight,
-            toLongitude,
-            toLatitude,
-            0,
-          ]),
-          width: 2.2,
-          material: lineColor.withAlpha(0.9),
-          clampToGround: false,
-          arcType: Cesium.ArcType.GEODESIC,
+        position: Cesium.Cartesian3.fromDegrees(longitude, latitude),
+        billboard: {
+          image: CLIENT_PIN_DATA_URL,
+          verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+          scale: 1.0,
+          scaleByDistance: markerScaleByDistance,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        },
+        label: {
+          text: clientLabel,
+          font: '600 16px "Segoe UI", sans-serif',
+          fillColor: Cesium.Color.fromCssColorString('#f8fafc'),
+          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+          outlineColor: Cesium.Color.fromCssColorString('rgba(2,6,23,0.98)'),
+          outlineWidth: 4,
+          showBackground: false,
+          horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
+          verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+          pixelOffset: new Cesium.Cartesian2(0, -56),
+          pixelOffsetScaleByDistance: labelOffsetScaleByDistance,
+          eyeOffset: new Cesium.Cartesian3(0, 0, -20),
+          scaleByDistance: labelScaleByDistance,
+          translucencyByDistance: new Cesium.NearFarScalar(700000.0, 1.0, 32000000.0, 0.9),
+          disableDepthTestDistance: Number.POSITIVE_INFINITY,
         },
       });
     });
-  }, [bankLatitude, bankLongitude, bankName, flows]);
+  }, [bankLatitude, bankLongitude, flows, viewerReadyVersion]);
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-emerald-200">
-          Inbound: {resolvedSummary.inboundCount} ({formatCurrency(resolvedSummary.inboundAmount, 'SGD')})
-        </span>
-        <span className="rounded-full border border-orange-500/45 bg-orange-500/10 px-2.5 py-1 text-orange-200">
-          Outbound: {resolvedSummary.outboundCount} ({formatCurrency(resolvedSummary.outboundAmount, 'SGD')})
-        </span>
-        {terrain?.type ? (
-          <span className="rounded-full border border-crm-border bg-crm-surfaceAlt/70 px-2.5 py-1 text-crm-textMuted">
-            Cesium source: {terrain.type}
-          </span>
-        ) : null}
-      </div>
-
+    <div>
       <div className="relative overflow-hidden rounded-panel border border-crm-border bg-crm-surfaceAlt/60">
         <div ref={containerRef} className="h-[520px] min-h-[420px] w-full" />
+
+        {showRecenterButton ? (
+          <button
+            type="button"
+            onClick={handleRecenter}
+            aria-label="Re-center globe"
+            className="absolute bottom-4 right-4 z-20 inline-flex h-12 w-12 items-center justify-center rounded-full border border-slate-300/90 bg-white/95 text-slate-700 shadow-[0_6px_14px_rgba(15,23,42,0.32)] transition-colors hover:bg-white"
+          >
+            <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+            </svg>
+          </button>
+        ) : null}
 
         {loading ? (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-crm-bg/70 backdrop-blur-sm">

@@ -19,6 +19,7 @@ import AccountDetailsPage from '../pages/AccountDetailsPage';
 import TransactionsPage from '../pages/TransactionsPage';
 import NotFoundPage from '../pages/NotFoundPage';
 import ProfilePage from '../pages/ProfilePage';
+import HelpPage from '../pages/HelpPage';
 
 function RootRedirect() {
   const { isAuthenticated, role, loading } = useAuth();
@@ -109,6 +110,7 @@ function AppRouter() {
           </Route>
 
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/help" element={<HelpPage />} />
 
           <Route
             path="/agent"

@@ -14,6 +14,18 @@ const TYPE_LABEL_TO_CODE = {
   TRANSFER: 'T',
 };
 
+const STATUS_LABEL_TO_CODE = {
+  POSTED: 'COMPLETED',
+  COMPLETE: 'COMPLETED',
+  COMPLETED: 'COMPLETED',
+  PENDING: 'PENDING',
+  FAILED: 'FAILED',
+  FAIL: 'FAILED',
+  APPROVED: 'APPROVED',
+  PENDING_REVIEW: 'PENDING_REVIEW',
+  REJECTED: 'REJECTED',
+};
+
 const IGNORED_LOOKUP_STATUSES = new Set([400, 403, 404]);
 
 const normalizeType = (value) => {
@@ -27,6 +39,19 @@ const normalizeType = (value) => {
   }
 
   return TYPE_LABEL_TO_CODE[normalized] || normalized;
+};
+
+const normalizeStatus = (value) => {
+  const normalized = String(value || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+  if (!normalized) {
+    return '';
+  }
+
+  if (normalized === 'ALL') {
+    return 'ALL';
+  }
+
+  return STATUS_LABEL_TO_CODE[normalized] || normalized;
 };
 
 const toDateOnly = (value) => {
@@ -116,6 +141,7 @@ const normalizeTransaction = (transaction, accountLookup = null) => {
     clientId,
     accountId,
     type: normalizeType(transaction?.type),
+    status: normalizeStatus(transaction?.status),
     date: toDateOnly(transaction?.date || timestamp),
     timestamp,
   };
@@ -142,6 +168,7 @@ const applyCommonFilters = ({
   clientId,
   search,
   type,
+  status,
   dateFrom,
   dateTo,
   minAmount,
@@ -150,6 +177,7 @@ const applyCommonFilters = ({
   const normalizedSearch = normalizeSearchValue(search);
   const normalizedClientId = toLookupId(clientId);
   const normalizedType = normalizeType(type);
+  const normalizedStatus = normalizeStatus(status);
   const normalizedDateFrom = toDateOnly(dateFrom);
   const normalizedDateTo = toDateOnly(dateTo);
 
@@ -165,6 +193,10 @@ const applyCommonFilters = ({
 
   if (normalizedType && normalizedType !== 'ALL') {
     filtered = filtered.filter((entry) => normalizeType(entry.type) === normalizedType);
+  }
+
+  if (normalizedStatus && normalizedStatus !== 'ALL') {
+    filtered = filtered.filter((entry) => normalizeStatus(entry.status) === normalizedStatus);
   }
 
   if (normalizedDateFrom) {
@@ -195,7 +227,42 @@ const applyCommonFilters = ({
     }
   }
 
-  return filtered.sort((a, b) => (getTransactionTime(b) || 0) - (getTransactionTime(a) || 0));
+  return filtered;
+};
+
+const sortTransactions = (transactions, sortBy = 'date', sortDirection = 'desc') => {
+  const direction = String(sortDirection || '').toLowerCase() === 'asc' ? 1 : -1;
+  const key = String(sortBy || 'date').trim();
+
+  const compareText = (left, right) => left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' });
+
+  return [...transactions].sort((a, b) => {
+    if (key === 'amount') {
+      const left = Number(a?.amount);
+      const right = Number(b?.amount);
+      const delta = (Number.isFinite(left) ? left : 0) - (Number.isFinite(right) ? right : 0);
+      return delta * direction;
+    }
+
+    if (key === 'date') {
+      const delta = (getTransactionTime(a) || 0) - (getTransactionTime(b) || 0);
+      return delta * direction;
+    }
+
+    if (key === 'clientId') {
+      return compareText(toLookupId(a?.clientId), toLookupId(b?.clientId)) * direction;
+    }
+
+    if (key === 'type') {
+      return compareText(normalizeType(a?.type), normalizeType(b?.type)) * direction;
+    }
+
+    if (key === 'status') {
+      return compareText(normalizeStatus(a?.status), normalizeStatus(b?.status)) * direction;
+    }
+
+    return ((getTransactionTime(a) || 0) - (getTransactionTime(b) || 0)) * direction;
+  });
 };
 
 const dedupeTransactions = (transactions) => {
@@ -551,10 +618,13 @@ export const listTransactions = async ({
   accountId,
   clientId,
   type = 'all',
+  status = 'all',
   dateFrom,
   dateTo,
   minAmount,
   maxAmount,
+  sortBy = 'date',
+  sortDirection = 'asc',
   page = 1,
   pageSize = DEFAULT_PAGE_SIZE,
 } = {}) => {
@@ -575,15 +645,17 @@ export const listTransactions = async ({
       clientId,
       search: searchTerm,
       type,
+      status,
       dateFrom,
       dateTo,
       minAmount,
       maxAmount,
     });
+    const sorted = sortTransactions(filtered, sortBy, sortDirection);
 
-    const total = filtered.length;
+    const total = sorted.length;
     const start = (page - 1) * pageSize;
-    const paged = filtered.slice(start, start + pageSize).map(clone);
+    const paged = sorted.slice(start, start + pageSize).map(clone);
 
     return {
       items: paged,
@@ -617,15 +689,17 @@ export const listTransactions = async ({
       clientId,
       search: searchTerm,
       type,
+      status,
       dateFrom,
       dateTo,
       minAmount,
       maxAmount,
     });
+    const sorted = sortTransactions(filtered, sortBy, sortDirection);
 
-    const total = filtered.length;
+    const total = sorted.length;
     const start = (page - 1) * pageSize;
-    const items = filtered.slice(start, start + pageSize).map(clone);
+    const items = sorted.slice(start, start + pageSize).map(clone);
 
     return {
       items,
@@ -659,15 +733,17 @@ export const listTransactions = async ({
     clientId,
     search: searchTerm,
     type,
+    status,
     dateFrom,
     dateTo,
     minAmount,
     maxAmount,
   });
+  const sorted = sortTransactions(filtered, sortBy, sortDirection);
 
-  const total = filtered.length;
+  const total = sorted.length;
   const start = (page - 1) * pageSize;
-  const items = filtered.slice(start, start + pageSize).map(clone);
+  const items = sorted.slice(start, start + pageSize).map(clone);
 
   return {
     items,
@@ -682,6 +758,7 @@ export const getTransactionGlobalView = async ({
   search = '',
   clientId,
   type = 'all',
+  status = 'all',
   dateFrom,
   dateTo,
   minAmount,
@@ -708,13 +785,15 @@ export const getTransactionGlobalView = async ({
       clientId,
       search: searchTerm,
       type,
+      status,
       dateFrom,
       dateTo,
       minAmount,
       maxAmount,
-    }).slice(0, normalizedLimit);
+    });
+    const sorted = sortTransactions(filtered, 'date', 'desc').slice(0, normalizedLimit);
 
-    const items = filtered.map((entry) => normalizeMapFlow(entry, DEFAULT_BANK_ORIGIN));
+    const items = sorted.map((entry) => normalizeMapFlow(entry, DEFAULT_BANK_ORIGIN));
     return {
       bank: DEFAULT_BANK_ORIGIN,
       terrain: null,
@@ -765,7 +844,19 @@ export const getTransactionGlobalView = async ({
   params.set('limit', String(normalizedLimit));
 
   const response = await apiRequest(`/api/transactions/global-view?${params.toString()}`);
-  return normalizeGlobalViewResponse(response);
+  const normalizedResponse = normalizeGlobalViewResponse(response);
+  const normalizedStatus = normalizeStatus(status);
+  if (!normalizedStatus || normalizedStatus === 'ALL') {
+    return normalizedResponse;
+  }
+
+  const items = normalizedResponse.items.filter((entry) => normalizeStatus(entry?.status) === normalizedStatus);
+  return {
+    ...normalizedResponse,
+    items,
+    total: items.length,
+    summary: buildGlobalSummary(items),
+  };
 };
 
 export const getTransactionById = async (transactionId, viewer) => {

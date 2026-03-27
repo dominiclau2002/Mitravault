@@ -64,6 +64,25 @@ export const formatTransactionType = (value) => {
   return normalized;
 };
 
+export const formatTransactionStatus = (value) => {
+  const normalized = String(value || '').trim().toUpperCase();
+
+  if (!normalized) {
+    return '-';
+  }
+
+  const canonical = normalized === 'POSTED' ? 'COMPLETED' : normalized;
+  const words = canonical.split(/[_\s-]+/).filter(Boolean);
+
+  if (words.length === 0) {
+    return '-';
+  }
+
+  return words
+    .map((word, index) => (index === 0 ? `${word[0]}${word.slice(1).toLowerCase()}` : word.toLowerCase()))
+    .join(' ');
+};
+
 export const maskNric = (value, visibleLength = 4) => {
   const normalized = String(value || '').trim();
 

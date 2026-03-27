@@ -161,7 +161,7 @@ function AdminDashboardPage() {
           <Badge label={`${summary.totalUsers} users`} variant="info" />
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <form
             className="flex w-full flex-col gap-2 sm:max-w-[520px] sm:flex-row sm:items-end"
             onSubmit={(event) => {
@@ -182,10 +182,6 @@ function AdminDashboardPage() {
               Search
             </Button>
           </form>
-
-          <Button variant="secondary" size="sm" onClick={() => navigate('/admin/users')}>
-            View
-          </Button>
         </div>
 
         {activitiesLoading ? (

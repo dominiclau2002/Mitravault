@@ -15,7 +15,13 @@ function AppLayout({ user, onLogout, children }) {
       />
 
       <div className="mx-auto flex w-full max-w-[1600px]">
-        <Sidebar user={user} role={user?.role} open={isSidebarOpen} onNavigate={() => setSidebarOpen(false)} />
+        <Sidebar
+          user={user}
+          role={user?.role}
+          open={isSidebarOpen}
+          onNavigate={() => setSidebarOpen(false)}
+          onLogout={onLogout}
+        />
         <main className="min-h-[calc(100vh-56px)] flex-1">
           <Breadcrumb />
           {children}

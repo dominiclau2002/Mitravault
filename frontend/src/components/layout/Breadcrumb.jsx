@@ -11,6 +11,8 @@ const SEGMENT_LABELS = {
   clients: 'Clients',
   accounts: 'Accounts',
   transactions: 'Transactions',
+  profile: 'Profile',
+  help: 'Help',
   settings: 'Settings',
 };
 

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Card from '../components/common/Card';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
 import Alert from '../components/feedback/Alert';
@@ -19,7 +18,7 @@ function AgentDashboardPage() {
   const { showSuccess } = useToast();
   const navigate = useNavigate();
 
-  const [summary, setSummary] = useState({ totalClients: 0, pendingVerificationCount: 0 });
+  const [, setSummary] = useState({ totalClients: 0, pendingVerificationCount: 0 });
   const [activities, setActivities] = useState([]);
   const [activitiesLoading, setActivitiesLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -70,8 +69,6 @@ function AgentDashboardPage() {
       setError('');
       showSuccess(`Client created successfully${created?.id ? ` (ID: ${created.id})` : ''}.`);
       await Promise.all([loadSummary(), loadActivities()]);
-    } catch (createError) {
-      throw createError;
     } finally {
       setActionLoading(false);
     }
@@ -98,11 +95,6 @@ function AgentDashboardPage() {
   }, [activities, activitySearchTerm]);
 
   const handleManageClients = () => navigate('/agent/clients');
-
-  const handleViewActivities = () => {
-    // TODO(agent-ui): Replace with dedicated activities page route when available.
-    navigate('/transactions');
-  };
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
@@ -134,7 +126,7 @@ function AgentDashboardPage() {
       <section className="space-y-4">
         <h2 className="border-b border-crm-border pb-2 text-xl font-semibold text-crm-text">Recent Activities</h2>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <form
             className="flex w-full flex-col gap-2 sm:max-w-[520px] sm:flex-row sm:items-end"
             onSubmit={(event) => {
@@ -153,10 +145,6 @@ function AgentDashboardPage() {
             />
             <Button type="submit" variant="secondary" className="rounded-full">Search</Button>
           </form>
-
-          <Button variant="secondary" size="sm" onClick={handleViewActivities}>
-            View
-          </Button>
         </div>
 
         <AgentActivitiesTable activities={filteredActivities} loading={activitiesLoading} />

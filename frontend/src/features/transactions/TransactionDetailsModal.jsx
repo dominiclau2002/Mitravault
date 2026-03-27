@@ -1,4 +1,4 @@
-import { formatCurrency, formatDateTime, formatTransactionType } from '../../utils/formatters';
+import { formatCurrency, formatDateTime, formatTransactionStatus, formatTransactionType } from '../../utils/formatters';
 import Button from '../../components/common/Button';
 
 function TransactionDetailsModal({ transaction, isOpen, onClose }) {
@@ -30,7 +30,7 @@ function TransactionDetailsModal({ transaction, isOpen, onClose }) {
           </div>
           <div>
             <dt className="text-crm-textMuted">Status</dt>
-            <dd className="text-crm-text">{transaction.status}</dd>
+            <dd className="text-crm-text">{formatTransactionStatus(transaction.status)}</dd>
           </div>
           <div>
             <dt className="text-crm-textMuted">Amount</dt>
