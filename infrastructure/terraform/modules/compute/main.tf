@@ -6,7 +6,7 @@
 #
 # Architecture: Single shared ECS cluster, two services (Account + Client),
 # each running primary (AZ-1a) and secondary (AZ-1b) tasks behind one ALB.
-# Path-based routing: /api/accounts/* → Account Service, /api/clients/* → Client.
+# Path-based routing: /api/accounts/* → Account Service, /api/v1/clients/* → Client, /api/users/* → User Lambda.
 # =============================================================================
 
 
@@ -424,14 +424,14 @@ resource "aws_lb_listener_rule" "account_https" {
   }
 }
 
-# Route /api/clients/*/verify to Verification Lambda  -  HTTP listener rule (priority 150, before /api/clients/*)
+# Route /api/v1/clients/*/verify to Verification Lambda  -  HTTP listener rule (priority 150, before /api/v1/clients/*)
 resource "aws_lb_listener_rule" "verification_http" {
   listener_arn = aws_lb_listener.http.arn
   priority     = 150
 
   condition {
     path_pattern {
-      values = ["/api/clients/*/verify"]
+      values = ["/api/v1/clients/*/verify"]
     }
   }
 
@@ -446,7 +446,7 @@ resource "aws_lb_listener_rule" "verification_http" {
   }
 }
 
-# Route /api/clients/*/verify to Verification Lambda  -  HTTPS listener rule (when domain configured)
+# Route /api/v1/clients/*/verify to Verification Lambda  -  HTTPS listener rule (when domain configured)
 resource "aws_lb_listener_rule" "verification_https" {
   count        = var.domain_name != "" ? 1 : 0
   listener_arn = aws_lb_listener.https[0].arn
@@ -454,7 +454,7 @@ resource "aws_lb_listener_rule" "verification_https" {
 
   condition {
     path_pattern {
-      values = ["/api/clients/*/verify"]
+      values = ["/api/v1/clients/*/verify"]
     }
   }
 
@@ -469,15 +469,14 @@ resource "aws_lb_listener_rule" "verification_https" {
   }
 }
 
-# Route /api/clients/* traffic to Client Service  -  HTTP listener rule (priority 200, after verification at 150)
-# (renamed from aws_lb_listener_rule.client; requires terraform state mv before apply)
+# Route /api/v1/clients and /api/v1/clients/* to Client Service  -  HTTP listener rule (priority 200, after verification at 150)
 resource "aws_lb_listener_rule" "client_http" {
   listener_arn = aws_lb_listener.http.arn
   priority     = 200
 
   condition {
     path_pattern {
-      values = ["/api/clients/*"]
+      values = ["/api/v1/clients", "/api/v1/clients/*"]
     }
   }
 
@@ -492,7 +491,7 @@ resource "aws_lb_listener_rule" "client_http" {
   }
 }
 
-# Route /api/clients/* traffic to Client Service  -  HTTPS listener rule (when domain configured)
+# Route /api/v1/clients and /api/v1/clients/* to Client Service  -  HTTPS listener rule (when domain configured)
 resource "aws_lb_listener_rule" "client_https" {
   count        = var.domain_name != "" ? 1 : 0
   listener_arn = aws_lb_listener.https[0].arn
@@ -500,7 +499,7 @@ resource "aws_lb_listener_rule" "client_https" {
 
   condition {
     path_pattern {
-      values = ["/api/clients/*"]
+      values = ["/api/v1/clients", "/api/v1/clients/*"]
     }
   }
 
