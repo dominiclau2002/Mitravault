@@ -844,6 +844,24 @@ resource "aws_kms_key" "s3" {
         ]
         Resource = "*"
       },
+      {
+        # CloudFront OAC requires Decrypt + GenerateDataKey to serve SSE-KMS encrypted S3 objects
+        Sid    = "CloudFrontOACDecrypt"
+        Effect = "Allow"
+        Principal = {
+          Service = "cloudfront.amazonaws.com"
+        }
+        Action = [
+          "kms:Decrypt",
+          "kms:GenerateDataKey*",
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "AWS:SourceArn" = "arn:aws:cloudfront::${data.aws_caller_identity.current.account_id}:distribution/${var.cloudfront_distribution_id}"
+          }
+        }
+      },
     ]
   })
 
