@@ -438,6 +438,7 @@ resource "aws_lambda_function" "sftp_fetch" {
       SFTP_USERNAME               = var.sftp_username
       SFTP_PASSWORD               = var.sftp_password
       SFTP_BASE_DIR               = var.sftp_base_dir
+      SFTP_PROCESSED_DIR          = var.sftp_processed_dir
       MAX_FILES_PER_RUN           = tostring(var.max_files_per_run)
     }
   }
