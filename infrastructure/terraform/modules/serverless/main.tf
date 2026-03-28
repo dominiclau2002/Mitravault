@@ -645,9 +645,11 @@ resource "aws_lambda_event_source_mapping" "fraud_notification_sqs" {
 # Two rules on the default event bus:
 #   1. sftp_schedule  -  time-based; fires on the configured rate/cron expression
 #      to trigger the SFTP Fetch Lambda.
-#   2. transaction_review  -  content-based; matches events emitted by SFTP Fetch
+#   2. transaction_review  -  content-based; matches events emitted by S3 Ingest
 #      Lambda (source=crm.sftp-fetch, detail-type=transaction-for-review) and
-#      routes them to the Anomaly Detection Lambda.
+#      routes them to the Anomaly Detection Lambda. Note: SFTP Fetch only uploads
+#      to S3 now; S3 Ingest is the actual emitter. Source string crm.sftp-fetch is
+#      intentionally kept in S3 Ingest Lambda code to match this rule.
 # =============================================================================
 
 # Scheduled rule that invokes SFTP Fetch Lambda on a recurring cadence.
@@ -663,11 +665,12 @@ resource "aws_cloudwatch_event_rule" "sftp_schedule" {
   }
 }
 
-# Content-based rule that routes transaction-for-review events emitted by the
-# SFTP Fetch Lambda to the Anomaly Detection Lambda for fraud scoring
+# Content-based rule that routes transaction-for-review events emitted by
+# S3 Ingest Lambda to the Anomaly Detection Lambda for fraud scoring.
+# S3 Ingest publishes with source=crm.sftp-fetch (kept for rule compatibility).
 resource "aws_cloudwatch_event_rule" "transaction_review" {
   name        = "${var.project_name}-${var.environment}-transaction-review"
-  description = "Routes transaction-for-review events from SFTP Fetch Lambda to Anomaly Detection Lambda"
+  description = "Routes transaction-for-review events from S3 Ingest Lambda to Anomaly Detection Lambda"
 
   event_pattern = jsonencode({
     source      = ["crm.sftp-fetch"]
@@ -966,22 +969,3 @@ resource "aws_ecr_repository" "lambda_email" {
 }
 
 
-# Accounts stream → Anomaly Detection Lambda
-# Purpose: detect anomalous account-level changes (unusual balance mutations,
-# rapid state transitions) that are not captured by the EventBridge transaction
-# review flow. on_failure DLQ ensures no account change event is silently lost.
-resource "aws_lambda_event_source_mapping" "accounts_stream" {
-  event_source_arn               = var.dynamodb_stream_accounts_arn
-  function_name                  = aws_lambda_function.anomaly_detection.arn
-  starting_position              = "LATEST"
-  batch_size                     = 10
-  bisect_batch_on_function_error = true
-
-  # on_failure routes permanently failed batches to the Fraud Notification DLQ
-  # for manual review  -  requires sqs:SendMessage on the DLQ in the execution role
-  destination_config {
-    on_failure {
-      destination_arn = aws_sqs_queue.fraud_notification_dlq.arn
-    }
-  }
-}
