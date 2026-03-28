@@ -77,3 +77,4 @@ ecs_min_capacity             = 0
 ecs_max_capacity             = 1
 enable_autoscaling           = false
 cloudfront_distribution_id = "E2CWYBEKUPESMA"
+cors_allowed_origins       = "https://crm.itsag1t2.com"
