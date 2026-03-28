@@ -62,6 +62,7 @@ sftp_processed_dir             = "/processed"
 domain_name            = ""              # Subdomain served by CloudFront + ALB (e.g. "crm.example.com"). Empty = CloudFront default cert, no HTTPS/R53 resources created.
 route53_zone_name      = ""              # Root hosted zone (e.g. "example.com"). Must be one level above domain_name. Leave empty only if domain_name is itself a root zone.
 cloudfront_price_class = "PriceClass_All"
+cors_allowed_origins   = "http://localhost:5173" # Comma-separated browser origins allowed by client-service CORS. Set deployed frontend origin for cloud environments.
 
 # --- Monitoring (Phase 10) ---
 alarm_email = "" # Empty = no email subscription; set "ops@example.com" to enable
