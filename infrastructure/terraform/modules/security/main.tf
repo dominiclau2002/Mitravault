@@ -1872,6 +1872,21 @@ data "aws_iam_policy_document" "lambda_policy_anomaly_detection" {
     ]
   }
 
+  # Required for the Accounts DynamoDB stream → Anomaly Detection Lambda event
+  # source mapping (Phase 10). Lambda needs these permissions to poll the stream shard.
+  statement {
+    sid    = "DynamoDBStreamsRead"
+    effect = "Allow"
+    actions = [
+      "dynamodb:GetRecords",
+      "dynamodb:GetShardIterator",
+      "dynamodb:DescribeStream",
+      "dynamodb:ListStreams",
+    ]
+    resources = [
+      "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_accounts_name}/stream/*",
+    ]
+  }
 
   statement {
     sid    = "KMSAccessDynamoDB"

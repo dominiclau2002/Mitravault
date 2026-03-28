@@ -5,6 +5,7 @@ import Input from '../components/common/Input';
 import Alert from '../components/feedback/Alert';
 import PageShell from '../components/layout/PageShell';
 import useToast from '../hooks/useToast';
+import { apiRequest } from '../services/apiClient';
 import { isValidEmail } from '../utils/validators';
 
 const ADMIN_SETTINGS_STORAGE_KEY = 'crm_admin_settings_v1';
@@ -43,6 +44,9 @@ function AdminSettingsPage() {
   const [savedSettings, setSavedSettings] = useState({ ...DEFAULT_SETTINGS });
   const [submitError, setSubmitError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [testEmailSending, setTestEmailSending] = useState(false);
+  const [testEmailError, setTestEmailError] = useState('');
+  const [testEmailSent, setTestEmailSent] = useState(false);
 
   useEffect(() => {
     const stored = readStoredSettings();
@@ -51,6 +55,21 @@ function AdminSettingsPage() {
   }, []);
 
   const hasUnsavedChanges = JSON.stringify(settings) !== JSON.stringify(savedSettings);
+
+  const handleSendTestEmail = async () => {
+    setTestEmailError('');
+    setTestEmailSent(false);
+    setTestEmailSending(true);
+    try {
+      await apiRequest('/api/v1/monitoring/test-email', { method: 'POST' });
+      setTestEmailSent(true);
+      showSuccess('Test email queued — check lauweibin77@gmail.com.');
+    } catch (error) {
+      setTestEmailError(error?.message || 'Failed to send test email.');
+    } finally {
+      setTestEmailSending(false);
+    }
+  };
 
   const handleFieldChange = (event) => {
     const { name, value, type, checked } = event.target;
@@ -134,6 +153,25 @@ function AdminSettingsPage() {
               onChange={handleFieldChange}
               helperText="Optional."
             />
+          </div>
+        </Card>
+
+        <Card title="Email Integration Test" subtitle="Send a test email to verify the SES pipeline is working end-to-end.">
+          <div className="space-y-3">
+            <p className="text-sm text-crm-textMuted">
+              Sends a test email through the full pipeline (outbox → SQS → email-worker → SES) to{' '}
+              <span className="font-mono text-crm-text">lauweibin77@gmail.com</span>.
+            </p>
+            <Alert tone="danger" title="Test email failed" message={testEmailError} />
+            <Alert tone="success" title="Test email queued" message={testEmailSent ? 'Check your inbox at lauweibin77@gmail.com.' : ''} />
+            <Button
+              type="button"
+              variant="secondary"
+              loading={testEmailSending}
+              onClick={handleSendTestEmail}
+            >
+              Send Test Email
+            </Button>
           </div>
         </Card>
 

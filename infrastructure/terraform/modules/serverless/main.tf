@@ -964,3 +964,24 @@ resource "aws_ecr_repository" "lambda_email" {
     Component = "ecr"
   }
 }
+
+
+# Accounts stream → Anomaly Detection Lambda
+# Purpose: detect anomalous account-level changes (unusual balance mutations,
+# rapid state transitions) that are not captured by the EventBridge transaction
+# review flow. on_failure DLQ ensures no account change event is silently lost.
+resource "aws_lambda_event_source_mapping" "accounts_stream" {
+  event_source_arn               = var.dynamodb_stream_accounts_arn
+  function_name                  = aws_lambda_function.anomaly_detection.arn
+  starting_position              = "LATEST"
+  batch_size                     = 10
+  bisect_batch_on_function_error = true
+
+  # on_failure routes permanently failed batches to the Fraud Notification DLQ
+  # for manual review  -  requires sqs:SendMessage on the DLQ in the execution role
+  destination_config {
+    on_failure {
+      destination_arn = aws_sqs_queue.fraud_notification_dlq.arn
+    }
+  }
+}

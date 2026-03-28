@@ -258,6 +258,36 @@ variable "sftp_processed_dir" {
   default     = ""
 }
 
+variable "enable_sftp_ec2" {
+  description = "When true, provisions an optional EC2 instance + EIP in the project VPC for hosting SFTP (see module sftp-ec2)"
+  type        = bool
+  default     = false
+}
+
+variable "sftp_ec2_instance_name" {
+  description = "Name tag for the SFTP EC2 instance (e.g. cs301-itsa-g1t2-sftpserver)"
+  type        = string
+  default     = "cs301-itsa-g1t2-sftpserver"
+}
+
+variable "sftp_ec2_key_name" {
+  description = "EC2 key pair name in var.aws_region (required when enable_sftp_ec2 is true)"
+  type        = string
+  default     = ""
+}
+
+variable "sftp_ec2_ssh_cidr" {
+  description = "CIDR allowed for SSH port 22 admin access (e.g. your public IP/32); required when enable_sftp_ec2 is true"
+  type        = string
+  default     = ""
+}
+
+variable "sftp_ec2_instance_type" {
+  description = "Instance type for the optional SFTP EC2 host"
+  type        = string
+  default     = "t3.micro"
+}
+
 variable "lambda_sftp_fetch_jar_path" {
   description = "Path to the built Java fat JAR for the SFTP Fetch Lambda. Build with: mvn clean package -Plambda then copy to this path."
   type        = string
@@ -291,6 +321,12 @@ variable "domain_name" {
   description = "Custom domain name for CloudFront and ALB (e.g. crm.example.com). Empty string (default) skips HTTPS listeners, ACM certs, and Route 53 records  -  CDN uses CloudFront default certificate."
   type        = string
   default     = ""
+}
+
+variable "cors_allowed_origins" {
+  description = "Comma-separated list of allowed CORS origins for the client service."
+  type        = string
+  default     = "http://localhost:5173"
 }
 
 variable "route53_zone_name" {

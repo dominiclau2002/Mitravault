@@ -297,6 +297,12 @@ variable "sqs_queue_reassignment_url" {
   type        = string
 }
 
+variable "cors_allowed_origins" {
+  description = "Comma-separated list of allowed CORS origins for the client service (CORS_ALLOWED_ORIGINS env var)"
+  type        = string
+  default     = "http://localhost:5173"
+}
+
 # =============================================================================
 # Phase 9  -  Domain & HTTPS
 # =============================================================================
