@@ -61,7 +61,7 @@ function AdminSettingsPage() {
     setTestEmailSent(false);
     setTestEmailSending(true);
     try {
-      await apiRequest('/api/v1/admin/test-email', { method: 'POST' });
+      await apiRequest('/api/v1/monitoring/test-email', { method: 'POST' });
       setTestEmailSent(true);
       showSuccess('Test email queued — check lauweibin77@gmail.com.');
     } catch (error) {

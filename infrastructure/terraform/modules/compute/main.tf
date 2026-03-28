@@ -514,6 +514,96 @@ resource "aws_lb_listener_rule" "client_https" {
   }
 }
 
+# Route /api/v1/admin/* to Client Service  -  HTTP listener rule (priority 210)
+resource "aws_lb_listener_rule" "client_admin_http" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 210
+
+  condition {
+    path_pattern {
+      values = ["/api/v1/admin", "/api/v1/admin/*"]
+    }
+  }
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.client.arn
+  }
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-alb-rule-client-admin-http"
+    Component = "alb"
+  }
+}
+
+# Route /api/v1/admin/* to Client Service  -  HTTPS listener rule (when domain configured)
+resource "aws_lb_listener_rule" "client_admin_https" {
+  count        = var.domain_name != "" ? 1 : 0
+  listener_arn = aws_lb_listener.https[0].arn
+  priority     = 210
+
+  condition {
+    path_pattern {
+      values = ["/api/v1/admin", "/api/v1/admin/*"]
+    }
+  }
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.client.arn
+  }
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-alb-rule-client-admin-https"
+    Component = "alb"
+  }
+}
+
+# Route /api/v1/monitoring/* to Client Service  -  HTTP listener rule (priority 220)
+resource "aws_lb_listener_rule" "client_monitoring_http" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 220
+
+  condition {
+    path_pattern {
+      values = ["/api/v1/monitoring", "/api/v1/monitoring/*"]
+    }
+  }
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.client.arn
+  }
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-alb-rule-client-monitoring-http"
+    Component = "alb"
+  }
+}
+
+# Route /api/v1/monitoring/* to Client Service  -  HTTPS listener rule (when domain configured)
+resource "aws_lb_listener_rule" "client_monitoring_https" {
+  count        = var.domain_name != "" ? 1 : 0
+  listener_arn = aws_lb_listener.https[0].arn
+  priority     = 220
+
+  condition {
+    path_pattern {
+      values = ["/api/v1/monitoring", "/api/v1/monitoring/*"]
+    }
+  }
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.client.arn
+  }
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-alb-rule-client-monitoring-https"
+    Component = "alb"
+  }
+}
+
 # Route /api/users and /api/users/* traffic to User Lambda  -  HTTP listener rule (priority 300)
 resource "aws_lb_listener_rule" "user_http" {
   listener_arn = aws_lb_listener.http.arn
