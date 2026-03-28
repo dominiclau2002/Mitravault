@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Button from '../../components/common/Button';
 import Spinner from '../../components/feedback/Spinner';
 import 'cesium/Build/Cesium/Widgets/widgets.css';
 
@@ -53,6 +54,8 @@ function TransactionGlobeView({
   bank = FALLBACK_BANK,
   terrain = null,
   loading = false,
+  hasActiveFilters = false,
+  onClearFilters = null,
 }) {
   const containerRef = useRef(null);
   const viewerRef = useRef(null);
@@ -62,7 +65,7 @@ function TransactionGlobeView({
 
   const bankLatitude = toFiniteNumber(bank?.latitude, FALLBACK_BANK.latitude);
   const bankLongitude = toFiniteNumber(bank?.longitude, FALLBACK_BANK.longitude);
-  const showRecenterButton = !loading && !initError;
+  const showRecenterButton = !loading && !initError && flows.length > 0;
 
   const handleRecenter = useCallback(() => {
     const viewer = viewerRef.current;
@@ -206,6 +209,13 @@ function TransactionGlobeView({
     });
   }, [bankLatitude, bankLongitude, flows, viewerReadyVersion]);
 
+  const emptyStateTitle = hasActiveFilters
+    ? 'No mapped flows for current filters'
+    : 'No mapped international flows yet';
+  const emptyStateMessage = hasActiveFilters
+    ? 'No international transaction flow matches your current filters. Adjust or clear them to see activity.'
+    : 'International transfer activity will appear here once qualifying transactions are available.';
+
   return (
     <div>
       <div className="relative overflow-hidden rounded-panel border border-crm-border bg-crm-surfaceAlt/60">
@@ -241,10 +251,27 @@ function TransactionGlobeView({
         ) : null}
 
         {!loading && !initError && flows.length === 0 ? (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-crm-bg/70 px-6 text-center">
-            <p className="max-w-md text-sm text-crm-textMuted">
-              No international transaction flow matches the current filters.
-            </p>
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-gradient-to-b from-slate-900/30 via-slate-900/50 to-slate-950/70 px-4">
+            <div className="w-full max-w-lg rounded-2xl border border-crm-border/80 bg-crm-bg/85 p-6 text-center shadow-[0_20px_40px_rgba(2,8,23,0.45)] backdrop-blur-sm sm:p-7">
+              <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full border border-cyan-200/40 bg-cyan-300/15 text-cyan-100">
+                <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v6" />
+                  <circle cx="12" cy="16.8" r="0.8" fill="currentColor" stroke="none" />
+                </svg>
+              </div>
+
+              <h3 className="mt-4 text-lg font-semibold text-crm-text">{emptyStateTitle}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-crm-textMuted">{emptyStateMessage}</p>
+
+              {hasActiveFilters && onClearFilters ? (
+                <div className="mt-5">
+                  <Button variant="secondary" size="sm" onClick={onClearFilters}>
+                    Clear filters
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           </div>
         ) : null}
       </div>
