@@ -296,6 +296,41 @@ resource "aws_wafv2_web_acl" "cloudfront" {
 
 
 # =============================================================================
+# CloudFront Function  -  SPA Client-Side Routing
+#
+# Rewrites requests for SPA routes (paths without a file extension) to
+# /index.html at the viewer-request stage, before CloudFront contacts S3.
+# This replaces the custom_error_response 403/404 → 200 pattern, which was
+# a distribution-wide intercept that also swallowed real API errors from the
+# ALB origin, breaking frontend error handling.
+#
+# Logic: if the last path segment contains a "." it is treated as a static
+# asset (e.g. main.abc123.js, favicon.ico) and passed through unchanged.
+# All other paths (React Router routes) are rewritten to /index.html.
+# =============================================================================
+
+resource "aws_cloudfront_function" "spa_router" {
+  name    = "${var.project_name}-${var.environment}-fn-spa-router"
+  runtime = "cloudfront-js-2.0"
+  comment = "Rewrites SPA routes to /index.html before S3 origin; replaces custom_error_response pattern"
+  publish = true
+
+  code = <<-EOF
+    function handler(event) {
+      var uri = event.request.uri;
+      // Pass through static assets (any final path segment containing a dot)
+      if (uri.split('/').pop().includes('.')) {
+        return event.request;
+      }
+      // Rewrite all SPA routes to index.html for React Router
+      event.request.uri = '/index.html';
+      return event.request;
+    }
+  EOF
+}
+
+
+# =============================================================================
 # CloudFront Distribution
 #
 # Dual-origin setup:
@@ -312,9 +347,10 @@ resource "aws_wafv2_web_acl" "cloudfront" {
 #     for API responses; passes all headers except Host to the ALB (Host header
 #     from CloudFront edge would cause ALB routing issues).
 #
-# SPA routing: S3 returns 403 AccessDenied (not 404 NoSuchKey) for missing
-#   objects in private buckets. Both 403 and 404 map to /index.html so the
-#   React Router can handle the path client-side.
+# SPA routing: A CloudFront Function (spa_router) rewrites dot-free paths to
+#   /index.html at viewer-request before S3 is contacted. This avoids the
+#   custom_error_response pattern which was distribution-wide and swallowed
+#   real API 403/404 errors from the ALB origin.
 # =============================================================================
 
 resource "aws_cloudfront_distribution" "main" {
@@ -377,6 +413,11 @@ resource "aws_cloudfront_distribution" "main" {
     cache_policy_id = "658327ea-f89d-4fab-a63d-7e88639e58f6"
 
     compress = true # Gzip/Brotli compression at the edge for eligible content types
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.spa_router.arn
+    }
   }
 
   # --- Ordered Cache Behaviour: ALB API (/api/*) ---
@@ -399,21 +440,6 @@ resource "aws_cloudfront_distribution" "main" {
     origin_request_policy_id = "b689b0a8-53d0-40ab-baf2-68738e2966ac"
 
     compress = false # API responses are typically JSON; compression benefit is minimal
-  }
-
-  # --- SPA Error Handling ---
-  # S3 returns 403 AccessDenied (not 404) for non-existent objects in private buckets.
-  # Both error codes are remapped to /index.html so React Router handles the path.
-  custom_error_response {
-    error_code         = 403
-    response_code      = 200
-    response_page_path = "/index.html"
-  }
-
-  custom_error_response {
-    error_code         = 404
-    response_code      = 200
-    response_page_path = "/index.html"
   }
 
   # --- Viewer Certificate ---
