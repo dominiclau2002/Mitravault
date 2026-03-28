@@ -48,7 +48,7 @@ alb_deletion_protection = false # Set true for prod
 lambda_log_retention_days = 30 # Dev: 30 days (cost savings). Prod: set 365 (CKV_AWS_338 compliance baseline)
 sftp_schedule_expression  = "rate(5 minutes)"
 s3_ingest_schedule_expression = "rate(5 minutes)"
-sftp_host                 = "ec2-54-198-15-117.compute-1.amazonaws.com"
+sftp_host                 = "52.220.209.77"
 sftp_port                 = "2222"
 # sftp_username and sftp_password are managed in AWS Secrets Manager:
 #   itsa-testing-setup/dev/sftp/credentials (JSON: username + password)
@@ -57,9 +57,9 @@ sftp_base_dir             = "/upload"
 sftp_processed_dir        = "/upload/processed"
 
 # Optional: SFTP on EC2 in this VPC (same region as Lambda). Set true + key + your IP/32, then apply -target=module.sftp-ec2.
-enable_sftp_ec2    = false
-# sftp_ec2_key_name  = "cs301-itsa-g1t2-sftp-ec2-key"
-# sftp_ec2_ssh_cidr  = "YOUR.PUBLIC.IP/32"
+enable_sftp_ec2    = true
+sftp_ec2_key_name  = "cs301-itsa-g1t2-sftpserver-key"
+sftp_ec2_ssh_cidr  = "116.14.61.140/32"
 
 # --- Frontend & CDN (Phase 9) ---
 domain_name       = "crm.itsag1t2.com"  # Subdomain served by CloudFront + ALB HTTPS listeners
