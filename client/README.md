@@ -417,6 +417,8 @@ Use AWS-native secret management for all credentials and connection secrets.
 ## Things left to do
 
 Items tracked from codebase TODOs and known gaps:
+  - [ ] Figure out why get 1 client so slow. Isit indexing wrong?
+  - [ ] use burpsuite to force a 403 on browser to see if the removal of error pages worked properly
   - [ ] monitor index usage and prune unused indexes periodically
     <details>
     <summary>Implementation steps</summary>
