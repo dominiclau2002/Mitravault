@@ -252,7 +252,6 @@ module "serverless" {
 
   # Phase 10  -  DynamoDB Stream ARNs for event source mappings
   dynamodb_stream_transactions_arn = module.data-layer.dynamodb_table_transactions_stream_arn
-  dynamodb_stream_accounts_arn     = module.data-layer.dynamodb_table_accounts_stream_arn
 }
 
 
