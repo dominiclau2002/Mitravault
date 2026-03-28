@@ -37,6 +37,14 @@ management:
     health:
       probes:
         enabled: true
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+    group:
+      liveness:
+        include: livenessState,ping
 
 client-service:
   cache:
@@ -82,3 +90,5 @@ client-service:
       backoff-max-ms: ${EMAIL_OUTBOX_BACKOFF_MAX_MS:60000}
       backoff-jitter-ratio: ${EMAIL_OUTBOX_BACKOFF_JITTER_RATIO:0.2}
       from: ${EMAIL_FROM_ADDRESS:noreply@scroogebank.com}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}

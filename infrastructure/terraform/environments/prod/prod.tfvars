@@ -53,6 +53,7 @@ sftp_user_ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID+9lS15OnWuz7th
 domain_name       = "crm.cs301g1t2.com"  # Subdomain served by CloudFront + ALB HTTPS listeners
 route53_zone_name = "cs301g1t2.com"      # Root hosted zone; domain_name is a subdomain of this
 cloudfront_price_class = "PriceClass_200"
+cors_allowed_origins = "https://crm.itsag1t2.com"
 
 # --- Monitoring ---
 alarm_email  = ""      # TODO: set ops email when ready

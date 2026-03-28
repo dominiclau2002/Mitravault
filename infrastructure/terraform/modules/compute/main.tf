@@ -6,7 +6,7 @@
 #
 # Architecture: Single shared ECS cluster, two services (Account + Client),
 # each running primary (AZ-1a) and secondary (AZ-1b) tasks behind one ALB.
-# Path-based routing: /api/accounts/* → Account Service, /api/clients/* → Client.
+# Path-based routing: /api/accounts/* → Account Service, /api/v1/clients/* → Client, /api/users/* → User Lambda.
 # =============================================================================
 
 
@@ -280,11 +280,11 @@ resource "aws_lb_target_group" "client" {
   vpc_id      = var.vpc_id
 
   health_check {
-    path                = var.health_check_path
+    path                = "/actuator/health/liveness"
     protocol            = "HTTP"
     matcher             = "200"
     interval            = 30
-    timeout             = 5
+    timeout             = 10
     healthy_threshold   = 3
     unhealthy_threshold = 3
   }
@@ -424,14 +424,14 @@ resource "aws_lb_listener_rule" "account_https" {
   }
 }
 
-# Route /api/clients/*/verify to Verification Lambda  -  HTTP listener rule (priority 150, before /api/clients/*)
+# Route /api/v1/clients/*/verify to Verification Lambda  -  HTTP listener rule (priority 150, before /api/v1/clients/*)
 resource "aws_lb_listener_rule" "verification_http" {
   listener_arn = aws_lb_listener.http.arn
   priority     = 150
 
   condition {
     path_pattern {
-      values = ["/api/clients/*/verify"]
+      values = ["/api/v1/clients/*/verify"]
     }
   }
 
@@ -446,7 +446,7 @@ resource "aws_lb_listener_rule" "verification_http" {
   }
 }
 
-# Route /api/clients/*/verify to Verification Lambda  -  HTTPS listener rule (when domain configured)
+# Route /api/v1/clients/*/verify to Verification Lambda  -  HTTPS listener rule (when domain configured)
 resource "aws_lb_listener_rule" "verification_https" {
   count        = var.domain_name != "" ? 1 : 0
   listener_arn = aws_lb_listener.https[0].arn
@@ -454,7 +454,7 @@ resource "aws_lb_listener_rule" "verification_https" {
 
   condition {
     path_pattern {
-      values = ["/api/clients/*/verify"]
+      values = ["/api/v1/clients/*/verify"]
     }
   }
 
@@ -469,15 +469,14 @@ resource "aws_lb_listener_rule" "verification_https" {
   }
 }
 
-# Route /api/clients/* traffic to Client Service  -  HTTP listener rule (priority 200, after verification at 150)
-# (renamed from aws_lb_listener_rule.client; requires terraform state mv before apply)
+# Route /api/v1/clients and /api/v1/clients/* to Client Service  -  HTTP listener rule (priority 200, after verification at 150)
 resource "aws_lb_listener_rule" "client_http" {
   listener_arn = aws_lb_listener.http.arn
   priority     = 200
 
   condition {
     path_pattern {
-      values = ["/api/clients/*"]
+      values = ["/api/v1/clients", "/api/v1/clients/*"]
     }
   }
 
@@ -492,7 +491,7 @@ resource "aws_lb_listener_rule" "client_http" {
   }
 }
 
-# Route /api/clients/* traffic to Client Service  -  HTTPS listener rule (when domain configured)
+# Route /api/v1/clients and /api/v1/clients/* to Client Service  -  HTTPS listener rule (when domain configured)
 resource "aws_lb_listener_rule" "client_https" {
   count        = var.domain_name != "" ? 1 : 0
   listener_arn = aws_lb_listener.https[0].arn
@@ -500,7 +499,7 @@ resource "aws_lb_listener_rule" "client_https" {
 
   condition {
     path_pattern {
-      values = ["/api/clients/*"]
+      values = ["/api/v1/clients", "/api/v1/clients/*"]
     }
   }
 
@@ -515,14 +514,14 @@ resource "aws_lb_listener_rule" "client_https" {
   }
 }
 
-# Route /api/users/* traffic to User Lambda  -  HTTP listener rule (priority 300)
+# Route /api/users and /api/users/* traffic to User Lambda  -  HTTP listener rule (priority 300)
 resource "aws_lb_listener_rule" "user_http" {
   listener_arn = aws_lb_listener.http.arn
   priority     = 300
 
   condition {
     path_pattern {
-      values = ["/api/users/*"]
+      values = ["/api/users", "/api/users/*"]
     }
   }
 
@@ -537,7 +536,7 @@ resource "aws_lb_listener_rule" "user_http" {
   }
 }
 
-# Route /api/users/* traffic to User Lambda  -  HTTPS listener rule (when domain configured)
+# Route /api/users and /api/users/* traffic to User Lambda  -  HTTPS listener rule (when domain configured)
 resource "aws_lb_listener_rule" "user_https" {
   count        = var.domain_name != "" ? 1 : 0
   listener_arn = aws_lb_listener.https[0].arn
@@ -545,7 +544,7 @@ resource "aws_lb_listener_rule" "user_https" {
 
   condition {
     path_pattern {
-      values = ["/api/users/*"]
+      values = ["/api/users", "/api/users/*"]
     }
   }
 
@@ -749,6 +748,7 @@ resource "aws_ecs_task_definition" "client" {
           # Cognito — constructed from user pool ID so client-service can validate JWT tokens
           { name = "COGNITO_ISSUER_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}" },
           { name = "COGNITO_JWKS_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}/.well-known/jwks.json" },
+          { name = "CORS_ALLOWED_ORIGINS", value = var.cors_allowed_origins },
         ],
         # Only inject RDS env vars when cluster exists (null when create_rds_cluster = false)
         var.rds_cluster_endpoint != null ? [
@@ -809,7 +809,7 @@ resource "aws_ecs_service" "account_primary" {
   task_definition      = aws_ecs_task_definition.account.arn
   desired_count        = 0
   launch_type          = "FARGATE"
-  force_new_deployment = true # Ensures task replacement on task definition revision change
+  force_new_deployment = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
   health_check_grace_period_seconds = 120
 
   network_configuration {
@@ -843,7 +843,7 @@ resource "aws_ecs_service" "account_secondary" {
   task_definition      = aws_ecs_task_definition.account.arn
   desired_count        = 0
   launch_type          = "FARGATE"
-  force_new_deployment = true
+  force_new_deployment = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
   health_check_grace_period_seconds = 120
 
   network_configuration {
@@ -877,8 +877,8 @@ resource "aws_ecs_service" "client_primary" {
   task_definition      = aws_ecs_task_definition.client.arn
   desired_count        = 0
   launch_type          = "FARGATE"
-  force_new_deployment = true
-  health_check_grace_period_seconds = 120
+  force_new_deployment = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
+  health_check_grace_period_seconds = 240 # App takes ~130s to start; 240s = 130s startup + 90s for 3 health checks to pass
 
   network_configuration {
     subnets          = [var.private_app_subnet_1_id] # AZ-1a only
@@ -911,8 +911,8 @@ resource "aws_ecs_service" "client_secondary" {
   task_definition      = aws_ecs_task_definition.client.arn
   desired_count        = 0
   launch_type          = "FARGATE"
-  force_new_deployment = true
-  health_check_grace_period_seconds = 120
+  force_new_deployment = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
+  health_check_grace_period_seconds = 240 # App takes ~130s to start; 240s = 130s startup + 90s for 3 health checks to pass
 
   network_configuration {
     subnets          = [var.private_app_subnet_2_id] # AZ-1b only

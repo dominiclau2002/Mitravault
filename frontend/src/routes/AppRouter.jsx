@@ -84,6 +84,7 @@ function AppRouter() {
       <Routes>
         <Route path="/" element={<RootRedirect />} />
         <Route path="/login" element={<LoginRoute />} />
+        <Route path="/logout" element={<Navigate to="/login" replace />} />
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
 
         <Route
