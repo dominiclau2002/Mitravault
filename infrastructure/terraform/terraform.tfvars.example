@@ -51,6 +51,13 @@ s3_ingest_schedule_expression  = "rate(5 minutes)"
 max_files_per_run              = 2
 sftp_processed_dir             = "/processed"
 
+# --- Optional SFTP EC2 (project VPC, ap-southeast-1; aligns with Lambda sftp_fetch env) ---
+# enable_sftp_ec2         = false
+# sftp_ec2_key_name       = "your-keypair-name-in-ap-southeast-1"
+# sftp_ec2_ssh_cidr       = "203.0.113.10/32"
+# sftp_ec2_instance_name  = "cs301-itsa-g1t2-sftpserver"
+# sftp_ec2_instance_type  = "t3.micro"
+
 # --- Frontend & CDN (Phase 9) ---
 domain_name            = ""              # Subdomain served by CloudFront + ALB (e.g. "crm.example.com"). Empty = CloudFront default cert, no HTTPS/R53 resources created.
 route53_zone_name      = ""              # Root hosted zone (e.g. "example.com"). Must be one level above domain_name. Leave empty only if domain_name is itself a root zone.
