@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Admin-only operations for platform management and diagnostics.
  */
 @RestController
-@RequestMapping("/api/v1/admin")
+@RequestMapping("/api/v1/monitoring")
 @RequiredArgsConstructor
 public class AdminController {
 
