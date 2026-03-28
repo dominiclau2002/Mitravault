@@ -110,6 +110,25 @@ module "vpc-networking" {
   private_db_subnet_cidrs  = var.private_db_subnet_cidrs
 }
 
+# Optional EC2 + EIP in the project VPC for CSV SFTP (SftpIngestHandler → S3). Off by default.
+module "sftp-ec2" {
+  count  = var.enable_sftp_ec2 ? 1 : 0
+  source = "./modules/sftp-ec2"
+
+  vpc_id         = module.vpc-networking.vpc_id
+  subnet_id      = module.vpc-networking.public_subnet_1_id
+  instance_name  = var.sftp_ec2_instance_name
+  key_name       = var.sftp_ec2_key_name
+  ssh_admin_cidr = var.sftp_ec2_ssh_cidr
+  sftp_port      = tonumber(var.sftp_port)
+
+  instance_type = var.sftp_ec2_instance_type
+  project_name  = var.project_name
+  environment   = var.environment
+  cost_center   = var.cost_center
+  created_date  = var.created_date
+}
+
 module "auth" {
   source = "./modules/auth"
 
@@ -313,9 +332,9 @@ module "compute" {
   # Reassignment  -  SQS Client-Agent Reassignment queue URL from serverless module
   sqs_queue_reassignment_url = module.serverless.sqs_queue_reassignment_url
 
-  # CORS  -  allowed origins for client service
+ # CORS  -  allowed origins for client service
   cors_allowed_origins = var.cors_allowed_origins
-
+  
   # Phase 9  -  HTTPS listener + Lambda routing
   domain_name             = var.domain_name
   acm_cert_alb_arn        = var.domain_name != "" ? aws_acm_certificate_validation.alb[0].certificate_arn : ""
@@ -405,4 +424,11 @@ module "monitoring" {
 
   # Optional  -  alarm email subscription
   alarm_email = var.alarm_email
+}
+
+check "sftp_ec2_config" {
+  assert {
+    condition     = !var.enable_sftp_ec2 || (var.sftp_ec2_key_name != "" && var.sftp_ec2_ssh_cidr != "")
+    error_message = "When enable_sftp_ec2 is true, set both sftp_ec2_key_name and sftp_ec2_ssh_cidr."
+  }
 }

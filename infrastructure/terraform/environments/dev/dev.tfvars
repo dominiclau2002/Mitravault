@@ -56,6 +56,11 @@ sftp_port                 = "2222"
 sftp_base_dir             = "/upload"
 sftp_processed_dir        = "/upload/processed"
 
+# Optional: SFTP on EC2 in this VPC (same region as Lambda). Set true + key + your IP/32, then apply -target=module.sftp-ec2.
+enable_sftp_ec2    = false
+# sftp_ec2_key_name  = "cs301-itsa-g1t2-sftp-ec2-key"
+# sftp_ec2_ssh_cidr  = "YOUR.PUBLIC.IP/32"
+
 # --- Frontend & CDN (Phase 9) ---
 domain_name       = "crm.itsag1t2.com"  # Subdomain served by CloudFront + ALB HTTPS listeners
 route53_zone_name = "itsag1t2.com"      # Root hosted zone; domain_name is a subdomain of this

@@ -8,6 +8,21 @@ output "vpc_cidr" {
   value       = module.vpc-networking.vpc_cidr
 }
 
+output "sftp_ec2_public_ip" {
+  description = "Elastic IP of the optional SFTP EC2 instance (null when enable_sftp_ec2 is false). Set sftp_host to this value."
+  value       = try(module.sftp-ec2[0].public_ip, null)
+}
+
+output "sftp_ec2_public_dns" {
+  description = "Public DNS of the optional SFTP EC2 instance (null when enable_sftp_ec2 is false)"
+  value       = try(module.sftp-ec2[0].public_dns, null)
+}
+
+output "sftp_ec2_instance_id" {
+  description = "Instance ID of the optional SFTP EC2 host (null when enable_sftp_ec2 is false)"
+  value       = try(module.sftp-ec2[0].instance_id, null)
+}
+
 # =============================================================================
 # Security Group Outputs
 # =============================================================================
