@@ -200,7 +200,7 @@ resource "aws_rds_cluster_instance" "reader" {
 resource "aws_dynamodb_table" "accounts" {
   name             = local.dynamodb_table_accounts_name
   billing_mode     = "PAY_PER_REQUEST"
-  hash_key         = "account_id"
+  hash_key         = "accountID"
   stream_enabled   = true
   stream_view_type = "NEW_AND_OLD_IMAGES"
 
@@ -216,18 +216,60 @@ resource "aws_dynamodb_table" "accounts" {
   deletion_protection_enabled = var.dynamodb_deletion_protection
 
   attribute {
-    name = "account_id"
+    name = "accountID"
     type = "S"
   }
 
   attribute {
-    name = "client_id"
+    name = "clientID"
+    type = "S"
+  }
+
+  attribute {
+    name = "accountType"
+    type = "S"
+  }
+
+  attribute {
+    name = "accountStatus"
+    type = "S"
+  }
+
+  attribute {
+    name = "branchID"
+    type = "N"
+  }
+
+  attribute {
+    name = "openingDate"
     type = "S"
   }
 
   global_secondary_index {
-    name            = "ClientIndex"
-    hash_key        = "client_id"
+    name            = "clientID-index"
+    hash_key        = "clientID"
+    range_key       = "openingDate"
+    projection_type = "ALL"
+  }
+
+  global_secondary_index {
+    name            = "accountType-index"
+    hash_key        = "accountType"
+    range_key       = "openingDate"
+    projection_type = "ALL"
+  }
+
+  global_secondary_index {
+    name            = "accountStatus-index"
+    hash_key        = "accountStatus"
+    range_key       = "openingDate"
+    projection_type = "ALL"
+  }
+
+  global_secondary_index {
+    name            = "branchID-index"
+    hash_key        = "branchID"
+    range_key       = "openingDate"
     projection_type = "ALL"
   }
 
