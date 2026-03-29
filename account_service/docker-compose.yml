@@ -3,12 +3,36 @@ services:
     command: "-jar DynamoDBLocal.jar -sharedDb -dbPath ./data"
     image: "amazon/dynamodb-local:latest"
     container_name: dynamodb-local-account
-    user: root 
+    user: root
     ports:
       - "8000:8000"
     volumes:
       - "./docker/dynamodb:/home/dynamodblocal/data"
     working_dir: /home/dynamodblocal
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/shell/ || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  localstack:
+    image: localstack/localstack@sha256:d2cd915054d149c8d8c656448295b80e3a5fd59d0841560a793d4f5cff5da666
+    container_name: scrooge-localstack-account
+    ports:
+      - "4567:4566"
+    volumes:
+      - ./localstack/init:/etc/localstack/init/ready.d
+    environment:
+      SERVICES: sqs
+      AWS_DEFAULT_REGION: ap-southeast-1
+      SQS_ENDPOINT_STRATEGY: off
+      DEBUG: "0"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   account-service:
     build:
@@ -22,7 +46,15 @@ services:
       DYNAMODB_TESTING: "true"
       DYNAMODB_ENDPOINT: "http://dynamodb-local"
       DYNAMODB_PORT: "8000"
+      LOG_SQS_QUEUE_URL: "http://localstack:4566/000000000000/logs"
+      LOG_SQS_ENDPOINT: "http://localstack:4566"
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: ap-southeast-1
     ports:
       - "8082:8080"
     depends_on:
-      - dynamodb-local
+      dynamodb-local:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
