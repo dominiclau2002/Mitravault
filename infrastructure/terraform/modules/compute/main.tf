@@ -378,7 +378,8 @@ resource "aws_lb_listener" "https" {
 # Any path not matching either rule falls through to the listener default (404).
 # =============================================================================
 
-# Route /api/accounts/* traffic to Account Service  -  HTTP listener rule
+# Route /api/accounts and /api/accounts/* to Account Service (POST create uses exact /api/accounts)
+# HTTP listener rule
 # (renamed from aws_lb_listener_rule.account; requires terraform state mv before apply)
 resource "aws_lb_listener_rule" "account_http" {
   listener_arn = aws_lb_listener.http.arn
@@ -386,7 +387,7 @@ resource "aws_lb_listener_rule" "account_http" {
 
   condition {
     path_pattern {
-      values = ["/api/accounts/*"]
+      values = ["/api/accounts", "/api/accounts/*"]
     }
   }
 
@@ -401,7 +402,7 @@ resource "aws_lb_listener_rule" "account_http" {
   }
 }
 
-# Route /api/accounts/* traffic to Account Service  -  HTTPS listener rule (when domain configured)
+# Route /api/accounts and /api/accounts/* to Account Service — HTTPS listener (when domain configured)
 resource "aws_lb_listener_rule" "account_https" {
   count        = var.domain_name != "" ? 1 : 0
   listener_arn = aws_lb_listener.https[0].arn
@@ -409,7 +410,7 @@ resource "aws_lb_listener_rule" "account_https" {
 
   condition {
     path_pattern {
-      values = ["/api/accounts/*"]
+      values = ["/api/accounts", "/api/accounts/*"]
     }
   }
 
