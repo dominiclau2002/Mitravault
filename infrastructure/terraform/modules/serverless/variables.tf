@@ -71,6 +71,11 @@ variable "iam_role_lambda_email_arn" {
   type        = string
 }
 
+variable "iam_role_lambda_transaction_query_arn" {
+  description = "IAM role ARN for Transaction Query Lambda"
+  type        = string
+}
+
 
 # =============================================================================
 # Data Layer References
@@ -252,5 +257,12 @@ variable "lambda_reserved_concurrency" {
     anomaly_detection = -1
     notification      = -1
     email             = -1
+    transaction_query = -1
   }
+}
+
+variable "client_service_url" {
+  description = "Full URL of the client service list endpoint, e.g. http://<alb-dns>/api/v1/clients. Required by the Transaction Query Lambda for the /agent route. Leave empty on first apply; set after ALB DNS is known."
+  type        = string
+  default     = ""
 }

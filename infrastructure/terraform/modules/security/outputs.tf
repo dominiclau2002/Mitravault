@@ -149,3 +149,8 @@ output "iam_role_lambda_email_arn" {
   description = "ARN of the execution role for Email Lambda"
   value       = aws_iam_role.lambda_execution_role_email.arn
 }
+
+output "iam_role_lambda_transaction_query_arn" {
+  description = "ARN of the execution role for Transaction Query Lambda"
+  value       = aws_iam_role.lambda_execution_role_transaction_query.arn
+}

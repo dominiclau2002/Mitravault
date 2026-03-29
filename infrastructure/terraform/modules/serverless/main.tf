@@ -50,10 +50,12 @@ locals {
   sqs_queue_reassignment_name        = "${var.project_name}-${var.environment}-queue-client-agent-reassignment"
 
   # Lambda function names (email)
-  lambda_email_name = "${var.project_name}-${var.environment}-email"
+  lambda_email_name              = "${var.project_name}-${var.environment}-email"
+  lambda_transaction_query_name  = "${var.project_name}-${var.environment}-transaction-query"
 
   # CloudWatch log group names (email Lambda)
-  log_group_lambda_email = "/aws/lambda/${var.project_name}-${var.environment}-email"
+  log_group_lambda_email             = "/aws/lambda/${var.project_name}-${var.environment}-email"
+  log_group_lambda_transaction_query = "/aws/lambda/${var.project_name}-${var.environment}-transaction-query"
 }
 
 
@@ -498,6 +500,64 @@ resource "aws_lambda_function" "s3_ingest" {
 
   tags = {
     Name      = local.lambda_s3_ingest_name
+    Component = "lambda"
+  }
+}
+
+# Transaction Query Lambda  -  ALB-facing HTTP handler that exposes GET /api/transactions/*
+# to the frontend. Reads directly from DynamoDB (ClientTimeIndex GSI for client queries,
+# primary key for single-item lookup). For the /agent route, calls the client service via
+# the ALB to resolve the agent's client list before querying DynamoDB.
+# Uses the same fat JAR as sftp_fetch and s3_ingest (different handler class).
+# 512 MB / 30 s  -  DynamoDB reads are fast; 30 s gives headroom for /agent's HTTP call.
+resource "aws_cloudwatch_log_group" "lambda_transaction_query" {
+  name              = local.log_group_lambda_transaction_query
+  retention_in_days = var.lambda_log_retention_days
+  kms_key_id        = var.kms_cloudwatch_arn
+
+  tags = {
+    Name      = local.log_group_lambda_transaction_query
+    Component = "lambda"
+  }
+}
+
+resource "aws_lambda_function" "transaction_query" {
+  function_name = local.lambda_transaction_query_name
+  role          = var.iam_role_lambda_transaction_query_arn
+
+  runtime = "java17"
+  handler = "com.scrooge.transaction.lambda.TransactionQueryHandler::handleRequest"
+
+  # Reuses the same fat JAR as s3_ingest  -  all Lambda handlers share one artifact.
+  # To force a re-deploy after a code change, run:
+  #   terraform apply -replace=module.serverless.aws_s3_object.lambda_sftp_fetch_jar
+  s3_bucket        = var.s3_sftp_bucket_name
+  s3_key           = "lambda-artifacts/sftp-fetch-lambda.jar"
+  source_code_hash = try(filebase64sha256(var.lambda_sftp_fetch_jar_path), null)
+  publish          = true
+
+  timeout     = 30
+  memory_size = 512
+
+  reserved_concurrent_executions = var.lambda_reserved_concurrency["transaction_query"]
+
+  environment {
+    variables = {
+      ENVIRONMENT                 = var.environment
+      DYNAMODB_TABLE_TRANSACTIONS = var.dynamodb_table_transactions_name
+      CLIENT_SERVICE_URL          = var.client_service_url
+      AWS_REGION_OVERRIDE         = var.aws_region
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [source_code_hash]
+  }
+
+  depends_on = [aws_cloudwatch_log_group.lambda_transaction_query, aws_s3_object.lambda_sftp_fetch_jar]
+
+  tags = {
+    Name      = local.lambda_transaction_query_name
     Component = "lambda"
   }
 }

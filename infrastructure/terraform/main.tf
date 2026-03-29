@@ -206,8 +206,9 @@ module "serverless" {
   iam_role_lambda_sftp_fetch_arn        = module.security.iam_role_lambda_sftp_fetch_arn
   iam_role_lambda_s3_ingest_arn         = module.security.iam_role_lambda_s3_ingest_arn
   iam_role_lambda_anomaly_detection_arn = module.security.iam_role_lambda_anomaly_detection_arn
-  iam_role_lambda_notification_arn      = module.security.iam_role_lambda_notification_arn
-  iam_role_lambda_email_arn             = module.security.iam_role_lambda_email_arn
+  iam_role_lambda_notification_arn           = module.security.iam_role_lambda_notification_arn
+  iam_role_lambda_email_arn                  = module.security.iam_role_lambda_email_arn
+  iam_role_lambda_transaction_query_arn      = module.security.iam_role_lambda_transaction_query_arn
 
   # Data layer  -  DynamoDB table names
   dynamodb_table_accounts_name     = module.data-layer.dynamodb_table_accounts_name
@@ -252,6 +253,9 @@ module "serverless" {
 
   # Phase 10  -  DynamoDB Stream ARNs for event source mappings
   dynamodb_stream_transactions_arn = module.data-layer.dynamodb_table_transactions_stream_arn
+
+  # Transaction Query Lambda  -  client service URL for the /agent route
+  client_service_url = var.client_service_url
 }
 
 
@@ -337,8 +341,9 @@ module "compute" {
   # Phase 9  -  HTTPS listener + Lambda routing
   domain_name             = var.domain_name
   acm_cert_alb_arn        = var.domain_name != "" ? aws_acm_certificate_validation.alb[0].certificate_arn : ""
-  lambda_verification_arn = module.serverless.lambda_verification_arn
-  lambda_user_arn         = module.serverless.lambda_user_arn
+  lambda_verification_arn      = module.serverless.lambda_verification_arn
+  lambda_user_arn              = module.serverless.lambda_user_arn
+  lambda_transaction_query_arn = module.serverless.lambda_transaction_query_arn
 
   # ALB access logs bucket (from storage module  -  avoids circular dep with monitoring)
   alb_logs_bucket_name = module.storage.alb_logs_bucket_name
