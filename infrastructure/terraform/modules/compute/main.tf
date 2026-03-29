@@ -842,7 +842,9 @@ resource "aws_ecs_task_definition" "account" {
         # Cognito — constructed from user pool ID so account-service can validate JWT tokens
         { name = "COGNITO_ISSUER_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}" },
         { name = "COGNITO_JWKS_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}/.well-known/jwks.json" },
-        { name = "COGNITO_AUDIENCE", value = var.cognito_client_id }
+        { name = "COGNITO_AUDIENCE", value = var.cognito_client_id },
+        # Same as client-service: browser Origin must be listed or CORS returns 403 for SPA calls
+        { name = "CORS_ALLOWED_ORIGINS", value = var.cors_allowed_origins }
       ]
 
       # Sensitive values fetched from Secrets Manager at container start by ECS agent
@@ -965,12 +967,12 @@ resource "aws_ecs_task_definition" "client" {
 
 # Account Service  -  primary task in AZ-1a
 resource "aws_ecs_service" "account_primary" {
-  name                 = "${var.project_name}-${var.environment}-account-primary"
-  cluster              = aws_ecs_cluster.main.id
-  task_definition      = aws_ecs_task_definition.account.arn
-  desired_count        = 0
-  launch_type          = "FARGATE"
-  force_new_deployment = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
+  name                              = "${var.project_name}-${var.environment}-account-primary"
+  cluster                           = aws_ecs_cluster.main.id
+  task_definition                   = aws_ecs_task_definition.account.arn
+  desired_count                     = 0
+  launch_type                       = "FARGATE"
+  force_new_deployment              = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
   health_check_grace_period_seconds = 240
 
   network_configuration {
@@ -999,12 +1001,12 @@ resource "aws_ecs_service" "account_primary" {
 
 # Account Service  -  secondary task in AZ-1b for HA
 resource "aws_ecs_service" "account_secondary" {
-  name                 = "${var.project_name}-${var.environment}-account-secondary"
-  cluster              = aws_ecs_cluster.main.id
-  task_definition      = aws_ecs_task_definition.account.arn
-  desired_count        = 0
-  launch_type          = "FARGATE"
-  force_new_deployment = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
+  name                              = "${var.project_name}-${var.environment}-account-secondary"
+  cluster                           = aws_ecs_cluster.main.id
+  task_definition                   = aws_ecs_task_definition.account.arn
+  desired_count                     = 0
+  launch_type                       = "FARGATE"
+  force_new_deployment              = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
   health_check_grace_period_seconds = 240
 
   network_configuration {
@@ -1033,13 +1035,13 @@ resource "aws_ecs_service" "account_secondary" {
 
 # Client Service  -  primary task in AZ-1a
 resource "aws_ecs_service" "client_primary" {
-  name                 = "${var.project_name}-${var.environment}-client-primary"
-  cluster              = aws_ecs_cluster.main.id
-  task_definition      = aws_ecs_task_definition.client.arn
-  desired_count        = 0
-  launch_type          = "FARGATE"
-  force_new_deployment = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
-  health_check_grace_period_seconds = 240 # App takes ~130s to start; 240s = 130s startup + 90s for 3 health checks to pass
+  name                              = "${var.project_name}-${var.environment}-client-primary"
+  cluster                           = aws_ecs_cluster.main.id
+  task_definition                   = aws_ecs_task_definition.client.arn
+  desired_count                     = 0
+  launch_type                       = "FARGATE"
+  force_new_deployment              = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
+  health_check_grace_period_seconds = 240   # App takes ~130s to start; 240s = 130s startup + 90s for 3 health checks to pass
 
   network_configuration {
     subnets          = [var.private_app_subnet_1_id] # AZ-1a only
@@ -1067,13 +1069,13 @@ resource "aws_ecs_service" "client_primary" {
 
 # Client Service  -  secondary task in AZ-1b for HA
 resource "aws_ecs_service" "client_secondary" {
-  name                 = "${var.project_name}-${var.environment}-client-secondary"
-  cluster              = aws_ecs_cluster.main.id
-  task_definition      = aws_ecs_task_definition.client.arn
-  desired_count        = 0
-  launch_type          = "FARGATE"
-  force_new_deployment = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
-  health_check_grace_period_seconds = 240 # App takes ~130s to start; 240s = 130s startup + 90s for 3 health checks to pass
+  name                              = "${var.project_name}-${var.environment}-client-secondary"
+  cluster                           = aws_ecs_cluster.main.id
+  task_definition                   = aws_ecs_task_definition.client.arn
+  desired_count                     = 0
+  launch_type                       = "FARGATE"
+  force_new_deployment              = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
+  health_check_grace_period_seconds = 240   # App takes ~130s to start; 240s = 130s startup + 90s for 3 health checks to pass
 
   network_configuration {
     subnets          = [var.private_app_subnet_2_id] # AZ-1b only
