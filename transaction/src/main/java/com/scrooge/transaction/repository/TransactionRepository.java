@@ -27,6 +27,7 @@ public class TransactionRepository {
     private static final String ATTR_ID                = "transaction_id";
     private static final String ATTR_CLIENT_ID         = "client_id";
     private static final String ATTR_ACCOUNT_ID        = "account_id";
+    private static final String ATTR_AGENT_ID          = "agent_id";
     private static final String ATTR_TYPE              = "type";
     private static final String ATTR_AMOUNT            = "amount";
     private static final String ATTR_DATE              = "date";
@@ -183,6 +184,9 @@ public class TransactionRepository {
         if (t.getAccountId() != null && !t.getAccountId().isBlank()) {
             map.put(ATTR_ACCOUNT_ID, AttributeValue.fromS(t.getAccountId()));
         }
+        if (t.getAgentId() != null && !t.getAgentId().isBlank()) {
+            map.put(ATTR_AGENT_ID, AttributeValue.fromS(t.getAgentId()));
+        }
         map.put(ATTR_TYPE,      AttributeValue.fromS(t.getType().name()));
         map.put(ATTR_AMOUNT,    AttributeValue.fromN(t.getAmount().toPlainString()));
         map.put(ATTR_DATE,      AttributeValue.fromS(t.getDate().toString()));
@@ -207,6 +211,8 @@ public class TransactionRepository {
                 .clientId(item.get(ATTR_CLIENT_ID).s())
                 .accountId(item.containsKey(ATTR_ACCOUNT_ID)
                         ? item.get(ATTR_ACCOUNT_ID).s() : null)
+                .agentId(item.containsKey(ATTR_AGENT_ID)
+                        ? item.get(ATTR_AGENT_ID).s() : null)
                 .type(TransactionType.valueOf(item.get(ATTR_TYPE).s()))
                 .amount(new BigDecimal(item.get(ATTR_AMOUNT).n()))
                 .date(LocalDate.parse(item.get(ATTR_DATE).s()))

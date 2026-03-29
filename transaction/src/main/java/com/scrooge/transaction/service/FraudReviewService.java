@@ -93,6 +93,7 @@ public class FraudReviewService {
         return PendingResponse.builder()
                 .id(t.getTransactionId())
                 .clientId(t.getClientId())
+                .agentId(t.getAgentId())
                 .type(t.getType())
                 .amount(t.getAmount())
                 .date(t.getDate())

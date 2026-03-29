@@ -218,6 +218,7 @@ public class TransactionQueryHandler
             flow.put("transactionId", t.getTransactionId());
             flow.put("clientId",      t.getClientId());
             flow.put("accountId",     t.getAccountId());
+            flow.put("agentId",       t.getAgentId());
             flow.put("type",          t.getType() != null ? t.getType().name() : "");
             flow.put("amount",        t.getAmount());
             flow.put("date",          t.getDate() != null ? t.getDate().toString() : null);
@@ -275,6 +276,7 @@ public class TransactionQueryHandler
                 .transactionId(item.get("transaction_id").s())
                 .clientId(item.get("client_id").s())
                 .accountId(item.containsKey("account_id") ? item.get("account_id").s() : null)
+                .agentId(item.containsKey("agent_id") ? item.get("agent_id").s() : null)
                 .type(Transaction.TransactionType.valueOf(item.get("type").s()))
                 .amount(new BigDecimal(item.get("amount").n()))
                 .date(LocalDate.parse(item.get("date").s()))
@@ -291,6 +293,7 @@ public class TransactionQueryHandler
         m.put("id",               t.getTransactionId());
         m.put("clientId",         t.getClientId());
         m.put("accountId",        t.getAccountId());
+        m.put("agentId",          t.getAgentId());
         m.put("type",             t.getType()   != null ? t.getType().name()   : null);
         m.put("amount",           t.getAmount());
         m.put("date",             t.getDate()   != null ? t.getDate().toString() : null);
