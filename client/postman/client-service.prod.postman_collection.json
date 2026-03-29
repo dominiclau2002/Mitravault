@@ -1,0 +1,1221 @@
+{
+    "info":  {
+                 "_postman_id":  "8dfc7a8f-8a83-4c0e-92f6-484c93c3ae2f",
+                 "name":  "client service Prod",
+                 "description":  "Client service prod collection with one-time interactive bootstrap and one-shot folder execution using refresh token.",
+                 "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+                 "_exporter_id":  "52575760",
+                 "_collection_link":  "https://go.postman.co/collection/52575760-8dfc7a8f-8a83-4c0e-92f6-484c93c3ae2f?source=collection_link"
+             },
+    "item":  [
+                 {
+                     "name":  "bootstrap refresh token (agent 1, interactive PKCE)",
+                     "description":  "OVERVIEW\nInteractive bootstrap for bootstrap refresh token (agent 1, interactive PKCE).\n1) Send once to generate authUrlAgent1.\n2) Open URL, login as target account (prompt=login forces re-auth).\n3) Copy code from callback into authCodeAgent1.\n4) Send again to store refreshToken.",
+                     "event":  [
+                                   {
+                                       "listen":  "prerequest",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "var clientId = pm.environment.get(\u0027cognitoClientId\u0027);",
+                                                                   "var cognitoUrl = pm.environment.get(\u0027cognitoUrl\u0027);",
+                                                                   "var redirectUri = pm.environment.get(\u0027redirectUri\u0027);",
+                                                                   "var scope = pm.environment.get(\u0027cognitoScope\u0027) || \u0027openid profile email\u0027;",
+                                                                   "var loginHint = pm.environment.get(\u0027agent1LoginHint\u0027) || \u0027\u0027;",
+                                                                   "if (!clientId || !cognitoUrl || !redirectUri) {",
+                                                                   "  throw new Error(\u0027Missing required env vars. Need cognitoClientId, cognitoUrl, redirectUri.\u0027);",
+                                                                   "}",
+                                                                   "function base64UrlEncodeWordArray(wordArray) {",
+                                                                   "  var b64 = CryptoJS.enc.Base64.stringify(wordArray);",
+                                                                   "  b64 = b64.split(\u0027+\u0027).join(\u0027-\u0027).split(\u0027/\u0027).join(\u0027_\u0027);",
+                                                                   "  return b64.replace(/=+$/, \u0027\u0027);",
+                                                                   "}",
+                                                                   "function randomVerifier(length) {",
+                                                                   "  var chars = \u0027ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~\u0027;",
+                                                                   "  var out = \u0027\u0027;",
+                                                                   "  for (var i = 0; i \u003c length; i++) { out += chars.charAt(Math.floor(Math.random() * chars.length)); }",
+                                                                   "  return out;",
+                                                                   "}",
+                                                                   "var verifier = pm.environment.get(\u0027pkceVerifierAgent1\u0027);",
+                                                                   "if (!verifier) { verifier = randomVerifier(96); pm.environment.set(\u0027pkceVerifierAgent1\u0027, verifier); }",
+                                                                   "var challenge = base64UrlEncodeWordArray(CryptoJS.SHA256(verifier));",
+                                                                   "pm.environment.set(\u0027pkceChallengeAgent1\u0027, challenge);",
+                                                                   "var authUrl = cognitoUrl + \u0027/oauth2/authorize\u0027 +",
+                                                                   "  \u0027?response_type=code\u0027 +",
+                                                                   "  \u0027\u0026client_id=\u0027 + encodeURIComponent(clientId) +",
+                                                                   "  \u0027\u0026redirect_uri=\u0027 + encodeURIComponent(redirectUri) +",
+                                                                   "  \u0027\u0026scope=\u0027 + encodeURIComponent(scope) +",
+                                                                   "  \u0027&prompt=login&max_age=0\u0027 +",
+                                                                   "  (loginHint ? (\u0027\u0026login_hint=\u0027 + encodeURIComponent(loginHint)) : \u0027\u0027) +",
+                                                                   "  \u0027\u0026code_challenge_method=S256\u0027 +",
+                                                                   "  \u0027\u0026code_challenge=\u0027 + encodeURIComponent(challenge);",
+                                                                   "pm.environment.set(\u0027authUrlAgent1\u0027, authUrl);",
+                                                                   "console.log(\u0027PKCE authorize URL (bootstrap refresh token (agent 1, interactive PKCE)):\u0027, authUrl);",
+                                                                   "if (!pm.environment.get(\u0027authCodeAgent1\u0027)) {",
+                                                                   "  if (pm.execution \u0026\u0026 pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                                                                   "}"
+                                                               ]
+                                                  }
+                                   },
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                   "var json = pm.response.json();",
+                                                                   "pm.expect(json.access_token).to.be.a(\u0027string\u0027).and.not.empty;",
+                                                                   "pm.expect(json.refresh_token).to.be.a(\u0027string\u0027).and.not.empty;",
+                                                                   "pm.environment.set(\u0027refreshToken\u0027, json.refresh_token);",
+                                                                   "pm.environment.set(\u0027token\u0027, json.access_token);",
+                                                                   "if (\u0027token\u0027 === \u0027token\u0027) { pm.collectionVariables.set(\u0027token\u0027, json.access_token); }",
+                                                                   "pm.environment.unset(\u0027authCodeAgent1\u0027);",
+                                                                   "console.log(\u0027Bootstrap complete for bootstrap refresh token (agent 1, interactive PKCE); saved refreshToken\u0027);"
+                                                               ]
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "auth":  {
+                                                  "type":  "noauth"
+                                              },
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/x-www-form-urlencoded"
+                                                    }
+                                                ],
+                                     "body":  {
+                                                  "mode":  "urlencoded",
+                                                  "urlencoded":  [
+                                                                     {
+                                                                         "key":  "grant_type",
+                                                                         "value":  "authorization_code",
+                                                                         "type":  "text"
+                                                                     },
+                                                                     {
+                                                                         "key":  "client_id",
+                                                                         "value":  "{{cognitoClientId}}",
+                                                                         "type":  "text"
+                                                                     },
+                                                                     {
+                                                                         "key":  "code",
+                                                                         "value":  "{{authCodeAgent1}}",
+                                                                         "type":  "text"
+                                                                     },
+                                                                     {
+                                                                         "key":  "redirect_uri",
+                                                                         "value":  "{{redirectUri}}",
+                                                                         "type":  "text"
+                                                                     },
+                                                                     {
+                                                                         "key":  "code_verifier",
+                                                                         "value":  "{{pkceVerifierAgent1}}",
+                                                                         "type":  "text"
+                                                                     }
+                                                                 ]
+                                              },
+                                     "url":  {
+                                                 "raw":  "{{cognitoUrl}}/oauth2/token",
+                                                 "host":  [
+                                                              "{{cognitoUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "oauth2",
+                                                              "token"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "bootstrap refresh token (agent 2, interactive PKCE)",
+                     "description":  "OVERVIEW\nInteractive bootstrap for bootstrap refresh token (agent 2, interactive PKCE).\n1) Send once to generate authUrlAgent2.\n2) Open URL, login as target account (prompt=login forces re-auth).\n3) Copy code from callback into authCodeAgent2.\n4) Send again to store refreshTokenAgent2.",
+                     "event":  [
+                                   {
+                                       "listen":  "prerequest",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "var clientId = pm.environment.get(\u0027cognitoClientId\u0027);",
+                                                                   "var cognitoUrl = pm.environment.get(\u0027cognitoUrl\u0027);",
+                                                                   "var redirectUri = pm.environment.get(\u0027redirectUri\u0027);",
+                                                                   "var scope = pm.environment.get(\u0027cognitoScope\u0027) || \u0027openid profile email\u0027;",
+                                                                   "var loginHint = pm.environment.get(\u0027agent2LoginHint\u0027) || \u0027\u0027;",
+                                                                   "if (!clientId || !cognitoUrl || !redirectUri) {",
+                                                                   "  throw new Error(\u0027Missing required env vars. Need cognitoClientId, cognitoUrl, redirectUri.\u0027);",
+                                                                   "}",
+                                                                   "function base64UrlEncodeWordArray(wordArray) {",
+                                                                   "  var b64 = CryptoJS.enc.Base64.stringify(wordArray);",
+                                                                   "  b64 = b64.split(\u0027+\u0027).join(\u0027-\u0027).split(\u0027/\u0027).join(\u0027_\u0027);",
+                                                                   "  return b64.replace(/=+$/, \u0027\u0027);",
+                                                                   "}",
+                                                                   "function randomVerifier(length) {",
+                                                                   "  var chars = \u0027ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~\u0027;",
+                                                                   "  var out = \u0027\u0027;",
+                                                                   "  for (var i = 0; i \u003c length; i++) { out += chars.charAt(Math.floor(Math.random() * chars.length)); }",
+                                                                   "  return out;",
+                                                                   "}",
+                                                                   "var verifier = pm.environment.get(\u0027pkceVerifierAgent2\u0027);",
+                                                                   "if (!verifier) { verifier = randomVerifier(96); pm.environment.set(\u0027pkceVerifierAgent2\u0027, verifier); }",
+                                                                   "var challenge = base64UrlEncodeWordArray(CryptoJS.SHA256(verifier));",
+                                                                   "pm.environment.set(\u0027pkceChallengeAgent2\u0027, challenge);",
+                                                                   "var authUrl = cognitoUrl + \u0027/oauth2/authorize\u0027 +",
+                                                                   "  \u0027?response_type=code\u0027 +",
+                                                                   "  \u0027\u0026client_id=\u0027 + encodeURIComponent(clientId) +",
+                                                                   "  \u0027\u0026redirect_uri=\u0027 + encodeURIComponent(redirectUri) +",
+                                                                   "  \u0027\u0026scope=\u0027 + encodeURIComponent(scope) +",
+                                                                   "  \u0027&prompt=login&max_age=0\u0027 +",
+                                                                   "  (loginHint ? (\u0027\u0026login_hint=\u0027 + encodeURIComponent(loginHint)) : \u0027\u0027) +",
+                                                                   "  \u0027\u0026code_challenge_method=S256\u0027 +",
+                                                                   "  \u0027\u0026code_challenge=\u0027 + encodeURIComponent(challenge);",
+                                                                   "pm.environment.set(\u0027authUrlAgent2\u0027, authUrl);",
+                                                                   "console.log(\u0027PKCE authorize URL (bootstrap refresh token (agent 2, interactive PKCE)):\u0027, authUrl);",
+                                                                   "if (!pm.environment.get(\u0027authCodeAgent2\u0027)) {",
+                                                                   "  if (pm.execution \u0026\u0026 pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                                                                   "}"
+                                                               ]
+                                                  }
+                                   },
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                   "var json = pm.response.json();",
+                                                                   "pm.expect(json.access_token).to.be.a(\u0027string\u0027).and.not.empty;",
+                                                                   "pm.expect(json.refresh_token).to.be.a(\u0027string\u0027).and.not.empty;",
+                                                                   "pm.environment.set(\u0027refreshTokenAgent2\u0027, json.refresh_token);",
+                                                                   "pm.environment.set(\u0027token\u0027, json.access_token);",
+                                                                   "if (\u0027token\u0027 === \u0027token\u0027) { pm.collectionVariables.set(\u0027token\u0027, json.access_token); }",
+                                                                   "pm.environment.unset(\u0027authCodeAgent2\u0027);",
+                                                                   "console.log(\u0027Bootstrap complete for bootstrap refresh token (agent 2, interactive PKCE); saved refreshTokenAgent2\u0027);"
+                                                               ]
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "auth":  {
+                                                  "type":  "noauth"
+                                              },
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/x-www-form-urlencoded"
+                                                    }
+                                                ],
+                                     "body":  {
+                                                  "mode":  "urlencoded",
+                                                  "urlencoded":  [
+                                                                     {
+                                                                         "key":  "grant_type",
+                                                                         "value":  "authorization_code",
+                                                                         "type":  "text"
+                                                                     },
+                                                                     {
+                                                                         "key":  "client_id",
+                                                                         "value":  "{{cognitoClientId}}",
+                                                                         "type":  "text"
+                                                                     },
+                                                                     {
+                                                                         "key":  "code",
+                                                                         "value":  "{{authCodeAgent2}}",
+                                                                         "type":  "text"
+                                                                     },
+                                                                     {
+                                                                         "key":  "redirect_uri",
+                                                                         "value":  "{{redirectUri}}",
+                                                                         "type":  "text"
+                                                                     },
+                                                                     {
+                                                                         "key":  "code_verifier",
+                                                                         "value":  "{{pkceVerifierAgent2}}",
+                                                                         "type":  "text"
+                                                                     }
+                                                                 ]
+                                              },
+                                     "url":  {
+                                                 "raw":  "{{cognitoUrl}}/oauth2/token",
+                                                 "host":  [
+                                                              "{{cognitoUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "oauth2",
+                                                              "token"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "bootstrap refresh token (admin, interactive PKCE)",
+                     "description":  "OVERVIEW\nInteractive bootstrap for bootstrap refresh token (admin, interactive PKCE).\n1) Send once to generate authUrlAdmin.\n2) Open URL, login as target account (prompt=login forces re-auth).\n3) Copy code from callback into authCodeAdmin.\n4) Send again to store refreshTokenAdmin.",
+                     "event":  [
+                                   {
+                                       "listen":  "prerequest",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "var clientId = pm.environment.get(\u0027cognitoClientId\u0027);",
+                                                                   "var cognitoUrl = pm.environment.get(\u0027cognitoUrl\u0027);",
+                                                                   "var redirectUri = pm.environment.get(\u0027redirectUri\u0027);",
+                                                                   "var scope = pm.environment.get(\u0027cognitoScope\u0027) || \u0027openid profile email\u0027;",
+                                                                   "var loginHint = pm.environment.get(\u0027adminLoginHint\u0027) || \u0027\u0027;",
+                                                                   "if (!clientId || !cognitoUrl || !redirectUri) {",
+                                                                   "  throw new Error(\u0027Missing required env vars. Need cognitoClientId, cognitoUrl, redirectUri.\u0027);",
+                                                                   "}",
+                                                                   "function base64UrlEncodeWordArray(wordArray) {",
+                                                                   "  var b64 = CryptoJS.enc.Base64.stringify(wordArray);",
+                                                                   "  b64 = b64.split(\u0027+\u0027).join(\u0027-\u0027).split(\u0027/\u0027).join(\u0027_\u0027);",
+                                                                   "  return b64.replace(/=+$/, \u0027\u0027);",
+                                                                   "}",
+                                                                   "function randomVerifier(length) {",
+                                                                   "  var chars = \u0027ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~\u0027;",
+                                                                   "  var out = \u0027\u0027;",
+                                                                   "  for (var i = 0; i \u003c length; i++) { out += chars.charAt(Math.floor(Math.random() * chars.length)); }",
+                                                                   "  return out;",
+                                                                   "}",
+                                                                   "var verifier = pm.environment.get(\u0027pkceVerifierAdmin\u0027);",
+                                                                   "if (!verifier) { verifier = randomVerifier(96); pm.environment.set(\u0027pkceVerifierAdmin\u0027, verifier); }",
+                                                                   "var challenge = base64UrlEncodeWordArray(CryptoJS.SHA256(verifier));",
+                                                                   "pm.environment.set(\u0027pkceChallengeAdmin\u0027, challenge);",
+                                                                   "var authUrl = cognitoUrl + \u0027/oauth2/authorize\u0027 +",
+                                                                   "  \u0027?response_type=code\u0027 +",
+                                                                   "  \u0027\u0026client_id=\u0027 + encodeURIComponent(clientId) +",
+                                                                   "  \u0027\u0026redirect_uri=\u0027 + encodeURIComponent(redirectUri) +",
+                                                                   "  \u0027\u0026scope=\u0027 + encodeURIComponent(scope) +",
+                                                                   "  \u0027&prompt=login&max_age=0\u0027 +",
+                                                                   "  (loginHint ? (\u0027\u0026login_hint=\u0027 + encodeURIComponent(loginHint)) : \u0027\u0027) +",
+                                                                   "  \u0027\u0026code_challenge_method=S256\u0027 +",
+                                                                   "  \u0027\u0026code_challenge=\u0027 + encodeURIComponent(challenge);",
+                                                                   "pm.environment.set(\u0027authUrlAdmin\u0027, authUrl);",
+                                                                   "console.log(\u0027PKCE authorize URL (bootstrap refresh token (admin, interactive PKCE)):\u0027, authUrl);",
+                                                                   "if (!pm.environment.get(\u0027authCodeAdmin\u0027)) {",
+                                                                   "  if (pm.execution \u0026\u0026 pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                                                                   "}"
+                                                               ]
+                                                  }
+                                   },
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                   "var json = pm.response.json();",
+                                                                   "pm.expect(json.access_token).to.be.a(\u0027string\u0027).and.not.empty;",
+                                                                   "pm.expect(json.refresh_token).to.be.a(\u0027string\u0027).and.not.empty;",
+                                                                   "pm.environment.set(\u0027refreshTokenAdmin\u0027, json.refresh_token);",
+                                                                   "pm.environment.set(\u0027adminToken\u0027, json.access_token);",
+                                                                   "if (\u0027adminToken\u0027 === \u0027token\u0027) { pm.collectionVariables.set(\u0027token\u0027, json.access_token); }",
+                                                                   "pm.environment.unset(\u0027authCodeAdmin\u0027);",
+                                                                   "console.log(\u0027Bootstrap complete for bootstrap refresh token (admin, interactive PKCE); saved refreshTokenAdmin\u0027);"
+                                                               ]
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "auth":  {
+                                                  "type":  "noauth"
+                                              },
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/x-www-form-urlencoded"
+                                                    }
+                                                ],
+                                     "body":  {
+                                                  "mode":  "urlencoded",
+                                                  "urlencoded":  [
+                                                                     {
+                                                                         "key":  "grant_type",
+                                                                         "value":  "authorization_code",
+                                                                         "type":  "text"
+                                                                     },
+                                                                     {
+                                                                         "key":  "client_id",
+                                                                         "value":  "{{cognitoClientId}}",
+                                                                         "type":  "text"
+                                                                     },
+                                                                     {
+                                                                         "key":  "code",
+                                                                         "value":  "{{authCodeAdmin}}",
+                                                                         "type":  "text"
+                                                                     },
+                                                                     {
+                                                                         "key":  "redirect_uri",
+                                                                         "value":  "{{redirectUri}}",
+                                                                         "type":  "text"
+                                                                     },
+                                                                     {
+                                                                         "key":  "code_verifier",
+                                                                         "value":  "{{pkceVerifierAdmin}}",
+                                                                         "type":  "text"
+                                                                     }
+                                                                 ]
+                                              },
+                                     "url":  {
+                                                 "raw":  "{{cognitoUrl}}/oauth2/token",
+                                                 "host":  [
+                                                              "{{cognitoUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "oauth2",
+                                                              "token"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "Client API requests (run in 1 shot)",
+                     "description":  "OVERVIEW\nRun this folder in one shot.\nStep 1 in folder refreshes access token (get agent token from refresh token).\nThen all Client API requests run using collection bearer token {{token}}.\nIf step 1 fails with missing refreshToken, run the bootstrap request once first.",
+                     "item":  [
+                                  {
+                                      "name":  "get agent token (from refresh token)",
+                                      "event":  [
+                                                    {
+                                                        "listen":  "prerequest",
+                                                        "script":  {
+                                                                       "type":  "text/javascript",
+                                                                       "exec":  [
+                                                                                    "var clientId = pm.environment.get(\u0027cognitoClientId\u0027);",
+                                                                                    "var cognitoUrl = pm.environment.get(\u0027cognitoUrl\u0027);",
+                                                                                    "var refreshToken = pm.environment.get(\u0027refreshToken\u0027);",
+                                                                                    "var ttlDays = parseInt(pm.environment.get(\u0027refreshTokenTtlDays\u0027) || \u002730\u0027, 10);",
+                                                                                    "if (!clientId || !cognitoUrl) {",
+                                                                                    "  throw new Error(\u0027Missing required env vars. Need cognitoClientId and cognitoUrl.\u0027);",
+                                                                                    "}",
+                                                                                    "if (!refreshToken) {",
+                                                                                    "  throw new Error(\u0027Missing refreshToken. Run bootstrap refresh token (interactive PKCE) once first.\u0027);",
+                                                                                    "}",
+                                                                                    "var issuedAt = pm.environment.get(\u0027refreshTokenIssuedAt\u0027);",
+                                                                                    "if (!issuedAt) {",
+                                                                                    "  issuedAt = new Date().toISOString();",
+                                                                                    "  pm.environment.set(\u0027refreshTokenIssuedAt\u0027, issuedAt);",
+                                                                                    "}",
+                                                                                    "var expiresAt = new Date(new Date(issuedAt).getTime() + ttlDays * 24 * 60 * 60 * 1000).toISOString();",
+                                                                                    "pm.environment.set(\u0027refreshTokenExpiresAt\u0027, expiresAt);",
+                                                                                    "console.log(\u0027Using refresh token. Assumed expiry:\u0027, expiresAt, \u0027(TTL days:\u0027, ttlDays + \u0027)\u0027);"
+                                                                                ]
+                                                                   }
+                                                    },
+                                                    {
+                                                        "listen":  "test",
+                                                        "script":  {
+                                                                       "type":  "text/javascript",
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                                    "var json = pm.response.json();",
+                                                                                    "pm.expect(json.access_token).to.be.a(\u0027string\u0027).and.not.empty;",
+                                                                                    "pm.collectionVariables.set(\u0027token\u0027, json.access_token);",
+                                                                                    "pm.environment.set(\u0027token\u0027, json.access_token);",
+                                                                                    "if (json.refresh_token) {",
+                                                                                    "  pm.environment.set(\u0027refreshToken\u0027, json.refresh_token);",
+                                                                                    "  var nowIso = new Date().toISOString();",
+                                                                                    "  var ttlDays = parseInt(pm.environment.get(\u0027refreshTokenTtlDays\u0027) || \u002730\u0027, 10);",
+                                                                                    "  var expIso = new Date(Date.now() + ttlDays * 24 * 60 * 60 * 1000).toISOString();",
+                                                                                    "  pm.environment.set(\u0027refreshTokenIssuedAt\u0027, nowIso);",
+                                                                                    "  pm.environment.set(\u0027refreshTokenExpiresAt\u0027, expIso);",
+                                                                                    "  console.log(\u0027Refresh token rotated. New assumed expiry:\u0027, expIso);",
+                                                                                    "} else {",
+                                                                                    "  console.log(\u0027No new refresh token returned; existing refresh token expiry does not reset by usage.\u0027);",
+                                                                                    "}"
+                                                                                ]
+                                                                   }
+                                                    }
+                                                ],
+                                      "request":  {
+                                                      "auth":  {
+                                                                   "type":  "noauth"
+                                                               },
+                                                      "method":  "POST",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/x-www-form-urlencoded"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "mode":  "urlencoded",
+                                                                   "urlencoded":  [
+                                                                                      {
+                                                                                          "key":  "grant_type",
+                                                                                          "value":  "refresh_token",
+                                                                                          "type":  "text"
+                                                                                      },
+                                                                                      {
+                                                                                          "key":  "client_id",
+                                                                                          "value":  "{{cognitoClientId}}",
+                                                                                          "type":  "text"
+                                                                                      },
+                                                                                      {
+                                                                                          "key":  "refresh_token",
+                                                                                          "value":  "{{refreshToken}}",
+                                                                                          "type":  "text"
+                                                                                      }
+                                                                                  ]
+                                                               },
+                                                      "url":  {
+                                                                  "raw":  "{{cognitoUrl}}/oauth2/token",
+                                                                  "host":  [
+                                                                               "{{cognitoUrl}}"
+                                                                           ],
+                                                                  "path":  [
+                                                                               "oauth2",
+                                                                               "token"
+                                                                           ]
+                                                              }
+                                                  },
+                                      "response":  [
+
+                                                   ],
+                                      "description":  "OVERVIEW\nUses refresh_token grant to get a fresh access token non-interactively.\nRequires: cognitoClientId, cognitoUrl, refreshToken.\nBehavior: saves access token to token; logs assumed refresh-token expiry in Postman Console.\nImportant: using refresh token does not reset expiry unless Cognito rotates and returns a new refresh_token."
+                                  },
+                                  {
+                                      "name":  "agent create client 1",
+                                      "event":  [
+                                                    {
+                                                        "listen":  "test",
+                                                        "script":  {
+                                                                       "type":  "text/javascript",
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027status is 201\u0027, function () { pm.response.to.have.status(201); });",
+                                                                                    "var json = pm.response.json();",
+                                                                                    "pm.expect(json.clientId).to.be.a(\u0027number\u0027);",
+                                                                                    "pm.environment.set(\u0027clientId1\u0027, String(json.clientId));"
+                                                                                ]
+                                                                   }
+                                                    }
+                                                ],
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "mode":  "raw",
+                                                                   "raw":  "{\n  \"firstName\": \"Jane\",\n  \"lastName\": \"Doe\",\n  \"dateOfBirth\": \"1995-02-10\",\n  \"gender\": \"Female\",\n  \"email\": \"jane.doe+1@example.com\",\n  \"phone\": \"+65 91234567\",\n  \"address\": \"1 Market Street\",\n  \"city\": \"Singapore\",\n  \"state\": \"Central\",\n  \"country\": \"Singapore\",\n  \"postalCode\": \"048946\"\n}"
+                                                               },
+                                                      "url":  {
+                                                                  "raw":  "{{baseUrl}}/api/v1/clients",
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "v1",
+                                                                               "clients"
+                                                                           ]
+                                                              }
+                                                  },
+                                      "response":  [
+
+                                                   ]
+                                  },
+                                  {
+                                      "name":  "agent create client 2",
+                                      "event":  [
+                                                    {
+                                                        "listen":  "test",
+                                                        "script":  {
+                                                                       "type":  "text/javascript",
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027status is 201\u0027, function () { pm.response.to.have.status(201); });",
+                                                                                    "var json = pm.response.json();",
+                                                                                    "pm.expect(json.clientId).to.be.a(\u0027number\u0027);",
+                                                                                    "pm.environment.set(\u0027clientId2\u0027, String(json.clientId));"
+                                                                                ]
+                                                                   }
+                                                    }
+                                                ],
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "mode":  "raw",
+                                                                   "raw":  "{\n  \"firstName\": \"John\",\n  \"lastName\": \"Smith\",\n  \"dateOfBirth\": \"1992-06-11\",\n  \"gender\": \"Male\",\n  \"email\": \"john.smith+2@example.com\",\n  \"phone\": \"+65 92345678\",\n  \"address\": \"2 Marina Boulevard\",\n  \"city\": \"Singapore\",\n  \"state\": \"Central\",\n  \"country\": \"Singapore\",\n  \"postalCode\": \"018987\"\n}"
+                                                               },
+                                                      "url":  {
+                                                                  "raw":  "{{baseUrl}}/api/v1/clients",
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "v1",
+                                                                               "clients"
+                                                                           ]
+                                                              }
+                                                  },
+                                      "response":  [
+
+                                                   ]
+                                  },
+                                  {
+                                      "name":  "list my clients (agent 1)",
+                                      "event":  [
+                                                    {
+                                                        "listen":  "test",
+                                                        "script":  {
+                                                                       "type":  "text/javascript",
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                                    "var json = pm.response.json();",
+                                                                                    "pm.test(\u0027response is an array\u0027, function () { pm.expect(json).to.be.an(\u0027array\u0027); });",
+                                                                                    "var ids = json.map(function (client) { return String(client.clientId); });",
+                                                                                    "pm.test(\u0027contains clientId1\u0027, function () { pm.expect(ids).to.include(String(pm.environment.get(\u0027clientId1\u0027))); });",
+                                                                                    "pm.test(\u0027contains clientId2\u0027, function () { pm.expect(ids).to.include(String(pm.environment.get(\u0027clientId2\u0027))); });"
+                                                                                ]
+                                                                   }
+                                                    }
+                                                ],
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "header":  [
+
+                                                                 ],
+                                                      "url":  {
+                                                                  "raw":  "{{baseUrl}}/api/v1/clients",
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "v1",
+                                                                               "clients"
+                                                                           ]
+                                                              }
+                                                  },
+                                      "response":  [
+
+                                                   ]
+                                  },
+                                  {
+                                      "name":  "get client 1",
+                                      "event":  [
+                                                    {
+                                                        "listen":  "test",
+                                                        "script":  {
+                                                                       "type":  "text/javascript",
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });"
+                                                                                ]
+                                                                   }
+                                                    }
+                                                ],
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "header":  [
+
+                                                                 ],
+                                                      "url":  {
+                                                                  "raw":  "{{baseUrl}}/api/v1/clients/{{clientId1}}",
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "v1",
+                                                                               "clients",
+                                                                               "{{clientId1}}"
+                                                                           ]
+                                                              }
+                                                  },
+                                      "response":  [
+
+                                                   ]
+                                  },
+                                  {
+                                      "name":  "update client 1",
+                                      "event":  [
+                                                    {
+                                                        "listen":  "test",
+                                                        "script":  {
+                                                                       "type":  "text/javascript",
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });"
+                                                                                ]
+                                                                   }
+                                                    }
+                                                ],
+                                      "request":  {
+                                                      "method":  "PATCH",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "mode":  "raw",
+                                                                   "raw":  "{\n  \"phone\": \"+6591234568\",\n  \"postalCode\": \"018989\"\n}"
+                                                               },
+                                                      "url":  {
+                                                                  "raw":  "{{baseUrl}}/api/v1/clients/{{clientId1}}",
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "v1",
+                                                                               "clients",
+                                                                               "{{clientId1}}"
+                                                                           ]
+                                                              }
+                                                  },
+                                      "response":  [
+
+                                                   ]
+                                  },
+                                  {
+                                      "name":  "delete client 1",
+                                      "event":  [
+                                                    {
+                                                        "listen":  "test",
+                                                        "script":  {
+                                                                       "type":  "text/javascript",
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                                    "var json = pm.response.json();",
+                                                                                    "pm.expect(json.deleted).to.eql(true);"
+                                                                                ]
+                                                                   }
+                                                    }
+                                                ],
+                                      "request":  {
+                                                      "method":  "DELETE",
+                                                      "header":  [
+
+                                                                 ],
+                                                      "url":  {
+                                                                  "raw":  "{{baseUrl}}/api/v1/clients/{{clientId1}}",
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "v1",
+                                                                               "clients",
+                                                                               "{{clientId1}}"
+                                                                           ]
+                                                              }
+                                                  },
+                                      "response":  [
+
+                                                   ]
+                                  },
+                                  {
+                                      "name":  "verification status client 2",
+                                      "event":  [
+                                                    {
+                                                        "listen":  "test",
+                                                        "script":  {
+                                                                       "type":  "text/javascript",
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                                    "var json = pm.response.json();",
+                                                                                    "pm.expect(json.verificationStatus).to.eql(\u0027VERIFIED\u0027);"
+                                                                                ]
+                                                                   }
+                                                    }
+                                                ],
+                                      "request":  {
+                                                      "method":  "PATCH",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "mode":  "raw",
+                                                                   "raw":  "{\n  \"verificationStatus\": \"VERIFIED\"\n}"
+                                                               },
+                                                      "url":  {
+                                                                  "raw":  "{{baseUrl}}/api/v1/clients/{{clientId2}}/verify",
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "v1",
+                                                                               "clients",
+                                                                               "{{clientId2}}",
+                                                                               "verify"
+                                                                           ]
+                                                              }
+                                                  },
+                                      "response":  [
+
+                                                   ]
+                                  },
+                                  {
+                                      "name":  "get agent 2 token (from refresh token)",
+                                      "description":  "Same refresh-token flow as agent 1, but for agent 2 identity.",
+                                      "event":  [
+                                                    {
+                                                        "listen":  "prerequest",
+                                                        "script":  {
+                                                                       "type":  "text/javascript",
+                                                                       "exec":  [
+                                                                                    "var clientId = pm.environment.get(\u0027cognitoClientId\u0027);",
+                                                                                    "var cognitoUrl = pm.environment.get(\u0027cognitoUrl\u0027);",
+                                                                                    "var refreshToken = pm.environment.get(\u0027refreshTokenAgent2\u0027);",
+                                                                                    "if (!clientId || !cognitoUrl) { throw new Error(\u0027Missing required env vars. Need cognitoClientId and cognitoUrl.\u0027); }",
+                                                                                    "if (!refreshToken) { throw new Error(\u0027Missing refreshTokenAgent2. Bootstrap agent 2 once interactively first.\u0027); }"
+                                                                                ]
+                                                                   }
+                                                    },
+                                                    {
+                                                        "listen":  "test",
+                                                        "script":  {
+                                                                       "type":  "text/javascript",
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                                    "var json = pm.response.json();",
+                                                                                    "pm.expect(json.access_token).to.be.a(\u0027string\u0027).and.not.empty;",
+                                                                                    "pm.environment.set(\u0027token\u0027, json.access_token);",
+                                                                                    "pm.collectionVariables.set(\u0027token\u0027, json.access_token);",
+                                                                                    "if (json.refresh_token) { pm.environment.set(\u0027refreshTokenAgent2\u0027, json.refresh_token); }"
+                                                                                ]
+                                                                   }
+                                                    }
+                                                ],
+                                      "request":  {
+                                                      "auth":  {
+                                                                   "type":  "noauth"
+                                                               },
+                                                      "method":  "POST",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/x-www-form-urlencoded"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "mode":  "urlencoded",
+                                                                   "urlencoded":  [
+                                                                                      {
+                                                                                          "key":  "grant_type",
+                                                                                          "value":  "refresh_token",
+                                                                                          "type":  "text"
+                                                                                      },
+                                                                                      {
+                                                                                          "key":  "client_id",
+                                                                                          "value":  "{{cognitoClientId}}",
+                                                                                          "type":  "text"
+                                                                                      },
+                                                                                      {
+                                                                                          "key":  "refresh_token",
+                                                                                          "value":  "{{refreshTokenAgent2}}",
+                                                                                          "type":  "text"
+                                                                                      }
+                                                                                  ]
+                                                               },
+                                                      "url":  {
+                                                                  "raw":  "{{cognitoUrl}}/oauth2/token",
+                                                                  "host":  [
+                                                                               "{{cognitoUrl}}"
+                                                                           ],
+                                                                  "path":  [
+                                                                               "oauth2",
+                                                                               "token"
+                                                                           ]
+                                                              }
+                                                  },
+                                      "response":  [
+
+                                                   ]
+                                  },
+                                  {
+                                      "name":  "get admin token (from refresh token)",
+                                      "description":  "Same refresh-token flow for admin identity.",
+                                      "event":  [
+                                                    {
+                                                        "listen":  "prerequest",
+                                                        "script":  {
+                                                                       "type":  "text/javascript",
+                                                                       "exec":  [
+                                                                                    "var clientId = pm.environment.get(\u0027cognitoClientId\u0027);",
+                                                                                    "var cognitoUrl = pm.environment.get(\u0027cognitoUrl\u0027);",
+                                                                                    "var refreshToken = pm.environment.get(\u0027refreshTokenAdmin\u0027);",
+                                                                                    "if (!clientId || !cognitoUrl) { throw new Error(\u0027Missing required env vars. Need cognitoClientId and cognitoUrl.\u0027); }",
+                                                                                    "if (!refreshToken) { throw new Error(\u0027Missing refreshTokenAdmin. Bootstrap admin once interactively first.\u0027); }"
+                                                                                ]
+                                                                   }
+                                                    },
+                                                    {
+                                                        "listen":  "test",
+                                                        "script":  {
+                                                                       "type":  "text/javascript",
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027status is 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                                    "var json = pm.response.json();",
+                                                                                    "pm.expect(json.access_token).to.be.a(\u0027string\u0027).and.not.empty;",
+                                                                                    "pm.environment.set(\u0027adminToken\u0027, json.access_token);",
+                                                                                    "if (json.refresh_token) { pm.environment.set(\u0027refreshTokenAdmin\u0027, json.refresh_token); }"
+                                                                                ]
+                                                                   }
+                                                    }
+                                                ],
+                                      "request":  {
+                                                      "auth":  {
+                                                                   "type":  "noauth"
+                                                               },
+                                                      "method":  "POST",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/x-www-form-urlencoded"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "mode":  "urlencoded",
+                                                                   "urlencoded":  [
+                                                                                      {
+                                                                                          "key":  "grant_type",
+                                                                                          "value":  "refresh_token",
+                                                                                          "type":  "text"
+                                                                                      },
+                                                                                      {
+                                                                                          "key":  "client_id",
+                                                                                          "value":  "{{cognitoClientId}}",
+                                                                                          "type":  "text"
+                                                                                      },
+                                                                                      {
+                                                                                          "key":  "refresh_token",
+                                                                                          "value":  "{{refreshTokenAdmin}}",
+                                                                                          "type":  "text"
+                                                                                      }
+                                                                                  ]
+                                                               },
+                                                      "url":  {
+                                                                  "raw":  "{{cognitoUrl}}/oauth2/token",
+                                                                  "host":  [
+                                                                               "{{cognitoUrl}}"
+                                                                           ],
+                                                                  "path":  [
+                                                                               "oauth2",
+                                                                               "token"
+                                                                           ]
+                                                              }
+                                                  },
+                                      "response":  [
+
+                                                   ]
+                                  },
+                                  {
+                                      "name":  "admin get client 2 forbidden",
+                                      "event":  [
+                                                    {
+                                                        "listen":  "test",
+                                                        "script":  {
+                                                                       "type":  "text/javascript",
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027status is 403\u0027, function () { pm.response.to.have.status(403); });",
+                                                                                    "var json = pm.response.json();",
+                                                                                    "pm.test(\u0027error code is FORBIDDEN\u0027, function () { pm.expect(json.code).to.eql(\u0027FORBIDDEN\u0027); });"
+                                                                                ]
+                                                                   }
+                                                    }
+                                                ],
+                                      "request":  {
+                                                      "auth":  {
+                                                                   "type":  "bearer",
+                                                                   "bearer":  [
+                                                                                  {
+                                                                                      "key":  "token",
+                                                                                      "value":  "{{adminToken}}",
+                                                                                      "type":  "string"
+                                                                                  }
+                                                                              ]
+                                                               },
+                                                      "method":  "GET",
+                                                      "header":  [
+
+                                                                 ],
+                                                      "url":  {
+                                                                  "raw":  "{{baseUrl}}/api/v1/clients/{{clientId2}}",
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "v1",
+                                                                               "clients",
+                                                                               "{{clientId2}}"
+                                                                           ]
+                                                              }
+                                                  },
+                                      "response":  [
+
+                                                   ]
+                                  },
+                                  {
+                                      "name":  "get client 2 as wrong agent",
+                                      "event":  [
+                                                    {
+                                                        "listen":  "test",
+                                                        "script":  {
+                                                                       "type":  "text/javascript",
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027status is 404\u0027, function () { pm.response.to.have.status(404); });",
+                                                                                    "var json = pm.response.json();",
+                                                                                    "pm.test(\u0027error code is NOT_FOUND\u0027, function () { pm.expect(json.code).to.eql(\u0027NOT_FOUND\u0027); });"
+                                                                                ]
+                                                                   }
+                                                    }
+                                                ],
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "header":  [
+
+                                                                 ],
+                                                      "url":  {
+                                                                  "raw":  "{{baseUrl}}/api/v1/clients/{{clientId2}}",
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "v1",
+                                                                               "clients",
+                                                                               "{{clientId2}}"
+                                                                           ]
+                                                              }
+                                                  },
+                                      "response":  [
+
+                                                   ]
+                                  }
+                              ]
+                 }
+             ],
+    "auth":  {
+                 "type":  "bearer",
+                 "bearer":  [
+                                {
+                                    "key":  "token",
+                                    "value":  "{{token}}",
+                                    "type":  "string"
+                                }
+                            ]
+             },
+    "event":  [
+                  {
+                      "listen":  "prerequest",
+                      "script":  {
+                                     "type":  "text/javascript",
+                                     "packages":  {
+
+                                                  },
+                                     "requests":  {
+
+                                                  },
+                                     "exec":  [
+                                                  ""
+                                              ]
+                                 }
+                  },
+                  {
+                      "listen":  "test",
+                      "script":  {
+                                     "type":  "text/javascript",
+                                     "packages":  {
+
+                                                  },
+                                     "requests":  {
+
+                                                  },
+                                     "exec":  [
+                                                  ""
+                                              ]
+                                 }
+                  }
+              ],
+    "variable":  [
+                     {
+                         "key":  "baseUrl",
+                         "value":  "http://localhost:8080"
+                     },
+                     {
+                         "key":  "cognitoUrl",
+                         "value":  "https://itsa-testing-setup-dev.auth.ap-southeast-1.amazoncognito.com"
+                     },
+                     {
+                         "key":  "issuer",
+                         "value":  "http://localhost:9999"
+                     },
+                     {
+                         "key":  "audience",
+                         "value":  "client-service"
+                     },
+                     {
+                         "key":  "agentUser",
+                         "value":  "itsascrooge+agent@gmail.com"
+                     },
+                     {
+                         "key":  "agentGroup",
+                         "value":  "AGENT"
+                     },
+                     {
+                         "key":  "token",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "clientId1",
+                         "value":  "1"
+                     },
+                     {
+                         "key":  "clientId2",
+                         "value":  "2"
+                     },
+                     {
+                         "key":  "agentUser2",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "adminUser",
+                         "value":  "admin-1"
+                     },
+                     {
+                         "key":  "adminGroup",
+                         "value":  "ADMIN"
+                     },
+                     {
+                         "key":  "adminToken",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "cognitoClientId",
+                         "value":  "3qvqmrrhofsfcjom1ct1keutio"
+                     },
+                     {
+                         "key":  "cognitoScope",
+                         "value":  "openid profile email"
+                     },
+                     {
+                         "key":  "redirectUri",
+                         "value":  "http://localhost:5173/auth/callback"
+                     },
+                     {
+                         "key":  "authCode",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "pkceVerifier",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "pkceChallenge",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "authUrl",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "refreshToken",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "refreshTokenTtlDays",
+                         "value":  "30"
+                     },
+                     {
+                         "key":  "refreshTokenIssuedAt",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "refreshTokenExpiresAt",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "refreshTokenAgent2",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "refreshTokenAdmin",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "agent1LoginHint",
+                         "value":  "itsascrooge+agent@gmail.com"
+                     },
+                     {
+                         "key":  "agent2LoginHint",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "adminLoginHint",
+                         "value":  "itsascrooge@gmail.com"
+                     },
+                     {
+                         "key":  "authCodeAgent1",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "authCodeAgent2",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "authCodeAdmin",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "pkceVerifierAgent1",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "pkceVerifierAgent2",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "pkceVerifierAdmin",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "pkceChallengeAgent1",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "pkceChallengeAgent2",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "pkceChallengeAdmin",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "authUrlAgent1",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "authUrlAgent2",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "authUrlAdmin",
+                         "value":  ""
+                     }
+                 ]
+}

@@ -234,10 +234,6 @@ variable "dynamodb_stream_transactions_arn" {
   type        = string
 }
 
-variable "dynamodb_stream_accounts_arn" {
-  description = "DynamoDB Accounts table stream ARN  -  used by Accounts→Anomaly Detection Lambda event source mapping"
-  type        = string
-}
 
 
 # =============================================================================
