@@ -68,6 +68,24 @@ public class TransactionRepository {
                 : Optional.of(fromAttributeMap(response.items().get(0)));
     }
 
+    /**
+     * Exact lookup by composite primary key (partition + sort).
+     * Used by FraudDetectionHandler to merge fields EventBridge may omit from {@code detail}.
+     */
+    public Optional<Transaction> findByTransactionIdAndTimestamp(String transactionId, long timestampEpochMs) {
+        var response = dynamoDbClient.getItem(GetItemRequest.builder()
+                .tableName(tableName)
+                .key(Map.of(
+                        ATTR_ID, AttributeValue.fromS(transactionId),
+                        ATTR_TIMESTAMP, AttributeValue.fromS(String.valueOf(timestampEpochMs))
+                ))
+                .build());
+        if (!response.hasItem() || response.item().isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(fromAttributeMap(response.item()));
+    }
+
     public List<Transaction> findByClientId(String clientId) {
         log.debug("Querying transactions for clientId={}", clientId);
         var response = dynamoDbClient.query(QueryRequest.builder()
