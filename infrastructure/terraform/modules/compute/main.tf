@@ -842,7 +842,9 @@ resource "aws_ecs_task_definition" "account" {
         # Cognito — constructed from user pool ID so account-service can validate JWT tokens
         { name = "COGNITO_ISSUER_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}" },
         { name = "COGNITO_JWKS_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}/.well-known/jwks.json" },
-        { name = "COGNITO_AUDIENCE", value = var.cognito_client_id }
+        { name = "COGNITO_AUDIENCE", value = var.cognito_client_id },
+        # Same as client-service: browser Origin must be listed or CORS returns 403 for SPA calls
+        { name = "CORS_ALLOWED_ORIGINS", value = var.cors_allowed_origins }
       ]
 
       # Sensitive values fetched from Secrets Manager at container start by ECS agent
