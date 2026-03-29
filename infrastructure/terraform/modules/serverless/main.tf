@@ -309,7 +309,7 @@ resource "aws_lambda_function" "logging" {
   role          = var.iam_role_lambda_logging_arn
 
   runtime          = "python3.12"
-  handler          = "index.handler"
+  handler          = "handler.handler"
   filename         = data.archive_file.lambda_placeholder.output_path
   source_code_hash = data.archive_file.lambda_placeholder.output_base64sha256
   publish          = true
