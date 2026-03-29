@@ -73,7 +73,7 @@ public class AccountControllerTest {
         }
         """;
 
-        when(accountService.createAccount(any())).thenReturn(dto);
+        when(accountService.createAccount(any(), any())).thenReturn(dto);
 
         mockMvc.perform(post("/api/accounts")
             .contentType(MediaType.APPLICATION_JSON)
@@ -87,7 +87,7 @@ public class AccountControllerTest {
             .andExpect(jsonPath("$.currency").value("USD"))
             .andExpect(jsonPath("$.branchID").value(1));
 
-        verify(accountService, times(1)).createAccount(any());
+        verify(accountService, times(1)).createAccount(any(), any());
     }
 
     @Test
@@ -107,7 +107,7 @@ public class AccountControllerTest {
             .content(requestBody))
             .andExpect(status().isBadRequest());
 
-        verify(accountService, times(0)).createAccount(any());
+        verify(accountService, times(0)).createAccount(any(), any());
     }
 
     @Test
@@ -129,7 +129,7 @@ public class AccountControllerTest {
         deletedAccount.setCurrency(currency);
         deletedAccount.setBranchID(branchID);
 
-        when(accountService.deleteAccount(eq(accountID))).thenReturn(deletedAccount);
+        when(accountService.deleteAccount(eq(accountID), any())).thenReturn(deletedAccount);
         
 
         mockMvc.perform(delete("/api/accounts/{accountID}", accountID))
@@ -143,19 +143,19 @@ public class AccountControllerTest {
             .andExpect(jsonPath("$.branchID").value(branchID));
 ;
 
-        verify(accountService, times(1)).deleteAccount(eq(accountID));
+        verify(accountService, times(1)).deleteAccount(eq(accountID), any());
     }
 
     @Test
     void deleteAccount_NotFound_ShouldReturnNotFound() throws Exception {
         String accountID = UUID.randomUUID().toString();
 
-        when(accountService.deleteAccount(eq(accountID))).thenThrow(NotFoundException.class);
+        when(accountService.deleteAccount(eq(accountID), any())).thenThrow(NotFoundException.class);
 
         mockMvc.perform(delete("/api/accounts/{accountID}", accountID))
             .andExpect(status().isNotFound());
 
-        verify(accountService, times(1)).deleteAccount(eq(accountID));
+        verify(accountService, times(1)).deleteAccount(eq(accountID), any());
     }
 
 }

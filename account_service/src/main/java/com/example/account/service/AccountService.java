@@ -9,24 +9,27 @@ import com.example.account.dto.AccountRequestDTO;
 import com.example.account.dto.AccountResponseDTO;
 import com.example.account.repository.AccountRepository;
 
-// to do: incorporate logging logic
 @Service
 public class AccountService {
     private AccountRepository accountRepository;
+    private LogPublisher logPublisher;
 
     @Autowired
-    public AccountService(AccountRepository accountRepository) {
+    public AccountService(AccountRepository accountRepository, LogPublisher logPublisher) {
         this.accountRepository = accountRepository;
+        this.logPublisher = logPublisher;
     }
 
-    public AccountResponseDTO createAccount(AccountRequestDTO request) {
-        return accountRepository.createAccount(
-            request.getClientID(), 
-            request.getAccountType(), 
+    public AccountResponseDTO createAccount(AccountRequestDTO request, String agentId) {
+        AccountResponseDTO result = accountRepository.createAccount(
+            request.getClientID(),
+            request.getAccountType(),
             request.getAccountStatus(),
             request.getInitialDeposit(),
             request.getCurrency(),
             request.getBranchID());
+        logPublisher.publish(LogMessage.of("CREATE", result.getClientID(), agentId));
+        return result;
     }
 
     public List<AccountResponseDTO> getAccountByClientID(String clientID) {
@@ -37,9 +40,9 @@ public class AccountService {
         return accountRepository.getAllAccounts();
     }
 
-    public AccountResponseDTO deleteAccount(String accountID) {
+    public AccountResponseDTO deleteAccount(String accountID, String agentId) {
         AccountResponseDTO deletedAccount = accountRepository.deleteAccount(accountID);
+        logPublisher.publish(LogMessage.of("DELETE", deletedAccount.getClientID(), agentId));
         return deletedAccount;
     }
-        
 }
