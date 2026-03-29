@@ -334,6 +334,11 @@ variable "lambda_user_arn" {
   type        = string
 }
 
+variable "lambda_transaction_query_arn" {
+  description = "Transaction Query Lambda function ARN  -  registered as ALB Lambda target group target (path /api/transactions and /api/transactions/*, priority 250)"
+  type        = string
+}
+
 
 # =============================================================================
 # ALB Access Logs

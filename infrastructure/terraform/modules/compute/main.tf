@@ -719,6 +719,76 @@ resource "aws_lambda_permission" "alb_invoke_user" {
   source_arn    = aws_lb_target_group.user_lambda.arn
 }
 
+# Lambda target group for Transaction Query Lambda  -  handles /api/transactions/*
+resource "aws_lb_target_group" "transaction_query_lambda" {
+  name        = "${var.project_name}-${var.environment}-tg-txn"
+  target_type = "lambda"
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-tg-txn"
+    Component = "alb"
+  }
+}
+
+resource "aws_lb_target_group_attachment" "transaction_query" {
+  target_group_arn = aws_lb_target_group.transaction_query_lambda.arn
+  target_id        = var.lambda_transaction_query_arn
+  depends_on       = [aws_lambda_permission.alb_invoke_transaction_query]
+}
+
+resource "aws_lambda_permission" "alb_invoke_transaction_query" {
+  statement_id  = "AllowALBInvokeTransactionQuery"
+  action        = "lambda:InvokeFunction"
+  function_name = var.lambda_transaction_query_arn
+  principal     = "elasticloadbalancing.amazonaws.com"
+  source_arn    = aws_lb_target_group.transaction_query_lambda.arn
+}
+
+# Route /api/transactions and /api/transactions/* to Transaction Query Lambda  -  HTTP (priority 250)
+resource "aws_lb_listener_rule" "transaction_http" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 250
+
+  condition {
+    path_pattern {
+      values = ["/api/transactions", "/api/transactions/*"]
+    }
+  }
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.transaction_query_lambda.arn
+  }
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-alb-rule-transaction-http"
+    Component = "alb"
+  }
+}
+
+# Route /api/transactions and /api/transactions/* to Transaction Query Lambda  -  HTTPS (when domain configured)
+resource "aws_lb_listener_rule" "transaction_https" {
+  count        = var.domain_name != "" ? 1 : 0
+  listener_arn = aws_lb_listener.https[0].arn
+  priority     = 250
+
+  condition {
+    path_pattern {
+      values = ["/api/transactions", "/api/transactions/*"]
+    }
+  }
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.transaction_query_lambda.arn
+  }
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-alb-rule-transaction-https"
+    Component = "alb"
+  }
+}
+
 
 # =============================================================================
 # ECS Task Definitions
