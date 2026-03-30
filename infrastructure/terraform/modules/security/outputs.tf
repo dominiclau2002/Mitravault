@@ -148,4 +148,7 @@ output "iam_role_lambda_email_arn" {
 output "iam_role_lambda_fraud_ai_explainer_arn" {
   description = "IAM role ARN for Fraud AI Explainer Lambda"
   value       = aws_iam_role.lambda_execution_role_fraud_ai_explainer.arn
+output "iam_role_lambda_transaction_query_arn" {
+  description = "ARN of the execution role for Transaction Query Lambda"
+  value       = aws_iam_role.lambda_execution_role_transaction_query.arn
 }

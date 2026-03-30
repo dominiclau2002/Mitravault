@@ -16,6 +16,7 @@ import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -72,6 +73,7 @@ public class FraudDetectionHandler implements RequestHandler<ScheduledEvent, Str
         try {
             // EventBridge stores the detail as Map<String, Object>
             Transaction incoming = parseTransaction(event.getDetail());
+            mergePreservedFieldsFromExistingRow(incoming);
             LOG.info(() -> String.format("FraudDetectionHandler — txId=%s clientId=%s amount=%s",
                     incoming.getTransactionId(), incoming.getClientId(), incoming.getAmount()));
 
@@ -119,6 +121,32 @@ public class FraudDetectionHandler implements RequestHandler<ScheduledEvent, Str
     @SuppressWarnings("unchecked")
     private Transaction parseTransaction(Map<String, Object> detail) {
         return mapper.convertValue(detail, Transaction.class);
+    }
+
+    /**
+     * S3 ingest writes {@code account_id} / {@code agent_id}, then this Lambda does a full
+     * {@code PutItem}. {@code toAttributeMap} omits null optional fields, which would erase
+     * those attributes if EventBridge {@code detail} did not round-trip every property.
+     * Reload the row by composite key and copy over any missing values.
+     */
+    private void mergePreservedFieldsFromExistingRow(Transaction incoming) {
+        if (incoming.getTransactionId() == null || incoming.getTimestamp() == null) {
+            return;
+        }
+        Optional<Transaction> existing = repository.findByTransactionIdAndTimestamp(
+                incoming.getTransactionId(), incoming.getTimestamp());
+        existing.ifPresent(e -> {
+            if (isBlank(incoming.getAccountId()) && !isBlank(e.getAccountId())) {
+                incoming.setAccountId(e.getAccountId());
+            }
+            if (isBlank(incoming.getAgentId()) && !isBlank(e.getAgentId())) {
+                incoming.setAgentId(e.getAgentId());
+            }
+        });
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.isBlank();
     }
 
     /**

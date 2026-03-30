@@ -59,7 +59,8 @@ public class AccountRepository {
         AttributeDefinition.builder().attributeName("accountType").attributeType(ScalarAttributeType.S).build(),
         AttributeDefinition.builder().attributeName("accountStatus").attributeType(ScalarAttributeType.S).build(),
         AttributeDefinition.builder().attributeName("branchID").attributeType(ScalarAttributeType.N).build(),
-        AttributeDefinition.builder().attributeName("openingDate").attributeType(ScalarAttributeType.S).build()
+        AttributeDefinition.builder().attributeName("openingDate").attributeType(ScalarAttributeType.S).build(),
+        AttributeDefinition.builder().attributeName("agentID").attributeType(ScalarAttributeType.S).build()
     );
 
     // Define your GSIs
@@ -92,6 +93,14 @@ public class AccountRepository {
             .indexName("branchID-index")
             .keySchema(
                 KeySchemaElement.builder().attributeName("branchID").keyType(KeyType.HASH).build(),
+                KeySchemaElement.builder().attributeName("openingDate").keyType(KeyType.RANGE).build()
+            )
+            .projection(Projection.builder().projectionType(ProjectionType.ALL).build())
+            .build(),
+        GlobalSecondaryIndex.builder()
+            .indexName("agentID-index")
+            .keySchema(
+                KeySchemaElement.builder().attributeName("agentID").keyType(KeyType.HASH).build(),
                 KeySchemaElement.builder().attributeName("openingDate").keyType(KeyType.RANGE).build()
             )
             .projection(Projection.builder().projectionType(ProjectionType.ALL).build())
@@ -163,8 +172,8 @@ public class AccountRepository {
         return false;
     }
 
-    public AccountResponseDTO createAccount(String clientID, AccountType accountType, 
-        AccountStatus accountStatus, double initialDeposit, Currency currency, int branchID) {
+    public AccountResponseDTO createAccount(String clientID, AccountType accountType,
+        AccountStatus accountStatus, double initialDeposit, Currency currency, int branchID, String agentID) {
         HashMap<String, AttributeValue> itemVals = new HashMap<>();
         UUID uuid = UUID.randomUUID();
         itemVals.put("accountID", AttributeValue.builder().s(uuid.toString()).build());
@@ -175,6 +184,7 @@ public class AccountRepository {
         itemVals.put("initialDeposit", AttributeValue.builder().n(String.valueOf(initialDeposit)).build());
         itemVals.put("currency", AttributeValue.builder().s(currency.toString()).build());
         itemVals.put("branchID", AttributeValue.builder().n(String.valueOf(branchID)).build());
+        itemVals.put("agentID", AttributeValue.builder().s(agentID).build());
 
         PutItemRequest req = PutItemRequest.builder()
             .tableName(TABLE_NAME)
@@ -183,10 +193,11 @@ public class AccountRepository {
         PutItemResponse response = ddb.putItem(req);
         System.out.println(TABLE_NAME + " was successfully updated. The request id is "
                 + response.responseMetadata().requestId());
-                
+
         AccountResponseDTO responseDTO = new AccountResponseDTO();
         responseDTO.setAccountID(uuid.toString());
         responseDTO.setClientID(clientID);
+        responseDTO.setAgentID(agentID);
         responseDTO.setAccountType(accountType);
         responseDTO.setAccountStatus(accountStatus);
         responseDTO.setOpeningDate(LocalDate.now());
@@ -194,7 +205,7 @@ public class AccountRepository {
         responseDTO.setCurrency(currency);
         responseDTO.setBranchID(branchID);
 
-        return responseDTO;        
+        return responseDTO;
     }
 
     private GetItemResponse getItemByPrimaryKey(String primaryKeyVal) {
@@ -264,6 +275,7 @@ public class AccountRepository {
                 AccountResponseDTO account = new AccountResponseDTO();
                 account.setAccountID(item.get("accountID").s());
                 account.setClientID(item.get("clientID").s());
+                account.setAgentID(item.containsKey("agentID") ? item.get("agentID").s() : null);
                 account.setAccountType(AccountHelpers.getAccountType(item.get("accountType").s()));
                 account.setAccountStatus(AccountHelpers.getAccountStatus(item.get("accountStatus").s()));
                 StringBuilder dateStringBuilder = new StringBuilder(item.get("openingDate").s());
@@ -274,7 +286,7 @@ public class AccountRepository {
                 accounts.add(account);
             }
         }
-        
+
         return accounts;
     }
 
@@ -292,10 +304,12 @@ public class AccountRepository {
                     AccountResponseDTO account = new AccountResponseDTO();
                     account.setAccountID(item.get("accountID").s());
                     account.setClientID(item.get("clientID").s());
+                    account.setAgentID(item.containsKey("agentID") ? item.get("agentID").s() : null);
                     account.setAccountType(AccountHelpers.getAccountType(item.get("accountType").s()));
                     account.setAccountStatus(AccountHelpers.getAccountStatus(item.get("accountStatus").s()));
                     StringBuilder dateStringBuilder = new StringBuilder(item.get("openingDate").s());
-                    account.setOpeningDate(LocalDate.parse(dateStringBuilder));                    account.setInitialDeposit(Double.parseDouble(item.get("initialDeposit").n()));
+                    account.setOpeningDate(LocalDate.parse(dateStringBuilder));
+                    account.setInitialDeposit(Double.parseDouble(item.get("initialDeposit").n()));
                     account.setCurrency(AccountHelpers.getCurrency(item.get("currency").s()));
                     account.setBranchID(Integer.parseInt(item.get("branchID").n()));
                     accounts.add(account);
@@ -312,6 +326,7 @@ public class AccountRepository {
                 Map<String, AttributeValue> item = response.item();
                 account.setAccountID(accountID);
                 account.setClientID(item.get("clientID").s());
+                account.setAgentID(item.containsKey("agentID") ? item.get("agentID").s() : null);
                 account.setAccountType(AccountHelpers.getAccountType(item.get("accountType").s()));
                 account.setAccountStatus(AccountHelpers.getAccountStatus(item.get("accountStatus").s()));
                 StringBuilder dateStringBuilder = new StringBuilder(item.get("openingDate").s());

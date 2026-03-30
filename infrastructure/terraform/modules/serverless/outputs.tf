@@ -97,6 +97,11 @@ output "lambda_email_arn" {
   value       = aws_lambda_function.email.arn
 }
 
+output "lambda_transaction_query_arn" {
+  description = "ARN of the Transaction Query Lambda function  -  registered as ALB Lambda target for /api/transactions/*"
+  value       = aws_lambda_function.transaction_query.arn
+}
+
 
 # =============================================================================
 # EventBridge Rules

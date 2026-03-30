@@ -1,0 +1,36 @@
+{
+  "Records": [
+    {
+      "messageId": "059f36b4-87a3-44ab-83d2-661975830a7d",
+      "receiptHandle": "AQEBwJnKyrHigUMZj6reyNurzu84...",
+      "body": "{\"id\":\"550e8400-e29b-41d4-a716-446655440000\",\"crudType\":\"CREATE\",\"changes\":[],\"agentId\":\"agent-cognito-sub-001\",\"clientId\":42,\"eventTimestamp\":\"2026-03-29T10:00:00Z\"}",
+      "attributes": {
+        "ApproximateReceiveCount": "1",
+        "SentTimestamp": "1545082649183",
+        "SenderId": "AIDAIENQZJOLO23YVJ4VO",
+        "ApproximateFirstReceiveTimestamp": "1545082649185"
+      },
+      "messageAttributes": {},
+      "md5OfBody": "098f6bcd4621d373cade4e832627b4f6",
+      "eventSource": "aws:sqs",
+      "eventSourceARN": "arn:aws:sqs:ap-southeast-1:123456789012:itsa-testing-setup-dev-queue-logging",
+      "awsRegion": "ap-southeast-1"
+    },
+    {
+      "messageId": "2e1424d4-f796-459a-8184-9c92662be6da",
+      "receiptHandle": "AQEBwJnKyrHigUMZj6reyNurzu85...",
+      "body": "{\"id\":\"660e8400-e29b-41d4-a716-446655440001\",\"crudType\":\"DELETE\",\"changes\":[],\"agentId\":\"agent-cognito-sub-002\",\"clientId\":\"3fa85f64-5717-4562-b3fc-2c963f66afa6\",\"eventTimestamp\":\"2026-03-29T10:01:00Z\"}",
+      "attributes": {
+        "ApproximateReceiveCount": "1",
+        "SentTimestamp": "1545082650183",
+        "SenderId": "AIDAIENQZJOLO23YVJ4VO",
+        "ApproximateFirstReceiveTimestamp": "1545082650185"
+      },
+      "messageAttributes": {},
+      "md5OfBody": "098f6bcd4621d373cade4e832627b4f7",
+      "eventSource": "aws:sqs",
+      "eventSourceARN": "arn:aws:sqs:ap-southeast-1:123456789012:itsa-testing-setup-dev-queue-logging",
+      "awsRegion": "ap-southeast-1"
+    }
+  ]
+}

@@ -329,6 +329,12 @@ variable "cors_allowed_origins" {
   default     = "http://localhost:5173"
 }
 
+variable "client_service_url" {
+  description = "Full URL of the client service list endpoint used by the Transaction Query Lambda for the /agent route, e.g. http://<alb-dns>/api/v1/clients. Leave empty on first apply; set after ALB DNS is known."
+  type        = string
+  default     = ""
+}
+
 variable "route53_zone_name" {
   description = "Root Route 53 hosted zone name (e.g. itsag1t2.com). Must be one level up from domain_name. Used to look up the zone ID for ACM DNS validation and CloudFront alias records. Leave empty to use domain_name as zone lookup (only valid when domain_name is itself a root domain)."
   type        = string

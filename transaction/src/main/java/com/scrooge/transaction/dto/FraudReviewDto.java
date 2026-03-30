@@ -44,6 +44,7 @@ public class FraudReviewDto {
     public static class PendingResponse {
         private String          id;
         private String          clientId;
+        private String          agentId;
         private TransactionType type;
         private BigDecimal      amount;
         private LocalDate       date;

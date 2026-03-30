@@ -14,6 +14,7 @@ import com.example.account.enums.AccountType;
 import com.example.account.enums.Currency;
 import com.example.account.repository.AccountRepository;
 import com.example.account.service.AccountService;
+import com.example.account.service.LogPublisher;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -28,6 +29,9 @@ class AccountServiceTest {
 
     @Mock
     private AccountRepository accountRepository;
+
+    @Mock
+    private LogPublisher logPublisher;
 
     @InjectMocks
     private AccountService accountService;
@@ -51,6 +55,7 @@ class AccountServiceTest {
         mockResponse = new AccountResponseDTO();
         mockResponse.setAccountID(mockUUID.toString());
         mockResponse.setClientID("client-123");
+        mockResponse.setAgentID("agent-001");
         mockResponse.setAccountType(AccountType.SAVINGS);
         mockResponse.setAccountStatus(AccountStatus.ACTIVE);
         mockResponse.setOpeningDate(LocalDate.now());
@@ -69,14 +74,16 @@ class AccountServiceTest {
             mockRequest.getAccountStatus(),
             mockRequest.getInitialDeposit(),
             mockRequest.getCurrency(),
-            mockRequest.getBranchID()
+            mockRequest.getBranchID(),
+            "agent-001"
         )).thenReturn(mockResponse);
 
-        AccountResponseDTO result = accountService.createAccount(mockRequest);
+        AccountResponseDTO result = accountService.createAccount(mockRequest, "agent-001");
 
         assertNotNull(result);
         assertEquals(mockUUID.toString(), result.getAccountID());
         assertEquals("client-123", result.getClientID());
+        assertEquals("agent-001", result.getAgentID());
         assertEquals(AccountType.SAVINGS, result.getAccountType());
         assertEquals(AccountStatus.ACTIVE, result.getAccountStatus());
         assertEquals(1000.00, result.getInitialDeposit());
@@ -89,8 +96,24 @@ class AccountServiceTest {
             mockRequest.getAccountStatus(),
             mockRequest.getInitialDeposit(),
             mockRequest.getCurrency(),
-            mockRequest.getBranchID()
+            mockRequest.getBranchID(),
+            "agent-001"
         );
+        verify(logPublisher, times(1)).publish(any());
+    }
+
+    @Test
+    void testCreateAccount_PublishesAuditLog() {
+        when(accountRepository.createAccount(any(), any(), any(), anyDouble(), any(), anyInt(), any()))
+            .thenReturn(mockResponse);
+
+        accountService.createAccount(mockRequest, "agent-001");
+
+        verify(logPublisher, times(1)).publish(argThat(msg ->
+            "CREATE".equals(msg.crudType())
+            && "client-123".equals(msg.clientId())
+            && "agent-001".equals(msg.agentId())
+        ));
     }
 
     // --- getAccountByClientID ---
@@ -165,11 +188,25 @@ class AccountServiceTest {
     void testDeleteAccount_ReturnsDeletedAccount() {
         when(accountRepository.deleteAccount(mockUUID.toString())).thenReturn(mockResponse);
 
-        AccountResponseDTO result = accountService.deleteAccount(mockUUID.toString());
+        AccountResponseDTO result = accountService.deleteAccount(mockUUID.toString(), "agent-001");
 
         assertNotNull(result);
         assertEquals(mockUUID.toString(), result.getAccountID());
         assertEquals("client-123", result.getClientID());
         verify(accountRepository, times(1)).deleteAccount(mockUUID.toString());
+        verify(logPublisher, times(1)).publish(any());
+    }
+
+    @Test
+    void testDeleteAccount_PublishesAuditLog() {
+        when(accountRepository.deleteAccount(mockUUID.toString())).thenReturn(mockResponse);
+
+        accountService.deleteAccount(mockUUID.toString(), "agent-001");
+
+        verify(logPublisher, times(1)).publish(argThat(msg ->
+            "DELETE".equals(msg.crudType())
+            && "client-123".equals(msg.clientId())
+            && "agent-001".equals(msg.agentId())
+        ));
     }
 }

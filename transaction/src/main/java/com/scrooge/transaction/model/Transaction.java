@@ -17,6 +17,9 @@ public class Transaction {
     private String transactionId;
     private String clientId;
     private String accountId;
+
+    /** Owning CRM agent (optional; e.g. Cognito sub). Can be set from CSV ingest. */
+    private String agentId;
     private TransactionType type;
     private BigDecimal amount;
     private LocalDate date;

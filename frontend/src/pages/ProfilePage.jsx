@@ -2,10 +2,8 @@ import { useEffect, useState } from 'react';
 import Input from '../components/common/Input';
 import Button from '../components/common/Button';
 import Alert from '../components/feedback/Alert';
-import PageShell from '../components/layout/PageShell';
 import useAuth from '../hooks/useAuth';
 import { updateUser } from '../services/userService';
-import { ROLES } from '../config/roles';
 
 function ProfilePage() {
   const { user, role, hydrateFromStorage } = useAuth();
@@ -48,41 +46,49 @@ function ProfilePage() {
   };
 
   return (
-    <PageShell title="My Profile" subtitle="Update your name details.">
-      <form className="max-w-md space-y-4" onSubmit={handleSubmit} noValidate>
-        <Alert tone="danger" message={error} />
-        <Alert tone="success" message={success} />
+    <div className="space-y-4 p-4">
+      <section className="min-h-[calc(100vh-112px)] overflow-hidden">
+        <header className="border-b border-crm-border px-4 py-4 sm:px-5">
+          <h1 className="text-3xl font-semibold text-crm-text">My Profile</h1>
+        </header>
 
-        <div className="space-y-1">
-          <p className="text-sm text-crm-textMuted">Email</p>
-          <p className="text-sm text-crm-text">{user?.email}</p>
+        <div className="p-4 sm:p-5">
+          <form className="max-w-md space-y-4" onSubmit={handleSubmit} noValidate>
+            <Alert tone="danger" message={error} />
+            <Alert tone="success" message={success} />
+
+            <div className="space-y-1">
+              <p className="text-sm text-crm-textMuted">Email</p>
+              <p className="text-sm text-crm-text">{user?.email}</p>
+            </div>
+
+            <div className="space-y-1">
+              <p className="text-sm text-crm-textMuted">Role</p>
+              <p className="text-sm text-crm-text uppercase">{role}</p>
+            </div>
+
+            <Input
+              id="profile-first-name"
+              label="First Name"
+              name="firstName"
+              value={form.firstName}
+              onChange={handleChange}
+            />
+            <Input
+              id="profile-last-name"
+              label="Last Name"
+              name="lastName"
+              value={form.lastName}
+              onChange={handleChange}
+            />
+
+            <Button type="submit" loading={saving}>
+              Save Changes
+            </Button>
+          </form>
         </div>
-
-        <div className="space-y-1">
-          <p className="text-sm text-crm-textMuted">Role</p>
-          <p className="text-sm text-crm-text uppercase">{role}</p>
-        </div>
-
-        <Input
-          id="profile-first-name"
-          label="First Name"
-          name="firstName"
-          value={form.firstName}
-          onChange={handleChange}
-        />
-        <Input
-          id="profile-last-name"
-          label="Last Name"
-          name="lastName"
-          value={form.lastName}
-          onChange={handleChange}
-        />
-
-        <Button type="submit" loading={saving}>
-          Save Changes
-        </Button>
-      </form>
-    </PageShell>
+      </section>
+    </div>
   );
 }
 

@@ -378,7 +378,8 @@ resource "aws_lb_listener" "https" {
 # Any path not matching either rule falls through to the listener default (404).
 # =============================================================================
 
-# Route /api/accounts/* traffic to Account Service  -  HTTP listener rule
+# Route /api/accounts and /api/accounts/* to Account Service (POST create uses exact /api/accounts)
+# HTTP listener rule
 # (renamed from aws_lb_listener_rule.account; requires terraform state mv before apply)
 resource "aws_lb_listener_rule" "account_http" {
   listener_arn = aws_lb_listener.http.arn
@@ -386,7 +387,7 @@ resource "aws_lb_listener_rule" "account_http" {
 
   condition {
     path_pattern {
-      values = ["/api/accounts/*"]
+      values = ["/api/accounts", "/api/accounts/*"]
     }
   }
 
@@ -401,7 +402,7 @@ resource "aws_lb_listener_rule" "account_http" {
   }
 }
 
-# Route /api/accounts/* traffic to Account Service  -  HTTPS listener rule (when domain configured)
+# Route /api/accounts and /api/accounts/* to Account Service — HTTPS listener (when domain configured)
 resource "aws_lb_listener_rule" "account_https" {
   count        = var.domain_name != "" ? 1 : 0
   listener_arn = aws_lb_listener.https[0].arn
@@ -409,7 +410,7 @@ resource "aws_lb_listener_rule" "account_https" {
 
   condition {
     path_pattern {
-      values = ["/api/accounts/*"]
+      values = ["/api/accounts", "/api/accounts/*"]
     }
   }
 
@@ -719,6 +720,76 @@ resource "aws_lambda_permission" "alb_invoke_user" {
   source_arn    = aws_lb_target_group.user_lambda.arn
 }
 
+# Lambda target group for Transaction Query Lambda  -  handles /api/transactions/*
+resource "aws_lb_target_group" "transaction_query_lambda" {
+  name        = "${var.project_name}-${var.environment}-tg-txn"
+  target_type = "lambda"
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-tg-txn"
+    Component = "alb"
+  }
+}
+
+resource "aws_lb_target_group_attachment" "transaction_query" {
+  target_group_arn = aws_lb_target_group.transaction_query_lambda.arn
+  target_id        = var.lambda_transaction_query_arn
+  depends_on       = [aws_lambda_permission.alb_invoke_transaction_query]
+}
+
+resource "aws_lambda_permission" "alb_invoke_transaction_query" {
+  statement_id  = "AllowALBInvokeTransactionQuery"
+  action        = "lambda:InvokeFunction"
+  function_name = var.lambda_transaction_query_arn
+  principal     = "elasticloadbalancing.amazonaws.com"
+  source_arn    = aws_lb_target_group.transaction_query_lambda.arn
+}
+
+# Route /api/transactions and /api/transactions/* to Transaction Query Lambda  -  HTTP (priority 250)
+resource "aws_lb_listener_rule" "transaction_http" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 250
+
+  condition {
+    path_pattern {
+      values = ["/api/transactions", "/api/transactions/*"]
+    }
+  }
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.transaction_query_lambda.arn
+  }
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-alb-rule-transaction-http"
+    Component = "alb"
+  }
+}
+
+# Route /api/transactions and /api/transactions/* to Transaction Query Lambda  -  HTTPS (when domain configured)
+resource "aws_lb_listener_rule" "transaction_https" {
+  count        = var.domain_name != "" ? 1 : 0
+  listener_arn = aws_lb_listener.https[0].arn
+  priority     = 250
+
+  condition {
+    path_pattern {
+      values = ["/api/transactions", "/api/transactions/*"]
+    }
+  }
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.transaction_query_lambda.arn
+  }
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-alb-rule-transaction-https"
+    Component = "alb"
+  }
+}
+
 
 # =============================================================================
 # ECS Task Definitions
@@ -771,7 +842,9 @@ resource "aws_ecs_task_definition" "account" {
         # Cognito — constructed from user pool ID so account-service can validate JWT tokens
         { name = "COGNITO_ISSUER_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}" },
         { name = "COGNITO_JWKS_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}/.well-known/jwks.json" },
-        { name = "COGNITO_AUDIENCE", value = var.cognito_client_id }
+        { name = "COGNITO_AUDIENCE", value = var.cognito_client_id },
+        # Same as client-service: browser Origin must be listed or CORS returns 403 for SPA calls
+        { name = "CORS_ALLOWED_ORIGINS", value = var.cors_allowed_origins }
       ]
 
       # Sensitive values fetched from Secrets Manager at container start by ECS agent

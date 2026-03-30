@@ -1,0 +1,454 @@
+package com.scrooge.transaction.lambda;
+
+import com.amazonaws.services.lambda.runtime.Context;
+import com.amazonaws.services.lambda.runtime.RequestHandler;
+import com.amazonaws.services.lambda.runtime.events.ApplicationLoadBalancerRequestEvent;
+import com.amazonaws.services.lambda.runtime.events.ApplicationLoadBalancerResponseEvent;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.scrooge.transaction.model.Transaction;
+import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
+import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
+import software.amazon.awssdk.services.dynamodb.model.QueryRequest;
+
+import java.math.BigDecimal;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.util.*;
+
+/**
+ * ALB-facing Lambda handler that exposes the transaction query endpoints to the frontend.
+ *
+ * <p>Routes:
+ * <ul>
+ *   <li>{@code GET /api/transactions?clientId=...}      — list transactions for a client</li>
+ *   <li>{@code GET /api/transactions/agent}             — list transactions for the authenticated agent's clients</li>
+ *   <li>{@code GET /api/transactions/global-view?...}   — aggregated flow data for the globe view</li>
+ *   <li>{@code GET /api/transactions/{id}}              — fetch a single transaction</li>
+ * </ul>
+ *
+ * <p>Environment variables:
+ * <ul>
+ *   <li>{@code DYNAMODB_TABLE_TRANSACTIONS} — DynamoDB table name (default: transactions)</li>
+ *   <li>{@code CLIENT_SERVICE_URL}          — full URL of the client service list endpoint,
+ *       e.g. {@code http://<alb-dns>/api/v1/clients}. Required for the /agent route.</li>
+ *   <li>{@code AWS_REGION}                 — AWS region (default: ap-southeast-1)</li>
+ *   <li>{@code DYNAMODB_ENDPOINT}          — override for local DynamoDB (optional)</li>
+ * </ul>
+ */
+public class TransactionQueryHandler
+        implements RequestHandler<ApplicationLoadBalancerRequestEvent, ApplicationLoadBalancerResponseEvent> {
+
+    private static final String TABLE =
+            LambdaClientFactory.env("DYNAMODB_TABLE_TRANSACTIONS", "transactions");
+    private static final String CLIENT_SERVICE_URL =
+            LambdaClientFactory.env("CLIENT_SERVICE_URL", "");
+    private static final String GSI_CLIENT_TIME = "ClientTimeIndex";
+
+    private static final DynamoDbClient DYNAMO = LambdaClientFactory.dynamoDbClient();
+    private static final ObjectMapper MAPPER = new ObjectMapper()
+            .registerModule(new JavaTimeModule())
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+
+    @Override
+    public ApplicationLoadBalancerResponseEvent handleRequest(
+            ApplicationLoadBalancerRequestEvent event, Context context) {
+
+        String path   = event.getPath() != null ? event.getPath() : "";
+        String method = event.getHttpMethod() != null ? event.getHttpMethod().toUpperCase() : "GET";
+
+        try {
+            if (!"GET".equals(method)) {
+                return response(405, "{\"error\":\"Method not allowed\"}");
+            }
+
+            // Must evaluate specific sub-paths before the generic /{id} catch-all
+            if (path.equals("/api/transactions/agent")) {
+                return handleAgent(event);
+            }
+
+            if (path.equals("/api/transactions/global-view")) {
+                return handleGlobalView(event);
+            }
+
+            if (path.startsWith("/api/transactions/")) {
+                String id = path.substring("/api/transactions/".length());
+                if (!id.isBlank()) {
+                    return handleGetById(id);
+                }
+            }
+
+            // GET /api/transactions?clientId=...
+            String clientId = queryParam(event, "clientId");
+            if (clientId == null || clientId.isBlank()) {
+                return response(400, "{\"error\":\"clientId is required\"}");
+            }
+            return handleGetByClientId(clientId);
+
+        } catch (Exception e) {
+            return response(500, "{\"error\":\"Internal server error\"}");
+        }
+    }
+
+    // ── Route handlers ────────────────────────────────────────────────────────
+
+    private ApplicationLoadBalancerResponseEvent handleGetByClientId(String clientId) throws Exception {
+        List<Map<String, Object>> results = queryByClientId(clientId).stream()
+                .map(this::toResponse)
+                .toList();
+        return response(200, MAPPER.writeValueAsString(results));
+    }
+
+    private ApplicationLoadBalancerResponseEvent handleGetById(String id) throws Exception {
+        var result = DYNAMO.query(QueryRequest.builder()
+                .tableName(TABLE)
+                .keyConditionExpression("transaction_id = :id")
+                .expressionAttributeValues(Map.of(":id", AttributeValue.fromS(id)))
+                .limit(1)
+                .build());
+        if (result.items().isEmpty()) {
+            return response(404, "{\"error\":\"Transaction not found\"}");
+        }
+        return response(200, MAPPER.writeValueAsString(toResponse(fromAttributeMap(result.items().get(0)))));
+    }
+
+    private ApplicationLoadBalancerResponseEvent handleAgent(
+            ApplicationLoadBalancerRequestEvent event) throws Exception {
+
+        String auth = header(event, "authorization");
+        if (auth == null || !auth.startsWith("Bearer ")) {
+            return response(401, "{\"error\":\"Missing authorization token\"}");
+        }
+        String token = auth.substring(7);
+
+        Map<String, Object> claims = decodeJwtPayload(token);
+        String agentId = (String) claims.get("sub");
+        if (agentId == null || agentId.isBlank()) {
+            return response(401, "{\"error\":\"Missing subject claim\"}");
+        }
+        if (!hasAgentRole(claims.get("cognito:groups"))) {
+            return response(403, "{\"error\":\"Role not permitted\"}");
+        }
+
+        if (CLIENT_SERVICE_URL.isBlank()) {
+            return response(503, "{\"error\":\"Client service URL not configured\"}");
+        }
+
+        List<String> clientIds = fetchClientIds(token);
+        if (clientIds.isEmpty()) {
+            return response(200, "[]");
+        }
+
+        List<Map<String, Object>> all = clientIds.stream()
+                .flatMap(cid -> queryByClientId(cid).stream())
+                .sorted(Comparator.comparingLong(t -> -(t.getTimestamp() != null ? t.getTimestamp() : 0L)))
+                .map(this::toResponse)
+                .toList();
+
+        return response(200, MAPPER.writeValueAsString(all));
+    }
+
+    private ApplicationLoadBalancerResponseEvent handleGlobalView(
+            ApplicationLoadBalancerRequestEvent event) throws Exception {
+
+        Map<String, String> params = event.getQueryStringParameters() != null
+                ? event.getQueryStringParameters() : Map.of();
+
+        String clientIdParam = params.get("clientId");
+        if (clientIdParam == null || clientIdParam.isBlank()) {
+            return response(400, "{\"error\":\"clientId is required\"}");
+        }
+
+        // ALB sends repeated query params as comma-separated in a single value
+        List<String> clientIds = Arrays.stream(clientIdParam.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isBlank())
+                .distinct()
+                .toList();
+
+        if (clientIds.isEmpty()) {
+            return response(400, "{\"error\":\"clientId is required\"}");
+        }
+        if (clientIds.size() > 200) {
+            return response(400, "{\"error\":\"Too many clientIds (max 200)\"}");
+        }
+
+        String typeFilter = normalizeType(params.get("type"));
+        LocalDate dateFrom  = params.containsKey("dateFrom")  ? LocalDate.parse(params.get("dateFrom"))       : null;
+        LocalDate dateTo    = params.containsKey("dateTo")    ? LocalDate.parse(params.get("dateTo"))         : null;
+        BigDecimal minAmt   = params.containsKey("minAmount") ? new BigDecimal(params.get("minAmount"))       : null;
+        BigDecimal maxAmt   = params.containsKey("maxAmount") ? new BigDecimal(params.get("maxAmount"))       : null;
+        int limit           = params.containsKey("limit")     ? Math.min(Integer.parseInt(params.get("limit")), 1500) : 500;
+
+        List<Transaction> filtered = clientIds.stream()
+                .flatMap(cid -> queryByClientId(cid).stream())
+                .filter(t -> matchesType(t, typeFilter))
+                .filter(t -> matchesDateRange(t, dateFrom, dateTo))
+                .filter(t -> matchesAmountRange(t, minAmt, maxAmt))
+                .sorted(Comparator.comparingLong(t -> -(t.getTimestamp() != null ? t.getTimestamp() : 0L)))
+                .limit(limit)
+                .toList();
+
+        BigDecimal inboundAmt  = BigDecimal.ZERO;
+        BigDecimal outboundAmt = BigDecimal.ZERO;
+        int inCount = 0, outCount = 0;
+        List<Map<String, Object>> flows = new ArrayList<>(filtered.size());
+
+        for (Transaction t : filtered) {
+            boolean inbound = t.getType() == Transaction.TransactionType.D;
+            String cc = normalizeCountry(t.getCountry());
+            double[] dest = countryCoord(cc);
+
+            if (inbound) {
+                inCount++;
+                inboundAmt = inboundAmt.add(t.getAmount() != null ? t.getAmount() : BigDecimal.ZERO);
+            } else {
+                outCount++;
+                outboundAmt = outboundAmt.add(t.getAmount() != null ? t.getAmount() : BigDecimal.ZERO);
+            }
+
+            Map<String, Object> flow = new LinkedHashMap<>();
+            flow.put("id",            t.getTransactionId());
+            flow.put("transactionId", t.getTransactionId());
+            flow.put("clientId",      t.getClientId());
+            flow.put("accountId",     t.getAccountId());
+            flow.put("agentId",       t.getAgentId());
+            flow.put("type",          t.getType() != null ? t.getType().name() : "");
+            flow.put("amount",        t.getAmount());
+            flow.put("date",          t.getDate() != null ? t.getDate().toString() : null);
+            flow.put("status",        t.getStatus() != null ? t.getStatus().name() : "");
+            flow.put("countryCode",   cc);
+            flow.put("timestamp",     t.getTimestamp());
+            flow.put("direction",     inbound ? "INBOUND" : "OUTBOUND");
+            flow.put("fromLatitude",  inbound ? dest[0] : 1.3521);
+            flow.put("fromLongitude", inbound ? dest[1] : 103.8198);
+            flow.put("toLatitude",    inbound ? 1.3521  : dest[0]);
+            flow.put("toLongitude",   inbound ? 103.8198 : dest[1]);
+            flows.add(flow);
+        }
+
+        Map<String, Object> bank = new LinkedHashMap<>();
+        bank.put("name", "Scrooge Global Bank, Singapore");
+        bank.put("countryCode", "SG");
+        bank.put("latitude", 1.3521);
+        bank.put("longitude", 103.8198);
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("inboundCount",   inCount);
+        summary.put("outboundCount",  outCount);
+        summary.put("inboundAmount",  inboundAmt);
+        summary.put("outboundAmount", outboundAmt);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("bank",    bank);
+        result.put("terrain", null); // Cesium terrain not available in Lambda context
+        result.put("summary", summary);
+        result.put("items",   flows);
+        result.put("total",   flows.size());
+
+        return response(200, MAPPER.writeValueAsString(result));
+    }
+
+    // ── DynamoDB ──────────────────────────────────────────────────────────────
+
+    private List<Transaction> queryByClientId(String clientId) {
+        try {
+            var resp = DYNAMO.query(QueryRequest.builder()
+                    .tableName(TABLE)
+                    .indexName(GSI_CLIENT_TIME)
+                    .keyConditionExpression("client_id = :cid")
+                    .expressionAttributeValues(Map.of(":cid", AttributeValue.fromS(clientId)))
+                    .build());
+            return resp.items().stream().map(this::fromAttributeMap).toList();
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    private Transaction fromAttributeMap(Map<String, AttributeValue> item) {
+        return Transaction.builder()
+                .transactionId(item.get("transaction_id").s())
+                .clientId(item.get("client_id").s())
+                .accountId(item.containsKey("account_id") ? item.get("account_id").s() : null)
+                .agentId(item.containsKey("agent_id") ? item.get("agent_id").s() : null)
+                .type(Transaction.TransactionType.valueOf(item.get("type").s()))
+                .amount(new BigDecimal(item.get("amount").n()))
+                .date(LocalDate.parse(item.get("date").s()))
+                .status(Transaction.TransactionStatus.valueOf(item.get("status").s()))
+                .timestamp(item.containsKey("timestamp") ? Long.parseLong(item.get("timestamp").s()) : null)
+                .country(item.containsKey("country") ? item.get("country").s() : null)
+                .riskScore(item.containsKey("riskScore") ? Integer.parseInt(item.get("riskScore").n()) : null)
+                .triggeredSignals(item.containsKey("triggeredSignals") ? item.get("triggeredSignals").s() : null)
+                .build();
+    }
+
+    private Map<String, Object> toResponse(Transaction t) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id",               t.getTransactionId());
+        m.put("clientId",         t.getClientId());
+        m.put("accountId",        t.getAccountId());
+        m.put("agentId",          t.getAgentId());
+        m.put("type",             t.getType()   != null ? t.getType().name()   : null);
+        m.put("amount",           t.getAmount());
+        m.put("date",             t.getDate()   != null ? t.getDate().toString() : null);
+        m.put("status",           t.getStatus() != null ? t.getStatus().name() : null);
+        m.put("country",          t.getCountry());
+        m.put("createdAt",        t.getTimestamp());
+        m.put("riskScore",        t.getRiskScore());
+        m.put("triggeredSignals", t.getTriggeredSignals());
+        return m;
+    }
+
+    // ── JWT ───────────────────────────────────────────────────────────────────
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> decodeJwtPayload(String token) {
+        try {
+            String[] parts = token.split("\\.");
+            if (parts.length < 2) return Map.of();
+            byte[] decoded = Base64.getUrlDecoder().decode(parts[1]);
+            return MAPPER.readValue(decoded, Map.class);
+        } catch (Exception e) {
+            return Map.of();
+        }
+    }
+
+    private boolean hasAgentRole(Object groups) {
+        if (groups instanceof List<?> list) {
+            return list.stream().anyMatch(g -> "AGENT".equalsIgnoreCase(String.valueOf(g).trim()));
+        }
+        if (groups instanceof String text) {
+            return Arrays.stream(text.split(",")).anyMatch(g -> "AGENT".equalsIgnoreCase(g.trim()));
+        }
+        return false;
+    }
+
+    // ── Client service call ───────────────────────────────────────────────────
+
+    private List<String> fetchClientIds(String bearerToken) {
+        try {
+            HttpClient client = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(5))
+                    .build();
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(CLIENT_SERVICE_URL))
+                    .timeout(Duration.ofSeconds(5))
+                    .header("Accept", "application/json")
+                    .header("Authorization", "Bearer " + bearerToken)
+                    .GET()
+                    .build();
+            HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() != 200) return List.of();
+
+            JsonNode payload = MAPPER.readTree(resp.body());
+            if (!payload.isArray()) return List.of();
+
+            List<String> ids = new ArrayList<>();
+            for (JsonNode item : payload) {
+                JsonNode n = item.get("clientId");
+                if (n != null && !n.isNull()) {
+                    String id = n.asText("").trim();
+                    if (!id.isEmpty()) ids.add(id);
+                }
+            }
+            return ids;
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    // ── Filtering ─────────────────────────────────────────────────────────────
+
+    private String normalizeType(String type) {
+        if (type == null || type.isBlank()) return "";
+        return switch (type.trim().toUpperCase()) {
+            case "ALL"                                         -> "";
+            case "D", "C", "DEPOSIT", "CREDIT"                -> "D";
+            case "W", "T", "WITHDRAWAL", "DEBIT", "TRANSFER"  -> "W";
+            default -> type.trim().toUpperCase();
+        };
+    }
+
+    private boolean matchesType(Transaction t, String type) {
+        if (type.isBlank()) return true;
+        return t.getType() != null && t.getType().name().equals(type);
+    }
+
+    private boolean matchesDateRange(Transaction t, LocalDate from, LocalDate to) {
+        if (t.getDate() == null) return from == null && to == null;
+        if (from != null && t.getDate().isBefore(from)) return false;
+        if (to   != null && t.getDate().isAfter(to))    return false;
+        return true;
+    }
+
+    private boolean matchesAmountRange(Transaction t, BigDecimal min, BigDecimal max) {
+        BigDecimal amt = t.getAmount() != null ? t.getAmount() : BigDecimal.ZERO;
+        if (min != null && amt.compareTo(min) < 0) return false;
+        if (max != null && amt.compareTo(max) > 0) return false;
+        return true;
+    }
+
+    // ── Country coordinates (mirrors TransactionService) ──────────────────────
+
+    private static final Map<String, double[]> COORDS = Map.ofEntries(
+            Map.entry("SG", new double[]{1.3521,   103.8198}),
+            Map.entry("MY", new double[]{4.2105,   101.9758}),
+            Map.entry("ID", new double[]{-0.7893,  113.9213}),
+            Map.entry("TH", new double[]{15.8700,  100.9925}),
+            Map.entry("VN", new double[]{14.0583,  108.2772}),
+            Map.entry("PH", new double[]{12.8797,  121.7740}),
+            Map.entry("JP", new double[]{36.2048,  138.2529}),
+            Map.entry("KR", new double[]{35.9078,  127.7669}),
+            Map.entry("CN", new double[]{35.8617,  104.1954}),
+            Map.entry("IN", new double[]{20.5937,   78.9629}),
+            Map.entry("AU", new double[]{-25.2744, 133.7751}),
+            Map.entry("NZ", new double[]{-40.9006, 174.8860}),
+            Map.entry("US", new double[]{37.0902,  -95.7129}),
+            Map.entry("CA", new double[]{56.1304, -106.3468}),
+            Map.entry("GB", new double[]{55.3781,   -3.4360}),
+            Map.entry("DE", new double[]{51.1657,   10.4515}),
+            Map.entry("FR", new double[]{46.2276,    2.2137}),
+            Map.entry("AE", new double[]{23.4241,   53.8478}),
+            Map.entry("HK", new double[]{22.3193,  114.1694})
+    );
+
+    private String normalizeCountry(String code) {
+        if (code == null || code.isBlank()) return "SG";
+        String n = code.trim().toUpperCase();
+        return n.length() == 2 ? n : "SG";
+    }
+
+    private double[] countryCoord(String code) {
+        return COORDS.getOrDefault(code, COORDS.get("SG"));
+    }
+
+    // ── ALB response / request helpers ────────────────────────────────────────
+
+    private ApplicationLoadBalancerResponseEvent response(int statusCode, String body) {
+        var r = new ApplicationLoadBalancerResponseEvent();
+        r.setStatusCode(statusCode);
+        r.setBody(body);
+        r.setIsBase64Encoded(false);
+        r.setHeaders(Map.of(
+                "Content-Type",                "application/json",
+                "Access-Control-Allow-Origin", "*"
+        ));
+        return r;
+    }
+
+    private String queryParam(ApplicationLoadBalancerRequestEvent event, String key) {
+        if (event.getQueryStringParameters() == null) return null;
+        return event.getQueryStringParameters().get(key);
+    }
+
+    private String header(ApplicationLoadBalancerRequestEvent event, String key) {
+        if (event.getHeaders() == null) return null;
+        return event.getHeaders().get(key.toLowerCase()); // ALB lowercases all header names
+    }
+}

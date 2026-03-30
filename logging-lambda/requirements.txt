@@ -1,0 +1,2 @@
+# boto3 is provided by the Lambda runtime — listed here for local test installs only.
+boto3>=1.34.0

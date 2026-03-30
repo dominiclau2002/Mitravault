@@ -2047,6 +2047,66 @@ resource "aws_iam_role_policy_attachment" "lambda_email" {
   policy_arn = aws_iam_policy.lambda_policy_email.arn
 }
 
+# --- Lambda 8: Transaction Query Lambda ---
+
+resource "aws_iam_role" "lambda_execution_role_transaction_query" {
+  name               = "${var.project_name}-${var.environment}-role-lambda-txn-query"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume_role.json
+  description        = "Execution role for Transaction Query Lambda  -  DynamoDB Transactions read (GetItem + Query via ClientTimeIndex GSI), CloudWatch Logs"
+}
+
+data "aws_iam_policy_document" "lambda_policy_transaction_query" {
+  statement {
+    sid    = "CloudWatchLogs"
+    effect = "Allow"
+    actions = [
+      "logs:CreateLogGroup",
+      "logs:CreateLogStream",
+      "logs:PutLogEvents",
+    ]
+    resources = [
+      "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/${var.project_name}-${var.environment}-transaction-query:*",
+    ]
+  }
+
+  statement {
+    sid    = "DynamoDBTransactionsRead"
+    effect = "Allow"
+    actions = [
+      "dynamodb:GetItem",
+      "dynamodb:Query",
+    ]
+    resources = [
+      "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_transactions_name}",
+      "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_transactions_name}/index/*",
+    ]
+  }
+
+  statement {
+    sid    = "KMSAccessDynamoDB"
+    effect = "Allow"
+    actions = [
+      "kms:Decrypt",
+      "kms:GenerateDataKey*",
+      "kms:DescribeKey",
+    ]
+    resources = [
+      aws_kms_key.dynamodb.arn,
+    ]
+  }
+}
+
+resource "aws_iam_policy" "lambda_policy_transaction_query" {
+  name        = "${var.project_name}-${var.environment}-policy-lambda-txn-query"
+  description = "Permissions for Transaction Query Lambda: DynamoDB Transactions read-only (GetItem + Query + GSI), CloudWatch Logs"
+  policy      = data.aws_iam_policy_document.lambda_policy_transaction_query.json
+}
+
+resource "aws_iam_role_policy_attachment" "lambda_transaction_query" {
+  role       = aws_iam_role.lambda_execution_role_transaction_query.name
+  policy_arn = aws_iam_policy.lambda_policy_transaction_query.arn
+}
+
 # --- GitHub Actions Deploy Role ---
 
 data "aws_iam_openid_connect_provider" "github_actions" {
@@ -2193,6 +2253,7 @@ resource "aws_iam_role_policy" "github_actions_lambda_deploy" {
         Resource = [
           "arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.project_name}-${var.environment}-user",
           "arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.project_name}-${var.environment}-email",
+          "arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.project_name}-${var.environment}-logging",
         ]
       },
     ]

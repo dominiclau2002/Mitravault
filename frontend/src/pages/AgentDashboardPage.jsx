@@ -9,7 +9,6 @@ import useAuth from '../hooks/useAuth';
 import useToast from '../hooks/useToast';
 import {
   createClient,
-  getClientSummary,
   getRecentAgentActivities,
 } from '../services/clientService';
 
@@ -18,7 +17,6 @@ function AgentDashboardPage() {
   const { showSuccess } = useToast();
   const navigate = useNavigate();
 
-  const [, setSummary] = useState({ totalClients: 0, pendingVerificationCount: 0 });
   const [activities, setActivities] = useState([]);
   const [activitiesLoading, setActivitiesLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -27,21 +25,6 @@ function AgentDashboardPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [activitySearchInput, setActivitySearchInput] = useState('');
   const [activitySearchTerm, setActivitySearchTerm] = useState('');
-
-  const loadSummary = useCallback(async () => {
-    setError('');
-
-    try {
-      const summaryData = await getClientSummary(user);
-      setSummary(summaryData);
-    } catch (loadError) {
-      setError(loadError.message || 'Failed to load dashboard summary.');
-    }
-  }, [user]);
-
-  useEffect(() => {
-    loadSummary();
-  }, [loadSummary]);
 
   const loadActivities = useCallback(async () => {
     setActivitiesLoading(true);
@@ -68,7 +51,7 @@ function AgentDashboardPage() {
       setCreateOpen(false);
       setError('');
       showSuccess(`Client created successfully${created?.id ? ` (ID: ${created.id})` : ''}.`);
-      await Promise.all([loadSummary(), loadActivities()]);
+      await loadActivities();
     } finally {
       setActionLoading(false);
     }

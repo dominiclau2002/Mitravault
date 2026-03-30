@@ -24,6 +24,8 @@ public class TransactionDto {
 
         private String accountId;
 
+        private String agentId;
+
         @NotNull(message = "type is required (D or W)")
         private TransactionType type;
 
@@ -54,6 +56,7 @@ public class TransactionDto {
         private String id;
         private String clientId;
         private String accountId;
+        private String agentId;
         private TransactionType type;
         private BigDecimal amount;
         private LocalDate date;

@@ -21,7 +21,8 @@ import java.util.logging.Logger;
 /**
  * Shared CSV → DynamoDB ingestion logic.
  *
- * <p>Expected CSV columns: transactionId (optional), clientId, type, amount, date, status, country (optional)
+ * <p>Expected CSV columns: transactionId (optional), clientId, type, amount, date, status,
+ * country (optional), accountId (optional), agentId (optional)
  * <p>Attribute names match the live DynamoDB table schema exactly.
  */
 final class TransactionIngestHelper {
@@ -36,6 +37,8 @@ final class TransactionIngestHelper {
     private static final String ATTR_STATUS           = "status";
     private static final String ATTR_TIMESTAMP        = "timestamp";
     private static final String ATTR_COUNTRY          = "country";
+    private static final String ATTR_ACCOUNT_ID       = "account_id";
+    private static final String ATTR_AGENT_ID         = "agent_id";
 
     private TransactionIngestHelper() {}
 
@@ -67,7 +70,9 @@ final class TransactionIngestHelper {
             int colAmount        = indexOf(headers, "amount");
             int colDate          = indexOf(headers, "date");
             int colStatus        = indexOf(headers, "status");
-            int colCountry       = indexOf(headers, "country");  // optional
+            int colCountry       = indexOf(headers, "country");   // optional
+            int colAccountId     = indexOf(headers, "accountId"); // optional
+            int colAgentId       = indexOf(headers, "agentId");   // optional
 
             if (colClientId < 0 || colType < 0 || colAmount < 0 || colDate < 0 || colStatus < 0) {
                 LOG.severe(() -> "CSV header missing required columns in " + fileName
@@ -96,6 +101,9 @@ final class TransactionIngestHelper {
                             ? cols[colCountry].trim()
                             : "SG";  // default to Singapore
 
+                    String accountId = optionalCell(cols, colAccountId);
+                    String agentId   = optionalCell(cols, colAgentId);
+
                     long timestamp = Instant.now().toEpochMilli();
 
                     Map<String, AttributeValue> item = new HashMap<>();
@@ -107,12 +115,20 @@ final class TransactionIngestHelper {
                     item.put(ATTR_STATUS,    AttributeValue.fromS(normalizeStatus(cols[colStatus].trim()).name()));
                     item.put(ATTR_TIMESTAMP, AttributeValue.fromS(String.valueOf(timestamp)));
                     item.put(ATTR_COUNTRY,   AttributeValue.fromS(country));
+                    if (accountId != null) {
+                        item.put(ATTR_ACCOUNT_ID, AttributeValue.fromS(accountId));
+                    }
+                    if (agentId != null) {
+                        item.put(ATTR_AGENT_ID, AttributeValue.fromS(agentId));
+                    }
 
                     dynamo.putItem(PutItemRequest.builder().tableName(tableName).item(item).build());
 
                     written.add(Transaction.builder()
                             .transactionId(id)
                             .clientId(cols[colClientId].trim())
+                            .accountId(accountId)
+                            .agentId(agentId)
                             .type(normalizeType(cols[colType].trim()))
                             .amount(new BigDecimal(cols[colAmount].trim()))
                             .date(LocalDate.parse(cols[colDate].trim()))
@@ -150,6 +166,8 @@ final class TransactionIngestHelper {
         int colDate          = indexOf(headers, "date");
         int colStatus        = indexOf(headers, "status");
         int colCountry       = indexOf(headers, "country");
+        int colAccountId     = indexOf(headers, "accountId");
+        int colAgentId       = indexOf(headers, "agentId");
 
         String id = (colTransactionId >= 0 && colTransactionId < cols.length
                 && !cols[colTransactionId].isBlank())
@@ -161,9 +179,14 @@ final class TransactionIngestHelper {
                 ? cols[colCountry].trim()
                 : "SG";
 
+        String accountId = optionalCell(cols, colAccountId);
+        String agentId   = optionalCell(cols, colAgentId);
+
         return Transaction.builder()
                 .transactionId(id)
                 .clientId(cols[colClientId].trim())
+                .accountId(accountId)
+                .agentId(agentId)
                 .type(normalizeType(cols[colType].trim()))
                 .amount(new BigDecimal(cols[colAmount].trim()))
                 .date(LocalDate.parse(cols[colDate].trim()))
@@ -197,5 +220,14 @@ final class TransactionIngestHelper {
             if (headers[i].trim().equalsIgnoreCase(name)) return i;
         }
         return -1;
+    }
+
+    /** Trimmed non-empty cell, or null if column missing / blank. */
+    static String optionalCell(String[] cols, int colIdx) {
+        if (colIdx < 0 || colIdx >= cols.length) {
+            return null;
+        }
+        String v = cols[colIdx].trim();
+        return v.isEmpty() ? null : v;
     }
 }

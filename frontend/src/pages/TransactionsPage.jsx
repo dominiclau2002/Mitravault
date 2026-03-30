@@ -360,6 +360,8 @@ function TransactionsPage() {
               bank={globeViewData.bank}
               terrain={globeViewData.terrain}
               loading={globeLoading}
+              hasActiveFilters={activeFilterChips.length > 0}
+              onClearFilters={activeFilterChips.length > 0 ? resetFilters : null}
             />
           )}
         </div>
