@@ -55,6 +55,7 @@ class AccountServiceTest {
         mockResponse = new AccountResponseDTO();
         mockResponse.setAccountID(mockUUID.toString());
         mockResponse.setClientID("client-123");
+        mockResponse.setAgentID("agent-001");
         mockResponse.setAccountType(AccountType.SAVINGS);
         mockResponse.setAccountStatus(AccountStatus.ACTIVE);
         mockResponse.setOpeningDate(LocalDate.now());
@@ -73,7 +74,8 @@ class AccountServiceTest {
             mockRequest.getAccountStatus(),
             mockRequest.getInitialDeposit(),
             mockRequest.getCurrency(),
-            mockRequest.getBranchID()
+            mockRequest.getBranchID(),
+            "agent-001"
         )).thenReturn(mockResponse);
 
         AccountResponseDTO result = accountService.createAccount(mockRequest, "agent-001");
@@ -81,6 +83,7 @@ class AccountServiceTest {
         assertNotNull(result);
         assertEquals(mockUUID.toString(), result.getAccountID());
         assertEquals("client-123", result.getClientID());
+        assertEquals("agent-001", result.getAgentID());
         assertEquals(AccountType.SAVINGS, result.getAccountType());
         assertEquals(AccountStatus.ACTIVE, result.getAccountStatus());
         assertEquals(1000.00, result.getInitialDeposit());
@@ -93,14 +96,15 @@ class AccountServiceTest {
             mockRequest.getAccountStatus(),
             mockRequest.getInitialDeposit(),
             mockRequest.getCurrency(),
-            mockRequest.getBranchID()
+            mockRequest.getBranchID(),
+            "agent-001"
         );
         verify(logPublisher, times(1)).publish(any());
     }
 
     @Test
     void testCreateAccount_PublishesAuditLog() {
-        when(accountRepository.createAccount(any(), any(), any(), anyDouble(), any(), anyInt()))
+        when(accountRepository.createAccount(any(), any(), any(), anyDouble(), any(), anyInt(), any()))
             .thenReturn(mockResponse);
 
         accountService.createAccount(mockRequest, "agent-001");
