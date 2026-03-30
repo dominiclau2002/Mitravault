@@ -20,8 +20,8 @@
         <java.version>17</java.version>
         <spring-security.version>6.5.9</spring-security.version>
         <spring-framework.version>6.2.11</spring-framework.version>
-        <tomcat.version>10.1.45</tomcat.version>
-        <netty.version>4.1.124.Final</netty.version>
+        <tomcat.version>10.1.52</tomcat.version>
+        <netty.version>4.1.132.Final</netty.version>
         <jackson-bom.version>2.18.6</jackson-bom.version>
     </properties>
 
