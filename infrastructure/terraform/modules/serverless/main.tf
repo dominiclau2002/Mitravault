@@ -32,8 +32,6 @@ locals {
   lambda_sftp_fetch_name   = "${var.project_name}-${var.environment}-sftp-fetch"
   lambda_s3_ingest_name    = "${var.project_name}-${var.environment}-s3-ingest"
   lambda_anomaly_name      = "${var.project_name}-${var.environment}-anomaly-detection"
-  lambda_notification_name = "${var.project_name}-${var.environment}-notification"
-
   # CloudWatch log group names (must match /aws/lambda/<function-name> convention)
   log_group_lambda_verification = "/aws/lambda/${local.lambda_verification_name}"
   log_group_lambda_logging      = "/aws/lambda/${local.lambda_logging_name}"
@@ -41,7 +39,6 @@ locals {
   log_group_lambda_sftp_fetch   = "/aws/lambda/${local.lambda_sftp_fetch_name}"
   log_group_lambda_s3_ingest    = "/aws/lambda/${local.lambda_s3_ingest_name}"
   log_group_lambda_anomaly      = "/aws/lambda/${local.lambda_anomaly_name}"
-  log_group_lambda_notification = "/aws/lambda/${local.lambda_notification_name}"
 
   # SQS queue names
   sqs_queue_logging_name             = "${var.project_name}-${var.environment}-queue-logging"
@@ -54,6 +51,10 @@ locals {
 
   # CloudWatch log group names (email Lambda)
   log_group_lambda_email = "/aws/lambda/${var.project_name}-${var.environment}-email"
+
+  # Lambda function names (fraud AI explainer)
+  lambda_fraud_ai_explainer_name = "${var.project_name}-${var.environment}-fraud-ai-explainer"
+
 }
 
 
@@ -70,6 +71,15 @@ data "archive_file" "lambda_placeholder" {
   type        = "zip"
   source_file = "${path.module}/lambda_placeholder/index.py"
   output_path = "${path.module}/lambda_placeholder/placeholder.zip"
+}
+
+# Packages the Fraud AI Explainer handler directly from source so Terraform deploys
+# and updates it without a separate CI/CD step. source_code_hash triggers redeployment
+# whenever handler.py changes.
+data "archive_file" "lambda_fraud_ai_explainer" {
+  type        = "zip"
+  source_file = "${path.root}/../../fraud-ai-explainer-lambda/handler.py"
+  output_path = "${path.module}/lambda_fraud_ai_explainer.zip"
 }
 
 
@@ -136,7 +146,7 @@ resource "aws_sqs_queue" "fraud_notification" {
   message_retention_seconds = 1209600
 
   # 60 s visibility timeout = 6× the Notification Lambda's 10 s execution timeout
-  visibility_timeout_seconds = 60
+  visibility_timeout_seconds = 180 # 6x the Notification Lambda's 30 s timeout (longer processing time due to Bedrock invocation)
 
   sqs_managed_sse_enabled = true
 
@@ -151,6 +161,7 @@ resource "aws_sqs_queue" "fraud_notification" {
     Component = "sqs"
   }
 }
+
 
 
 # =============================================================================
@@ -233,14 +244,14 @@ resource "aws_cloudwatch_log_group" "lambda_anomaly" {
   }
 }
 
-# Log group for Notification Lambda (SES agent email dispatch triggered by fraud queue)
-resource "aws_cloudwatch_log_group" "lambda_notification" {
-  name              = local.log_group_lambda_notification
+# Log group for Fraud AI Explainer Lambda (Bedrock enrichment step in the fraud pipeline)
+resource "aws_cloudwatch_log_group" "lambda_fraud_ai_explainer" {
+  name              = "/aws/lambda/${local.lambda_fraud_ai_explainer_name}"
   retention_in_days = var.lambda_log_retention_days
   kms_key_id        = var.kms_cloudwatch_arn
 
   tags = {
-    Name      = local.log_group_lambda_notification
+    Name      = "/aws/lambda/${local.lambda_fraud_ai_explainer_name}"
     Component = "lambda-logs"
   }
 }
@@ -355,14 +366,14 @@ resource "aws_lambda_function" "user" {
 
   environment {
     variables = {
-      ENVIRONMENT                  = var.environment
-      COGNITO_USER_POOL_ID         = var.cognito_user_pool_id
-      COGNITO_AUDIENCE             = var.cognito_app_client_id
-      COGNITO_ISSUER_URI           = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}"
-      COGNITO_JWKS_URI             = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}/.well-known/jwks.json"
-      DYNAMODB_TABLE_NAME          = var.dynamodb_table_users_name
-      REASSIGNMENT_SQS_QUEUE_URL   = aws_sqs_queue.reassignment.url
-      SQS_REGION                   = var.aws_region
+      ENVIRONMENT                = var.environment
+      COGNITO_USER_POOL_ID       = var.cognito_user_pool_id
+      COGNITO_AUDIENCE           = var.cognito_app_client_id
+      COGNITO_ISSUER_URI         = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}"
+      COGNITO_JWKS_URI           = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}/.well-known/jwks.json"
+      DYNAMODB_TABLE_NAME        = var.dynamodb_table_users_name
+      REASSIGNMENT_SQS_QUEUE_URL = aws_sqs_queue.reassignment.url
+      SQS_REGION                 = var.aws_region
     }
   }
 
@@ -433,13 +444,13 @@ resource "aws_lambda_function" "sftp_fetch" {
       DYNAMODB_TABLE_TRANSACTIONS = var.dynamodb_table_transactions_name
       AWS_REGION_OVERRIDE         = var.aws_region
       # SFTP server connection details — set per environment via tfvars
-      SFTP_HOST                   = var.sftp_host
-      SFTP_PORT                   = var.sftp_port
-      SFTP_USERNAME               = var.sftp_username
-      SFTP_PASSWORD               = var.sftp_password
-      SFTP_BASE_DIR               = var.sftp_base_dir
-      SFTP_PROCESSED_DIR          = var.sftp_processed_dir
-      MAX_FILES_PER_RUN           = tostring(var.max_files_per_run)
+      SFTP_HOST          = var.sftp_host
+      SFTP_PORT          = var.sftp_port
+      SFTP_USERNAME      = var.sftp_username
+      SFTP_PASSWORD      = var.sftp_password
+      SFTP_BASE_DIR      = var.sftp_base_dir
+      SFTP_PROCESSED_DIR = var.sftp_processed_dir
+      MAX_FILES_PER_RUN  = tostring(var.max_files_per_run)
     }
   }
 
@@ -569,47 +580,6 @@ resource "aws_lambda_function" "anomaly_detection" {
   }
 }
 
-# Notification Lambda  -  triggered by Fraud Notification SQS queue; looks up the
-# assigned agent via Accounts DynamoDB (ClientIndex GSI) then Users DynamoDB
-# (GetItem by agent_id), and dispatches a fraud alert email via SES
-resource "aws_lambda_function" "notification" {
-  function_name = local.lambda_notification_name
-  role          = var.iam_role_lambda_notification_arn
-
-  runtime          = "python3.12"
-  handler          = "index.handler"
-  filename         = data.archive_file.lambda_placeholder.output_path
-  source_code_hash = data.archive_file.lambda_placeholder.output_base64sha256
-  publish          = true
-
-  # 10 s  -  two DynamoDB reads + one SES send; tight timeout surfaces hangs quickly
-  timeout     = 10
-  memory_size = 128
-
-  reserved_concurrent_executions = var.lambda_reserved_concurrency["notification"]
-
-  environment {
-    variables = {
-      ENVIRONMENT             = var.environment
-      DYNAMODB_TABLE_ACCOUNTS = var.dynamodb_table_accounts_name
-      DYNAMODB_TABLE_USERS    = var.dynamodb_table_users_name
-      SES_SENDER_EMAIL        = var.ses_sender_email
-    }
-  }
-
-  depends_on = [aws_cloudwatch_log_group.lambda_notification]
-
-  lifecycle {
-    ignore_changes = [filename, source_code_hash]
-  }
-
-  tags = {
-    Name      = local.lambda_notification_name
-    Component = "lambda"
-  }
-}
-
-
 # =============================================================================
 # Lambda Event Source Mappings  -  SQS Triggers
 #
@@ -628,14 +598,54 @@ resource "aws_lambda_event_source_mapping" "logging_sqs" {
   enabled          = true
 }
 
-# Triggers Notification Lambda when fraud events arrive on the Fraud Notification queue.
-# batch_size = 1  -  each fraud alert is processed independently to prevent one
-# failed SES send from blocking other alerts in the same batch.
-resource "aws_lambda_event_source_mapping" "fraud_notification_sqs" {
+# Triggers Fraud AI Explainer Lambda when raw anomaly payloads arrive on fraud_notification.
+# batch_size = 1: each alert requires an individual Bedrock call; isolate per-alert failures
+# so a Bedrock error on one message does not block others in the same batch.
+resource "aws_lambda_event_source_mapping" "fraud_ai_explainer_sqs" {
   event_source_arn = aws_sqs_queue.fraud_notification.arn
-  function_name    = aws_lambda_function.notification.arn
+  function_name    = aws_lambda_function.fraud_ai_explainer.arn
   batch_size       = 1
   enabled          = true
+}
+
+# Fraud AI Explainer Lambda  -  consumes raw anomaly payloads from fraud_notification queue,
+# queries DynamoDB transactions table to resolve agent_id, looks up agent email in users table,
+# calls Amazon Bedrock (Claude 3 Haiku) to generate a plain-English risk explanation, and
+# forwards a formatted { to, subject, body } payload to the email_notifications queue.
+# Deployed directly from source via archive_file  -  no CI/CD step needed; Terraform
+# redeploys automatically when handler.py changes (source_code_hash tracks the file).
+# No vpc_config: Bedrock and DynamoDB are public endpoints; VPC config would only add cold-start latency.
+resource "aws_lambda_function" "fraud_ai_explainer" {
+  function_name    = local.lambda_fraud_ai_explainer_name
+  role             = var.iam_role_lambda_fraud_ai_explainer_arn
+  runtime          = "python3.12"
+  handler          = "handler.handler"
+  filename         = data.archive_file.lambda_fraud_ai_explainer.output_path
+  source_code_hash = data.archive_file.lambda_fraud_ai_explainer.output_base64sha256
+  publish          = true
+
+  # 30 s: Bedrock Haiku p99 < 5 s for short prompts; 30 s gives safe headroom
+  # within the 180 s fraud_notification visibility window (6 × 30 s rule)
+  timeout     = 30
+  memory_size = 256 # More memory = more vCPU = faster boto3 client init on cold starts
+
+  reserved_concurrent_executions = var.lambda_reserved_concurrency["fraud_ai_explainer"]
+
+  environment {
+    variables = {
+      ENVIRONMENT                       = var.environment
+      SQS_QUEUE_EMAIL_NOTIFICATIONS_URL = aws_sqs_queue.email_notifications.url
+      DYNAMODB_TABLE_TRANSACTIONS       = var.dynamodb_table_transactions_name
+      DYNAMODB_TABLE_USERS              = var.dynamodb_table_users_name
+    }
+  }
+
+  depends_on = [aws_cloudwatch_log_group.lambda_fraud_ai_explainer]
+
+  tags = {
+    Name      = local.lambda_fraud_ai_explainer_name
+    Component = "lambda"
+  }
 }
 
 
@@ -857,9 +867,9 @@ resource "aws_lambda_function" "email" {
 
   environment {
     variables = {
-      ENVIRONMENT  = var.environment
-      EMAIL_FROM   = var.ses_sender_email
-      SES_REGION   = var.aws_region
+      ENVIRONMENT = var.environment
+      EMAIL_FROM  = var.ses_sender_email
+      SES_REGION  = var.aws_region
     }
   }
 

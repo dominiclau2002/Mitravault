@@ -140,12 +140,12 @@ output "iam_role_lambda_anomaly_detection_arn" {
   value       = aws_iam_role.lambda_execution_role_anomaly_detection.arn
 }
 
-output "iam_role_lambda_notification_arn" {
-  description = "ARN of the execution role for Notification Lambda"
-  value       = aws_iam_role.lambda_execution_role_notification.arn
-}
-
 output "iam_role_lambda_email_arn" {
   description = "ARN of the execution role for Email Lambda"
   value       = aws_iam_role.lambda_execution_role_email.arn
+}
+
+output "iam_role_lambda_fraud_ai_explainer_arn" {
+  description = "IAM role ARN for Fraud AI Explainer Lambda"
+  value       = aws_iam_role.lambda_execution_role_fraud_ai_explainer.arn
 }

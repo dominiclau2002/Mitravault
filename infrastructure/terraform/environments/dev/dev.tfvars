@@ -36,8 +36,8 @@ logout_urls      = ["https://crm.itsag1t2.com/logout", "http://localhost:5173/lo
 ses_sender_email = "dominic.lau.2023@scis.smu.edu.sg" # Must verify in SES after first apply
 
 # --- Compute (Phase 7) ---
-ecs_task_cpu            = 256                                       # 0.25 vCPU (dev); 1024+ for prod
-ecs_task_memory         = 512                                       # MiB; must be compatible with cpu
+ecs_task_cpu            = 256 # 0.25 vCPU (dev); 1024+ for prod
+ecs_task_memory         = 512 # MiB; must be compatible with cpu
 container_image_account = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-account-service:2c9cf806160e26a0f47b8ad4f7c0bd67ff5dcf7e"
 container_image_client  = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-client-service:2c9cf806160e26a0f47b8ad4f7c0bd67ff5dcf7e"
 health_check_path       = "/actuator/health"
@@ -45,25 +45,25 @@ ecs_log_retention_days  = 30    # Dev: 30 days (cost savings). Prod: set 365 (CK
 alb_deletion_protection = false # Set true for prod
 
 # --- Event-Driven (Phase 8) ---
-lambda_log_retention_days = 30 # Dev: 30 days (cost savings). Prod: set 365 (CKV_AWS_338 compliance baseline)
-sftp_schedule_expression  = "rate(5 minutes)"
+lambda_log_retention_days     = 30 # Dev: 30 days (cost savings). Prod: set 365 (CKV_AWS_338 compliance baseline)
+sftp_schedule_expression      = "rate(5 minutes)"
 s3_ingest_schedule_expression = "rate(5 minutes)"
-sftp_host                 = "52.220.209.77"
-sftp_port                 = "2222"
+sftp_host                     = "52.220.209.77"
+sftp_port                     = "2222"
 # sftp_username and sftp_password are managed in AWS Secrets Manager:
 #   itsa-testing-setup/dev/sftp/credentials (JSON: username + password)
 # Terraform reads them automatically via data.tf — no local setup needed.
-sftp_base_dir             = "/upload"
-sftp_processed_dir        = "/upload/processed"
+sftp_base_dir      = "/upload"
+sftp_processed_dir = "/upload/processed"
 
 # Optional: SFTP on EC2 in this VPC (same region as Lambda). Set true + key + your IP/32, then apply -target=module.sftp-ec2.
-enable_sftp_ec2    = true
-sftp_ec2_key_name  = "cs301-itsa-g1t2-sftpserver-key"
-sftp_ec2_ssh_cidr  = "116.14.61.140/32"
+enable_sftp_ec2   = true
+sftp_ec2_key_name = "cs301-itsa-g1t2-sftpserver-key"
+sftp_ec2_ssh_cidr = "116.14.61.140/32"
 
 # --- Frontend & CDN (Phase 9) ---
-domain_name       = "crm.itsag1t2.com"  # Subdomain served by CloudFront + ALB HTTPS listeners
-route53_zone_name = "itsag1t2.com"      # Root hosted zone; domain_name is a subdomain of this
+domain_name            = "crm.itsag1t2.com" # Subdomain served by CloudFront + ALB HTTPS listeners
+route53_zone_name      = "itsag1t2.com"     # Root hosted zone; domain_name is a subdomain of this
 cloudfront_price_class = "PriceClass_All"
 
 # --- Monitoring (Phase 10) ---
@@ -76,5 +76,5 @@ dynamodb_deletion_protection = false
 ecs_min_capacity             = 0
 ecs_max_capacity             = 1
 enable_autoscaling           = false
-cloudfront_distribution_id = "E2CWYBEKUPESMA"
-cors_allowed_origins       = "https://crm.itsag1t2.com"
+cloudfront_distribution_id   = "E2CWYBEKUPESMA"
+cors_allowed_origins         = "https://crm.itsag1t2.com"

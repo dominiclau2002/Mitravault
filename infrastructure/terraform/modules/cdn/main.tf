@@ -389,8 +389,8 @@ resource "aws_cloudfront_distribution" "main" {
     domain_name = var.alb_dns_name
 
     custom_origin_config {
-      http_port              = 80
-      https_port             = 443
+      http_port  = 80
+      https_port = 443
       # http-only: TLS terminates at CloudFront; CloudFront→ALB uses HTTP within AWS network.
       # https-only causes SSL cert mismatch — ACM cert covers crm.itsag1t2.com but CloudFront
       # verifies against the ALB DNS name (itsa-testing-setup-dev-alb-*.elb.amazonaws.com).

@@ -733,10 +733,10 @@ resource "aws_cloudwatch_metric_alarm" "lambda_anomaly_duration" {
   }
 }
 
-# Alert on any Notification Lambda error (fraud alert not dispatched to agent)
-resource "aws_cloudwatch_metric_alarm" "lambda_notification_errors" {
-  alarm_name          = "${var.project_name}-${var.environment}-lambda-notification-errors"
-  alarm_description   = "Notification Lambda errors >= 1  -  fraud alert email not dispatched; check SES + DynamoDB connectivity"
+# Alert on any Fraud AI Explainer Lambda error (Bedrock call or DynamoDB lookup failed; fraud alert email not dispatched)
+resource "aws_cloudwatch_metric_alarm" "lambda_fraud_ai_explainer_errors" {
+  alarm_name          = "${var.project_name}-${var.environment}-lambda-fraud-ai-explainer-errors"
+  alarm_description   = "Fraud AI Explainer Lambda errors >= 1  -  fraud alert email not dispatched; check Bedrock access, DynamoDB connectivity, and email queue"
   comparison_operator = "GreaterThanOrEqualToThreshold"
   evaluation_periods  = 1
   metric_name         = "Errors"
@@ -747,14 +747,14 @@ resource "aws_cloudwatch_metric_alarm" "lambda_notification_errors" {
   treat_missing_data  = "notBreaching"
 
   dimensions = {
-    FunctionName = var.lambda_notification_name
+    FunctionName = var.lambda_fraud_ai_explainer_name
   }
 
   alarm_actions = [aws_sns_topic.alarms.arn]
   ok_actions    = [aws_sns_topic.alarms.arn]
 
   tags = {
-    Name      = "${var.project_name}-${var.environment}-lambda-notification-errors"
+    Name      = "${var.project_name}-${var.environment}-lambda-fraud-ai-explainer-errors"
     Component = "cloudwatch-alarm"
   }
 }

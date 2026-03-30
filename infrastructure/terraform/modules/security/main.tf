@@ -68,6 +68,10 @@ locals {
   dynamodb_table_logs_arn = "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_logs_name}"
 }
 
+locals {
+  log_group_lambda_fraud_ai_explainer = "/aws/lambda/${var.project_name}-${var.environment}-fraud-ai-explainer"
+}
+
 
 # =============================================================================
 # Data Sources
@@ -1546,8 +1550,8 @@ data "aws_iam_policy_document" "lambda_policy_user" {
   }
 
   statement {
-    sid    = "SQSSendToReassignmentQueue"
-    effect = "Allow"
+    sid     = "SQSSendToReassignmentQueue"
+    effect  = "Allow"
     actions = ["sqs:SendMessage"]
     resources = [
       "arn:aws:sqs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:${local.sqs_queue_reassignment_name}",
@@ -1886,105 +1890,7 @@ resource "aws_iam_role_policy_attachment" "lambda_anomaly_detection" {
   policy_arn = aws_iam_policy.lambda_policy_anomaly_detection.arn
 }
 
-# --- Lambda 6: Notification Lambda ---
-
-resource "aws_iam_role" "lambda_execution_role_notification" {
-  name               = "${var.project_name}-${var.environment}-role-lambda-notification"
-  assume_role_policy = data.aws_iam_policy_document.lambda_assume_role.json
-  description        = "Execution role for Notification Lambda  -  SQS Fraud Notification queue consumer, SES fraud alert email to agent"
-}
-
-data "aws_iam_policy_document" "lambda_policy_notification" {
-  statement {
-    sid    = "CloudWatchLogs"
-    effect = "Allow"
-    actions = [
-      "logs:CreateLogGroup",
-      "logs:CreateLogStream",
-      "logs:PutLogEvents",
-    ]
-    resources = [
-      "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:${local.log_group_lambda_notification}:*",
-    ]
-  }
-
-  statement {
-    sid    = "SQSConsumeFraudNotificationQueue"
-    effect = "Allow"
-    actions = [
-      "sqs:ReceiveMessage",
-      "sqs:DeleteMessage",
-      "sqs:GetQueueAttributes",
-    ]
-    resources = [
-      "arn:aws:sqs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:${local.sqs_queue_fraud_notification_name}",
-    ]
-  }
-
-  statement {
-    sid    = "SESSendFraudAlertToAgent"
-    effect = "Allow"
-    actions = [
-      "ses:SendEmail",
-      "ses:SendRawEmail",
-    ]
-    resources = [
-      var.ses_identity_arn,
-    ]
-  }
-
-  statement {
-    sid    = "DynamoDBAccountsReadAgentId"
-    effect = "Allow"
-    actions = [
-      "dynamodb:GetItem",
-      "dynamodb:Query",
-    ]
-    resources = [
-      "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_accounts_name}",
-      "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_accounts_name}/index/*",
-    ]
-  }
-
-  statement {
-    sid    = "DynamoDBUsersReadAgentEmail"
-    effect = "Allow"
-    actions = [
-      "dynamodb:GetItem",
-      "dynamodb:Query",
-    ]
-    resources = [
-      "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_users_name}",
-      "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_users_name}/index/*",
-    ]
-  }
-
-  statement {
-    sid    = "KMSAccessDynamoDB"
-    effect = "Allow"
-    actions = [
-      "kms:Decrypt",
-      "kms:GenerateDataKey*",
-      "kms:DescribeKey",
-    ]
-    resources = [
-      aws_kms_key.dynamodb.arn,
-    ]
-  }
-}
-
-resource "aws_iam_policy" "lambda_policy_notification" {
-  name        = "${var.project_name}-${var.environment}-policy-lambda-notification"
-  description = "Permissions for Notification Lambda: SQS Fraud Notification queue consumer (receive/delete), Accounts DynamoDB (get agent_id), Users DynamoDB (get agent_email), SES fraud alert email to agent"
-  policy      = data.aws_iam_policy_document.lambda_policy_notification.json
-}
-
-resource "aws_iam_role_policy_attachment" "lambda_notification" {
-  role       = aws_iam_role.lambda_execution_role_notification.name
-  policy_arn = aws_iam_policy.lambda_policy_notification.arn
-}
-
-# --- Lambda 7: Email Lambda ---
+# --- Lambda 6: Email Lambda ---
 
 resource "aws_iam_role" "lambda_execution_role_email" {
   name               = "${var.project_name}-${var.environment}-role-lambda-email"
@@ -2032,6 +1938,104 @@ data "aws_iam_policy_document" "lambda_policy_email" {
   }
 }
 
+# --- Lambda: Fraud AI Explainer Lambda ---
+# Consumes raw anomaly payloads from fraud_notification queue, queries DynamoDB transactions
+# table (Query on hash key) to resolve agent_id, gets agent email from users table (GetItem),
+# calls Bedrock Haiku to generate a plain-English explanation, then forwards a formatted
+# { to, subject, body } email payload to the email_notifications queue.
+
+resource "aws_iam_role" "lambda_execution_role_fraud_ai_explainer" {
+  name               = "${var.project_name}-${var.environment}-role-lambda-fraud-ai-explainer"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume_role.json
+  description        = "Execution role for Fraud AI Explainer Lambda  -  consumes fraud_notification, resolves agent email via DynamoDB, calls Bedrock Haiku, sends to email_notifications"
+}
+
+data "aws_iam_policy_document" "lambda_policy_fraud_ai_explainer" {
+  statement {
+    sid     = "CloudWatchLogs"
+    effect  = "Allow"
+    actions = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = [
+      "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:${local.log_group_lambda_fraud_ai_explainer}:*",
+    ]
+  }
+
+  # Reads raw anomaly payloads from fraud_notification queue
+  statement {
+    sid     = "SQSConsumeFraudNotification"
+    effect  = "Allow"
+    actions = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
+    resources = [
+      "arn:aws:sqs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:${local.sqs_queue_fraud_notification_name}",
+    ]
+  }
+
+  # Forwards formatted { to, subject, body } email payload to email_notifications queue
+  statement {
+    sid     = "SQSSendEmailNotifications"
+    effect  = "Allow"
+    actions = ["sqs:SendMessage"]
+    resources = [
+      "arn:aws:sqs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:${local.sqs_queue_email_notifications_name}",
+    ]
+  }
+
+  # Query transactions table by transaction_id (hash key) to retrieve agent_id.
+  # Transactions table has composite key (transaction_id + timestamp); Query on hash key
+  # alone returns exactly one item since transaction_id is a UUID.
+  statement {
+    sid     = "DynamoDBTransactionsQueryAgentId"
+    effect  = "Allow"
+    actions = ["dynamodb:Query"]
+    resources = [
+      "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_transactions_name}",
+    ]
+  }
+
+  # GetItem on users table to resolve agent email (userId = agent_id from transactions)
+  statement {
+    sid     = "DynamoDBUsersGetEmail"
+    effect  = "Allow"
+    actions = ["dynamodb:GetItem"]
+    resources = [
+      "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_users_name}",
+    ]
+  }
+
+  # KMS decrypt for both DynamoDB tables (customer-managed key)
+  statement {
+    sid     = "KMSDecryptDynamoDB"
+    effect  = "Allow"
+    actions = ["kms:Decrypt", "kms:GenerateDataKey*", "kms:DescribeKey"]
+    resources = [
+      aws_kms_key.dynamodb.arn,
+    ]
+  }
+
+  # Bedrock Converse API — scoped to exact model ARN only (least-privilege)
+  # anthropic.claude-3-haiku-20240307-v1:0 must be enabled in Bedrock console (ap-southeast-1) before apply
+  statement {
+    sid     = "BedrockInvokeHaiku"
+    effect  = "Allow"
+    actions = ["bedrock:InvokeModel", "bedrock:Converse"]
+    resources = [
+      "arn:aws:bedrock:ap-southeast-1::foundation-model/anthropic.claude-3-haiku-20240307-v1:0",
+    ]
+  }
+}
+
+resource "aws_iam_policy" "lambda_policy_fraud_ai_explainer" {
+  name        = "${var.project_name}-${var.environment}-policy-lambda-fraud-ai-explainer"
+  description = "Fraud AI Explainer Lambda: consume fraud_notification, DynamoDB agent lookup, Bedrock Haiku, send to email_notifications"
+  policy      = data.aws_iam_policy_document.lambda_policy_fraud_ai_explainer.json
+}
+
+resource "aws_iam_role_policy_attachment" "lambda_fraud_ai_explainer" {
+  role       = aws_iam_role.lambda_execution_role_fraud_ai_explainer.name
+  policy_arn = aws_iam_policy.lambda_policy_fraud_ai_explainer.arn
+}
+
+
 resource "aws_iam_policy" "lambda_policy_email" {
   name        = "${var.project_name}-${var.environment}-policy-lambda-email"
   description = "Permissions for Email Lambda: SQS email-notifications queue consumer (receive/delete), SES send"
@@ -2065,7 +2069,7 @@ data "aws_iam_policy_document" "github_actions_assume_role" {
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [
+      values = [
         "repo:cs301-itsa/project-2025-26-t2-project-2025-26t2-g1-t2:ref:refs/heads/main",
         "repo:cs301-itsa/project-2025-26-t2-project-2025-26t2-g1-t2:pull_request",
       ]
@@ -2226,11 +2230,12 @@ resource "aws_iam_role_policy" "github_actions_frontend_deploy" {
         Resource = aws_kms_key.s3.arn
       },
       {
-        Sid    = "CloudFrontInvalidation"
-        Effect = "Allow"
-        Action = ["cloudfront:CreateInvalidation"]
+        Sid      = "CloudFrontInvalidation"
+        Effect   = "Allow"
+        Action   = ["cloudfront:CreateInvalidation"]
         Resource = "arn:aws:cloudfront::${data.aws_caller_identity.current.account_id}:distribution/${var.cloudfront_distribution_id}"
       },
     ]
   })
 }
+
