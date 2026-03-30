@@ -218,21 +218,19 @@ public class ClientApplicationService {
     /**
      * Article 17 — Right to be Forgotten.
      * Cascade-deletes all data across accounts, transactions, audit logs, then the client row.
-     * Restricted to ADMIN role.
+     * Restricted to AGENT role (own clients only).
      */
     @Transactional
     public void gdprDeleteClient(Long clientId, RequestActor actor, String jwtToken) {
         if (clientId == null) {
             throw new ValidationException("clientId is required");
         }
-        if (actor == null || !actor.hasRole(UserRole.ADMIN)) {
-            throw new ForbiddenException("Role not permitted");
-        }
-        ClientEntity client = clientRepository.findById(clientId)
-                .orElseThrow(() -> new NotFoundException("Client not found"));
+        String agentId = requireAgent(actor);
+        ClientEntity client = loadOwnedClientFromDb(clientId, agentId);
         gdprService.deleteAllClientData(clientId, jwtToken);
+        clientRepository.deleteAssignmentHistoryByClientId(clientId);
         clientRepository.delete(client);
-        clientReadCache.evictOwnedClient(client.getAgentId(), clientId);
+        clientReadCache.evictOwnedClient(agentId, clientId);
         logService.log(LogCrudType.DELETE, List.of(), actor.subject(), clientId);
     }
 

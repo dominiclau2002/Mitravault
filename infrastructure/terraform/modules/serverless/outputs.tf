@@ -92,11 +92,6 @@ output "lambda_anomaly_detection_arn" {
   value       = aws_lambda_function.anomaly_detection.arn
 }
 
-output "lambda_notification_arn" {
-  description = "ARN of the Notification Lambda function"
-  value       = aws_lambda_function.notification.arn
-}
-
 output "lambda_email_arn" {
   description = "ARN of the Email Lambda function"
   value       = aws_lambda_function.email.arn
@@ -142,11 +137,6 @@ output "lambda_anomaly_detection_function_name" {
   value       = aws_lambda_function.anomaly_detection.function_name
 }
 
-output "lambda_notification_function_name" {
-  description = "Notification Lambda function name  -  used as CloudWatch alarm FunctionName dimension"
-  value       = aws_lambda_function.notification.function_name
-}
-
 output "lambda_logging_function_name" {
   description = "Logging Lambda function name  -  used as CloudWatch alarm FunctionName dimension"
   value       = aws_lambda_function.logging.function_name
@@ -155,6 +145,11 @@ output "lambda_logging_function_name" {
 output "lambda_s3_ingest_function_name" {
   description = "S3 Ingest Lambda function name  -  used as CloudWatch alarm FunctionName dimension"
   value       = aws_lambda_function.s3_ingest.function_name
+}
+
+output "lambda_fraud_ai_explainer_function_name" {
+  description = "Fraud AI Explainer Lambda function name  -  used as CloudWatch alarm FunctionName dimension"
+  value       = aws_lambda_function.fraud_ai_explainer.function_name
 }
 
 output "sqs_fraud_notification_queue_name" {

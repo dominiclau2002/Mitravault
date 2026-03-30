@@ -126,8 +126,8 @@ variable "lambda_anomaly_detection_name" {
   type        = string
 }
 
-variable "lambda_notification_name" {
-  description = "Notification Lambda function name  -  CloudWatch alarm FunctionName dimension"
+variable "lambda_fraud_ai_explainer_name" {
+  description = "Fraud AI Explainer Lambda function name  -  CloudWatch alarm FunctionName dimension"
   type        = string
 }
 
