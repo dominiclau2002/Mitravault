@@ -12,6 +12,7 @@ import lombok.Data;
 public class AccountResponseDTO {
     private String accountID;
     private String clientID;
+    private String agentID;
     private AccountType accountType;
     private AccountStatus accountStatus;
     private LocalDate openingDate;
