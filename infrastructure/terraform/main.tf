@@ -67,7 +67,7 @@ locals {
   # Map of domain -> cert DVO object, used to look up record details inside the resource block.
   cloudfront_cert_dvo = var.domain_name != "" ? {
     for dvo in aws_acm_certificate.cloudfront[0].domain_validation_options :
-      dvo.domain_name => dvo
+    dvo.domain_name => dvo
   } : {}
 }
 
@@ -200,14 +200,14 @@ module "serverless" {
   environment  = var.environment
 
   # IAM roles (from security module  -  all 6 Lambda execution roles)
-  iam_role_lambda_verification_arn      = module.security.iam_role_lambda_verification_arn
-  iam_role_lambda_logging_arn           = module.security.iam_role_lambda_logging_arn
-  iam_role_lambda_user_arn              = module.security.iam_role_lambda_user_arn
-  iam_role_lambda_sftp_fetch_arn        = module.security.iam_role_lambda_sftp_fetch_arn
-  iam_role_lambda_s3_ingest_arn         = module.security.iam_role_lambda_s3_ingest_arn
-  iam_role_lambda_anomaly_detection_arn = module.security.iam_role_lambda_anomaly_detection_arn
-  iam_role_lambda_notification_arn           = module.security.iam_role_lambda_notification_arn
-  iam_role_lambda_email_arn                  = module.security.iam_role_lambda_email_arn
+  iam_role_lambda_verification_arn       = module.security.iam_role_lambda_verification_arn
+  iam_role_lambda_logging_arn            = module.security.iam_role_lambda_logging_arn
+  iam_role_lambda_user_arn               = module.security.iam_role_lambda_user_arn
+  iam_role_lambda_sftp_fetch_arn         = module.security.iam_role_lambda_sftp_fetch_arn
+  iam_role_lambda_s3_ingest_arn          = module.security.iam_role_lambda_s3_ingest_arn
+  iam_role_lambda_anomaly_detection_arn  = module.security.iam_role_lambda_anomaly_detection_arn
+  iam_role_lambda_email_arn              = module.security.iam_role_lambda_email_arn
+  iam_role_lambda_fraud_ai_explainer_arn = module.security.iam_role_lambda_fraud_ai_explainer_arn
   iam_role_lambda_transaction_query_arn      = module.security.iam_role_lambda_transaction_query_arn
 
   # Data layer  -  DynamoDB table names
@@ -229,18 +229,18 @@ module "serverless" {
   kms_cloudwatch_arn = module.security.kms_cloudwatch_arn
 
   # Config (with defaults  -  override in tfvars)
-  lambda_log_retention_days = var.lambda_log_retention_days
-  sftp_schedule_expression       = var.sftp_schedule_expression
-  s3_ingest_schedule_expression  = var.s3_ingest_schedule_expression
-  max_files_per_run              = var.max_files_per_run
+  lambda_log_retention_days     = var.lambda_log_retention_days
+  sftp_schedule_expression      = var.sftp_schedule_expression
+  s3_ingest_schedule_expression = var.s3_ingest_schedule_expression
+  max_files_per_run             = var.max_files_per_run
 
   # SFTP Fetch Lambda  -  server connection details
   # sftp_username and sftp_password are read from Secrets Manager via data.tf (not input variables)
-  sftp_host     = var.sftp_host
-  sftp_port     = var.sftp_port
-  sftp_username = local.sftp_secret["username"]
-  sftp_password = local.sftp_secret["password"]
-  sftp_base_dir = var.sftp_base_dir
+  sftp_host          = var.sftp_host
+  sftp_port          = var.sftp_port
+  sftp_username      = local.sftp_secret["username"]
+  sftp_password      = local.sftp_secret["password"]
+  sftp_base_dir      = var.sftp_base_dir
   sftp_processed_dir = var.sftp_processed_dir
 
   # SFTP Fetch Lambda  -  Java JAR artifact and S3 prefix configuration
@@ -248,8 +248,8 @@ module "serverless" {
 
   # Anomaly Detection Lambda  -  Java JAR artifact (same JAR as SFTP Fetch, different handler)
   lambda_anomaly_detection_jar_path = var.lambda_anomaly_detection_jar_path
-  s3_incoming_prefix         = var.s3_incoming_prefix
-  s3_processed_prefix        = var.s3_processed_prefix
+  s3_incoming_prefix                = var.s3_incoming_prefix
+  s3_processed_prefix               = var.s3_processed_prefix
 
   # Phase 10  -  DynamoDB Stream ARNs for event source mappings
   dynamodb_stream_transactions_arn = module.data-layer.dynamodb_table_transactions_stream_arn
@@ -335,9 +335,9 @@ module "compute" {
   # Reassignment  -  SQS Client-Agent Reassignment queue URL from serverless module
   sqs_queue_reassignment_url = module.serverless.sqs_queue_reassignment_url
 
- # CORS  -  allowed origins for client service
+  # CORS  -  allowed origins for client service
   cors_allowed_origins = var.cors_allowed_origins
-  
+
   # Phase 9  -  HTTPS listener + Lambda routing
   domain_name             = var.domain_name
   acm_cert_alb_arn        = var.domain_name != "" ? aws_acm_certificate_validation.alb[0].certificate_arn : ""
@@ -417,10 +417,10 @@ module "monitoring" {
   sqs_fraud_dlq_name   = module.serverless.sqs_fraud_notification_dlq_name
 
   # Lambda alarm dimensions (from serverless module)
-  lambda_verification_name      = module.serverless.lambda_verification_function_name
-  lambda_anomaly_detection_name = module.serverless.lambda_anomaly_detection_function_name
-  lambda_notification_name      = module.serverless.lambda_notification_function_name
-  lambda_logging_name           = module.serverless.lambda_logging_function_name
+  lambda_verification_name       = module.serverless.lambda_verification_function_name
+  lambda_anomaly_detection_name  = module.serverless.lambda_anomaly_detection_function_name
+  lambda_logging_name            = module.serverless.lambda_logging_function_name
+  lambda_fraud_ai_explainer_name = module.serverless.lambda_fraud_ai_explainer_function_name
 
   # KMS keys for log group encryption + CloudTrail S3 + SNS encryption (from security module)
   kms_cloudwatch_arn = module.security.kms_cloudwatch_arn

@@ -150,11 +150,6 @@ output "iam_role_lambda_anomaly_detection_arn" {
   value       = module.security.iam_role_lambda_anomaly_detection_arn
 }
 
-output "iam_role_lambda_notification_arn" {
-  description = "ARN of the execution role for Notification Lambda (SQS Fraud Notification consumer, SES agent email)"
-  value       = module.security.iam_role_lambda_notification_arn
-}
-
 # =============================================================================
 # KMS Key ARN Outputs
 # =============================================================================
@@ -424,11 +419,6 @@ output "lambda_sftp_fetch_arn" {
 output "lambda_anomaly_detection_arn" {
   description = "Anomaly Detection Lambda function ARN"
   value       = module.serverless.lambda_anomaly_detection_arn
-}
-
-output "lambda_notification_arn" {
-  description = "Notification Lambda function ARN"
-  value       = module.serverless.lambda_notification_arn
 }
 
 # --- EventBridge Outputs ---

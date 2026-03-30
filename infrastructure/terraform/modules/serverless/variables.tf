@@ -61,13 +61,13 @@ variable "iam_role_lambda_anomaly_detection_arn" {
   type        = string
 }
 
-variable "iam_role_lambda_notification_arn" {
-  description = "IAM role ARN for Notification Lambda"
+variable "iam_role_lambda_email_arn" {
+  description = "IAM role ARN for Email Lambda"
   type        = string
 }
 
-variable "iam_role_lambda_email_arn" {
-  description = "IAM role ARN for Email Lambda"
+variable "iam_role_lambda_fraud_ai_explainer_arn" {
+  description = "IAM role ARN for Fraud AI Explainer Lambda"
   type        = string
 }
 
@@ -249,14 +249,14 @@ variable "lambda_reserved_concurrency" {
   description = "Reserved concurrent execution limits per Lambda function. Setting to 0 disables the function entirely  -  never set sftp_fetch to 0."
   type        = map(number)
   default = {
-    verification      = -1
-    logging           = -1
-    user              = -1
-    sftp_fetch        = -1
-    s3_ingest         = -1
-    anomaly_detection = -1
-    notification      = -1
-    email             = -1
+    verification       = -1
+    logging            = -1
+    user               = -1
+    sftp_fetch         = -1
+    s3_ingest          = -1
+    anomaly_detection  = -1
+    email              = -1
+    fraud_ai_explainer = -1
     transaction_query = -1
   }
 }

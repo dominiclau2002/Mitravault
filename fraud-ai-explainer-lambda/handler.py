@@ -1,0 +1,178 @@
+import json
+import logging
+import os
+
+import boto3
+from boto3.dynamodb.conditions import Key
+
+logger = logging.getLogger()
+logger.setLevel(logging.INFO)
+
+# Clients initialised at module level — reused across warm invocations
+_bedrock  = boto3.client("bedrock-runtime", region_name="ap-southeast-1")
+_sqs      = boto3.client("sqs")
+_dynamodb = boto3.resource("dynamodb")
+
+_OUTPUT_QUEUE_URL   = os.environ["SQS_QUEUE_EMAIL_NOTIFICATIONS_URL"]
+_TRANSACTIONS_TABLE = os.environ["DYNAMODB_TABLE_TRANSACTIONS"]
+_USERS_TABLE        = os.environ["DYNAMODB_TABLE_USERS"]
+_MODEL_ID           = "anthropic.claude-3-haiku-20240307-v1:0"
+
+_SIGNAL_DESCRIPTIONS = {
+    "Z_SCORE":   "an unusually large transaction amount (>3 standard deviations above client baseline)",
+    "VELOCITY":  "an abnormally high transaction rate (>5 transactions in the past hour)",
+    "GEO_SHIFT": "a transaction country not seen in this client's recent history",
+}
+
+
+def handler(event, context):
+    """
+    SQS-triggered entry point. batch_size=1, so Records always contains one item.
+
+    Input (from fraud_notification queue):
+        { "transactionId": str, "clientId": str, "riskScore": int, "signals": str }
+
+    Output (to email_notifications queue):
+        { "to": str, "subject": str, "body": str }
+    """
+    for record in event["Records"]:
+        body = json.loads(record["body"])
+        transaction_id = body.get("transactionId", "unknown")
+
+        try:
+            agent_email = _lookup_agent_email(transaction_id)
+            explanation = _generate_explanation(body)
+            email_msg   = _format_email(body, explanation, agent_email)
+        except Exception as exc:
+            logger.error("Processing failed for transactionId=%s: %s", transaction_id, exc)
+            raise  # re-raise → SQS retry; DLQ catches after 3 attempts
+
+        _sqs.send_message(QueueUrl=_OUTPUT_QUEUE_URL, MessageBody=json.dumps(email_msg))
+        logger.info("Fraud alert email queued for transactionId=%s → agent=%s",
+                    transaction_id, agent_email)
+
+
+def _lookup_agent_email(transaction_id: str) -> str:
+    """
+    Resolves transactionId → agent_id → email via two DynamoDB lookups.
+
+    Transactions table has composite key (transaction_id + timestamp).
+    We only have transaction_id from the SQS payload, so we use Query
+    on the hash key alone. transaction_id is a UUID so exactly one item
+    is returned. agent_id is written by S3 ingest and preserved by
+    FraudDetectionHandler via mergePreservedFieldsFromExistingRow().
+
+    Users table PK is userId. agent_id == userId in the users table.
+    """
+    tx_table = _dynamodb.Table(_TRANSACTIONS_TABLE)
+    result   = tx_table.query(
+        KeyConditionExpression=Key("transaction_id").eq(transaction_id),
+        Limit=1,
+    )
+    items = result.get("Items", [])
+    if not items:
+        raise ValueError(f"Transaction {transaction_id} not found in DynamoDB")
+
+    agent_id = items[0].get("agent_id")
+    if not agent_id:
+        raise ValueError(f"Transaction {transaction_id} has no agent_id attribute")
+
+    users_table = _dynamodb.Table(_USERS_TABLE)
+    user_item   = users_table.get_item(Key={"userId": agent_id}).get("Item", {})
+
+    email = user_item.get("email")
+    if not email:
+        raise ValueError(f"User {agent_id} has no email attribute")
+
+    return email
+
+
+def _generate_explanation(data: dict) -> str:
+    signals     = [s.strip() for s in data.get("signals", "").split(",") if s.strip()]
+    signal_text = "; ".join(str(_SIGNAL_DESCRIPTIONS.get(s, s)) for s in signals) if signals else "none"
+
+    prompt = (
+        f"You are an expert fraud analyst at a global bank, "
+        f"specialising in explaining fraud detection system outputs to bank agents.\n\n"
+
+        f"CONTEXT:\n"
+        f"- Transaction ID: {data['transactionId']}\n"
+        f"- Client ID: {data['clientId']}\n"
+        f"- Risk score: {data.get('riskScore', 0)}/100 (scored by the fraud detection system)\n"
+        f"- Triggered signals: {signal_text}.\n\n"
+
+        f"TASK:\n"
+        f"Write a concise 2–3 sentence, plain-English explanation for a bank agent "
+        f"that answers:\n"
+        f"- Why this transaction is considered suspicious (based only on the signals listed in CONTEXT), and\n"
+        f"- How each signal contributes to the risk.\n\n"
+
+        f"GUIDELINES:\n"
+        f"- Your explanation must be based strictly on the three fraud signals described in "
+        f"the REFERENCE section below. Do not invent new signals, rules, or thresholds.\n"
+        f"- Do not include disclaimers, caveats, or recommended next steps (e.g., 'please investigate further').\n"
+        f"- Do not add summaries like 'In conclusion' or 'Overall'.\n"
+        f"- Keep the explanation in plain English, 2–3 short sentences, with no markdown.\n\n"
+
+        f"REFERENCE: Credible fraud detection methods behind the signals\n"
+        f"1. Z_SCORE (unusually large transaction amount)\n"
+        f"   - The Z-score is a standard statistical method that measures how many standard deviations "
+        f"a transaction amount is above or below the client's typical transaction amount.\n"
+        f"   - In fraud detection, transactions more than ~3 standard deviations above the client's "
+        f"baseline are treated as potential outliers, which may indicate account takeover, card-testing, "
+        f"or unusual spending behavior.\n"
+        f"   - This signal flags transactions that are unusually large compared with the client's "
+        f"normal spending pattern, even if the absolute amount is not high.\n\n"
+
+        f"2. VELOCITY (abnormally high transaction rate)\n"
+        f"   - Velocity checks are a standard fraud-prevention technique that count how many "
+        f"transactions occur within a short time window (for example, 1 hour) and compare "
+        f"that count against a baseline.\n"
+        f"   - A high velocity of transactions in a short period is often associated with card-testing "
+        f"attacks (many small transactions on a stolen card) or rapid account-takeover attempts.\n"
+        f"   - This signal flags situations where the transaction rate is abnormally high relative "
+        f"to the client's normal behavior.\n\n"
+
+        f"3. GEO_SHIFT (transaction country not seen in recent history)\n"
+        f"   - Geolocation-based fraud detection flags transactions that occur in a country not "
+        f"seen in the client's recent transaction history or outside their usual geographic pattern.\n"
+        f"   - Such a shift may indicate that the transaction is being originated from a location "
+        f"that differs from where the client normally lives or banks, which can be a sign of "
+        f"account takeover or card-use in a foreign jurisdiction.\n"
+        f"   - This signal flags transactions where the country of origin is inconsistent with "
+        f"the client's typical location pattern.\n\n"
+
+        f"OUTPUT:\n"
+        f"Return exactly 2–3 sentences in the following structure, with no markdown or extra text:\n"
+        f"- Sentence 1: State which signal(s) were triggered and what anomalous behaviour was detected "
+        f"(e.g. amount, rate, or location) for this specific transaction.\n"
+        f"- Sentence 2: Explain what this behavioural pattern typically indicates in a fraud context, "
+        f"grounded in the REFERENCE definitions above.\n"
+        f"- Sentence 3 (include only if multiple signals were triggered): Explain how the combination "
+        f"of signals compounds the overall risk for this transaction.\n"
+        f"Do not repeat the REFERENCE text verbatim; adapt it to this specific transaction."
+    )
+    response = _bedrock.converse(
+        modelId=_MODEL_ID,
+        messages=[{"role": "user", "content": [{"text": prompt}]}],
+        inferenceConfig={"maxTokens": 250, "temperature": 0.1},
+    )
+    return response["output"]["message"]["content"][0]["text"].strip()
+
+
+def _format_email(data: dict, explanation: str, agent_email: str) -> dict:
+    return {
+        "to":      agent_email,
+        "subject": f"Fraud Alert: Transaction {data['transactionId']} (Risk Score: {data['riskScore']}/100)",
+        "body": (
+            f"Dear Agent,\n\n"
+            f"A potentially fraudulent transaction has been flagged for your review.\n\n"
+            f"Transaction ID : {data['transactionId']}\n"
+            f"Client ID      : {data['clientId']}\n"
+            f"Risk Score     : {data['riskScore']}/100\n"
+            f"Signals        : {data.get('signals', '')}\n\n"
+            f"AI Explanation:\n{explanation}\n\n"
+            f"Please investigate this transaction promptly.\n\n"
+            f"Scrooge Global Bank — Fraud Detection System"
+        ),
+    }
