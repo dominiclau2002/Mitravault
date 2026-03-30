@@ -50,14 +50,12 @@ locals {
   lambda_email_name              = "${var.project_name}-${var.environment}-email"
   lambda_transaction_query_name  = "${var.project_name}-${var.environment}-transaction-query"
 
-  # CloudWatch log group names (email Lambda)
-  log_group_lambda_email = "/aws/lambda/${var.project_name}-${var.environment}-email"
+  # CloudWatch log group names (email + transaction-query Lambdas)
+  log_group_lambda_email             = "/aws/lambda/${var.project_name}-${var.environment}-email"
+  log_group_lambda_transaction_query = "/aws/lambda/${var.project_name}-${var.environment}-transaction-query"
 
   # Lambda function names (fraud AI explainer)
   lambda_fraud_ai_explainer_name = "${var.project_name}-${var.environment}-fraud-ai-explainer"
-
-  log_group_lambda_email             = "/aws/lambda/${var.project_name}-${var.environment}-email"
-  log_group_lambda_transaction_query = "/aws/lambda/${var.project_name}-${var.environment}-transaction-query"
 }
 
 
