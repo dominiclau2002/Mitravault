@@ -27,7 +27,8 @@ public class AccountService {
             request.getAccountStatus(),
             request.getInitialDeposit(),
             request.getCurrency(),
-            request.getBranchID());
+            request.getBranchID(),
+            agentId);
         logPublisher.publish(LogMessage.of("CREATE", result.getClientID(), agentId));
         return result;
     }

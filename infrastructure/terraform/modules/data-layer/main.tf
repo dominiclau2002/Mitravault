@@ -245,6 +245,11 @@ resource "aws_dynamodb_table" "accounts" {
     type = "S"
   }
 
+  attribute {
+    name = "agentID"
+    type = "S"
+  }
+
   global_secondary_index {
     name            = "clientID-index"
     hash_key        = "clientID"
@@ -269,6 +274,13 @@ resource "aws_dynamodb_table" "accounts" {
   global_secondary_index {
     name            = "branchID-index"
     hash_key        = "branchID"
+    range_key       = "openingDate"
+    projection_type = "ALL"
+  }
+
+  global_secondary_index {
+    name            = "agentID-index"
+    hash_key        = "agentID"
     range_key       = "openingDate"
     projection_type = "ALL"
   }
