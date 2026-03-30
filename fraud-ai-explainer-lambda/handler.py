@@ -40,9 +40,9 @@ def handler(event, context):
         transaction_id = body.get("transactionId", "unknown")
 
         try:
-            agent_email = _lookup_agent_email(transaction_id)
+            agent_email, tx_item = _lookup_agent_and_transaction(transaction_id)
             explanation = _generate_explanation(body)
-            email_msg   = _format_email(body, explanation, agent_email)
+            email_msg   = _format_email(body, explanation, agent_email, tx_item)
         except Exception as exc:
             logger.error("Processing failed for transactionId=%s: %s", transaction_id, exc)
             raise  # re-raise → SQS retry; DLQ catches after 3 attempts
@@ -52,9 +52,12 @@ def handler(event, context):
                     transaction_id, agent_email)
 
 
-def _lookup_agent_email(transaction_id: str) -> str:
+def _lookup_agent_and_transaction(transaction_id: str) -> tuple:
     """
-    Resolves transactionId → agent_id → email via two DynamoDB lookups.
+    Resolves transactionId → (agent_email, tx_item) via two DynamoDB lookups.
+
+    Returns the full transaction item so the caller can include raw metrics
+    (amount, country, date, type) in the email without an extra round-trip.
 
     Transactions table has composite key (transaction_id + timestamp).
     We only have transaction_id from the SQS payload, so we use Query
@@ -73,7 +76,8 @@ def _lookup_agent_email(transaction_id: str) -> str:
     if not items:
         raise ValueError(f"Transaction {transaction_id} not found in DynamoDB")
 
-    agent_id = items[0].get("agent_id")
+    tx_item  = items[0]
+    agent_id = tx_item.get("agent_id")
     if not agent_id:
         raise ValueError(f"Transaction {transaction_id} has no agent_id attribute")
 
@@ -84,7 +88,7 @@ def _lookup_agent_email(transaction_id: str) -> str:
     if not email:
         raise ValueError(f"User {agent_id} has no email attribute")
 
-    return email
+    return email, tx_item
 
 
 def _generate_explanation(data: dict) -> str:
@@ -160,19 +164,28 @@ def _generate_explanation(data: dict) -> str:
     return response["output"]["message"]["content"][0]["text"].strip()
 
 
-def _format_email(data: dict, explanation: str, agent_email: str) -> dict:
+def _format_email(data: dict, explanation: str, agent_email: str, tx_item: dict) -> dict:
+    tx_type_label = {"D": "Debit", "C": "Credit"}.get(tx_item.get("type", ""), tx_item.get("type", "N/A"))
     return {
         "to":      agent_email,
         "subject": f"Fraud Alert: Transaction {data['transactionId']} (Risk Score: {data['riskScore']}/100)",
         "body": (
             f"Dear Agent,\n\n"
             f"A potentially fraudulent transaction has been flagged for your review.\n\n"
+            f"--- TRANSACTION DETAILS ---\n"
             f"Transaction ID : {data['transactionId']}\n"
+            f"Account ID     : {tx_item.get('account_id', 'N/A')}\n"
             f"Client ID      : {data['clientId']}\n"
+            f"Date           : {tx_item.get('date', 'N/A')}\n"
+            f"Type           : {tx_type_label}\n"
+            f"Amount         : {tx_item.get('amount', 'N/A')}\n"
+            f"Country        : {tx_item.get('country', 'N/A')}\n"
+            f"Status         : {tx_item.get('status', 'N/A')}\n\n"
+            f"--- FRAUD DETECTION ---\n"
             f"Risk Score     : {data['riskScore']}/100\n"
             f"Signals        : {data.get('signals', '')}\n\n"
-            f"AI Explanation:\n{explanation}\n\n"
-            f"Please investigate this transaction promptly.\n\n"
+            f"--- AI EXPLANATION ---\n"
+            f"{explanation}\n\n"
             f"Scrooge Global Bank — Fraud Detection System"
         ),
     }
