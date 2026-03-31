@@ -2012,14 +2012,19 @@ data "aws_iam_policy_document" "lambda_policy_fraud_ai_explainer" {
     ]
   }
 
-  # Bedrock Converse API — scoped to exact model ARN only (least-privilege)
-  # anthropic.claude-3-haiku-20240307-v1:0 must be enabled in Bedrock console (ap-southeast-1) before apply
+  # Bedrock Converse API — scoped to inference profile ARN (required for Claude 4.x models)
+  # global.anthropic.claude-haiku-4-5-20251001-v1:0 uses a cross-region inference profile
   statement {
     sid     = "BedrockInvokeHaiku"
     effect  = "Allow"
     actions = ["bedrock:InvokeModel", "bedrock:Converse"]
     resources = [
-      "arn:aws:bedrock:ap-southeast-1::foundation-model/anthropic.claude-3-haiku-20240307-v1:0",
+      # Inference profile ARN (used to invoke via converse)
+      "arn:aws:bedrock:ap-southeast-1:${data.aws_caller_identity.current.account_id}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0",
+      # Foundation model ARN — wildcard region required because the global cross-region inference
+      # profile routes dynamically across AWS regions; the IAM resource check uses varying
+      # region/account combinations depending on the routing path (ap-southeast-1::, :::, etc.)
+      "arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0",
     ]
   }
 }
