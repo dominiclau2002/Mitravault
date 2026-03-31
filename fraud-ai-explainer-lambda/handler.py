@@ -16,7 +16,7 @@ _dynamodb = boto3.resource("dynamodb")
 _OUTPUT_QUEUE_URL   = os.environ["SQS_QUEUE_EMAIL_NOTIFICATIONS_URL"]
 _TRANSACTIONS_TABLE = os.environ["DYNAMODB_TABLE_TRANSACTIONS"]
 _USERS_TABLE        = os.environ["DYNAMODB_TABLE_USERS"]
-_MODEL_ID           = "anthropic.claude-3-haiku-20240307-v1:0"
+_MODEL_ID           = "global.anthropic.claude-haiku-4-5-20251001-v1:0"
 
 _SIGNAL_DESCRIPTIONS = {
     "Z_SCORE":   "an unusually large transaction amount (>3 standard deviations above client baseline)",
@@ -41,7 +41,7 @@ def handler(event, context):
 
         try:
             agent_email, tx_item = _lookup_agent_and_transaction(transaction_id)
-            explanation = _generate_explanation(body)
+            explanation = _generate_explanation(body, tx_item)
             email_msg   = _format_email(body, explanation, agent_email, tx_item)
         except Exception as exc:
             logger.error("Processing failed for transactionId=%s: %s", transaction_id, exc)
@@ -91,74 +91,88 @@ def _lookup_agent_and_transaction(transaction_id: str) -> tuple:
     return email, tx_item
 
 
-def _generate_explanation(data: dict) -> str:
+def _generate_explanation(data: dict, tx_item: dict) -> str:
     signals     = [s.strip() for s in data.get("signals", "").split(",") if s.strip()]
     signal_text = "; ".join(str(_SIGNAL_DESCRIPTIONS.get(s, s)) for s in signals) if signals else "none"
+    tx_type_label = {"D": "Debit", "C": "Credit"}.get(tx_item.get("type", ""), tx_item.get("type", "N/A"))
 
-    prompt = (
-        f"You are an expert fraud analyst at a global bank, "
-        f"specialising in explaining fraud detection system outputs to bank agents.\n\n"
+    system_prompts = [
+        {"text": (
+            "You are an expert fraud analyst at a global bank, "
+            "specialising in explaining fraud detection system outputs to bank agents."
+        )}
+    ]
 
-        f"CONTEXT:\n"
-        f"- Transaction ID: {data['transactionId']}\n"
-        f"- Client ID: {data['clientId']}\n"
-        f"- Risk score: {data.get('riskScore', 0)}/100 (scored by the fraud detection system)\n"
-        f"- Triggered signals: {signal_text}.\n\n"
+    user_message = {
+        "role": "user",
+        "content": [{"text": (
+            f"CONTEXT:\n"
+            f"- Transaction ID: {data['transactionId']}\n"
+            f"- Client ID: {data['clientId']}\n"
+            f"- Risk score: {data.get('riskScore', 0)}/100 (scored by the fraud detection system)\n"
+            f"- Triggered signals: {signal_text}.\n"
+            f"- Amount: {tx_item.get('amount', 'N/A')}\n"
+            f"- Country: {tx_item.get('country', 'N/A')}\n"
+            f"- Date: {tx_item.get('date', 'N/A')}\n"
+            f"- Transaction type: {tx_type_label}\n\n"
 
-        f"TASK:\n"
-        f"Write a concise 2–3 sentence, plain-English explanation for a bank agent "
-        f"that answers:\n"
-        f"- Why this transaction is considered suspicious (based only on the signals listed in CONTEXT), and\n"
-        f"- How each signal contributes to the risk.\n\n"
+            f"TASK:\n"
+            f"Write a concise 2–3 sentence, plain-English explanation for a bank agent that:\n"
+            f"- Cites the actual transaction values (amount, country, date) when describing what was detected, and\n"
+            f"- Assesses whether each triggered signal looks like a genuine fraud indicator or a plausible "
+            f"false positive, given the specific transaction characteristics.\n\n"
 
-        f"GUIDELINES:\n"
-        f"- Your explanation must be based strictly on the three fraud signals described in "
-        f"the REFERENCE section below. Do not invent new signals, rules, or thresholds.\n"
-        f"- Do not include disclaimers, caveats, or recommended next steps (e.g., 'please investigate further').\n"
-        f"- Do not add summaries like 'In conclusion' or 'Overall'.\n"
-        f"- Keep the explanation in plain English, 2–3 short sentences, with no markdown.\n\n"
+            f"GUIDELINES:\n"
+            f"- Your explanation must be based strictly on the three fraud signals described in "
+            f"the REFERENCE section below. Do not invent new signals, rules, or thresholds.\n"
+            f"- Do not include disclaimers, caveats, or recommended next steps (e.g., 'please investigate further').\n"
+            f"- Do not add summaries like 'In conclusion' or 'Overall'.\n"
+            f"- Keep the explanation in plain English, 2–3 short sentences, with no markdown.\n\n"
 
-        f"REFERENCE: Credible fraud detection methods behind the signals\n"
-        f"1. Z_SCORE (unusually large transaction amount)\n"
-        f"   - The Z-score is a standard statistical method that measures how many standard deviations "
-        f"a transaction amount is above or below the client's typical transaction amount.\n"
-        f"   - In fraud detection, transactions more than ~3 standard deviations above the client's "
-        f"baseline are treated as potential outliers, which may indicate account takeover, card-testing, "
-        f"or unusual spending behavior.\n"
-        f"   - This signal flags transactions that are unusually large compared with the client's "
-        f"normal spending pattern, even if the absolute amount is not high.\n\n"
+            f"REFERENCE: Credible fraud detection methods behind the signals\n"
+            f"1. Z_SCORE (unusually large transaction amount)\n"
+            f"   - The Z-score is a standard statistical method that measures how many standard deviations "
+            f"a transaction amount is above or below the client's typical transaction amount.\n"
+            f"   - In fraud detection, transactions more than ~3 standard deviations above the client's "
+            f"baseline are treated as potential outliers, which may indicate account takeover, card-testing, "
+            f"or unusual spending behavior.\n"
+            f"   - This signal flags transactions that are unusually large compared with the client's "
+            f"normal spending pattern, even if the absolute amount is not high.\n\n"
 
-        f"2. VELOCITY (abnormally high transaction rate)\n"
-        f"   - Velocity checks are a standard fraud-prevention technique that count how many "
-        f"transactions occur within a short time window (for example, 1 hour) and compare "
-        f"that count against a baseline.\n"
-        f"   - A high velocity of transactions in a short period is often associated with card-testing "
-        f"attacks (many small transactions on a stolen card) or rapid account-takeover attempts.\n"
-        f"   - This signal flags situations where the transaction rate is abnormally high relative "
-        f"to the client's normal behavior.\n\n"
+            f"2. VELOCITY (abnormally high transaction rate)\n"
+            f"   - Velocity checks are a standard fraud-prevention technique that count how many "
+            f"transactions occur within a short time window (for example, 1 hour) and compare "
+            f"that count against a baseline.\n"
+            f"   - A high velocity of transactions in a short period is often associated with card-testing "
+            f"attacks (many small transactions on a stolen card) or rapid account-takeover attempts.\n"
+            f"   - This signal flags situations where the transaction rate is abnormally high relative "
+            f"to the client's normal behavior.\n\n"
 
-        f"3. GEO_SHIFT (transaction country not seen in recent history)\n"
-        f"   - Geolocation-based fraud detection flags transactions that occur in a country not "
-        f"seen in the client's recent transaction history or outside their usual geographic pattern.\n"
-        f"   - Such a shift may indicate that the transaction is being originated from a location "
-        f"that differs from where the client normally lives or banks, which can be a sign of "
-        f"account takeover or card-use in a foreign jurisdiction.\n"
-        f"   - This signal flags transactions where the country of origin is inconsistent with "
-        f"the client's typical location pattern.\n\n"
+            f"3. GEO_SHIFT (transaction country not seen in recent history)\n"
+            f"   - Geolocation-based fraud detection flags transactions that occur in a country not "
+            f"seen in the client's recent transaction history or outside their usual geographic pattern.\n"
+            f"   - Such a shift may indicate that the transaction is being originated from a location "
+            f"that differs from where the client normally lives or banks, which can be a sign of "
+            f"account takeover or card-use in a foreign jurisdiction.\n"
+            f"   - This signal flags transactions where the country of origin is inconsistent with "
+            f"the client's typical location pattern.\n\n"
 
-        f"OUTPUT:\n"
-        f"Return exactly 2–3 sentences in the following structure, with no markdown or extra text:\n"
-        f"- Sentence 1: State which signal(s) were triggered and what anomalous behaviour was detected "
-        f"(e.g. amount, rate, or location) for this specific transaction.\n"
-        f"- Sentence 2: Explain what this behavioural pattern typically indicates in a fraud context, "
-        f"grounded in the REFERENCE definitions above.\n"
-        f"- Sentence 3 (include only if multiple signals were triggered): Explain how the combination "
-        f"of signals compounds the overall risk for this transaction.\n"
-        f"Do not repeat the REFERENCE text verbatim; adapt it to this specific transaction."
-    )
+            f"OUTPUT:\n"
+            f"Return exactly 2–3 sentences in the following structure, with no markdown or extra text:\n"
+            f"- Sentence 1: State which signal(s) were triggered and cite the actual values "
+            f"(e.g. the specific amount, country, or rate) that caused the flag.\n"
+            f"- Sentence 2: Assess whether this looks like a genuine fraud risk or a plausible false positive, "
+            f"grounded in what these specific values suggest in a fraud context.\n"
+            f"- Sentence 3 (include only if multiple signals were triggered): Explain how the combination "
+            f"of signals and transaction characteristics compounds or mitigates the overall risk.\n"
+            f"Do not repeat the REFERENCE text verbatim; reason from the actual transaction data."
+        )}],
+    }
+
     response = _bedrock.converse(
         modelId=_MODEL_ID,
-        messages=[{"role": "user", "content": [{"text": prompt}]}],
+        messages=[user_message],
+        system=system_prompts,
         inferenceConfig={"maxTokens": 250, "temperature": 0.1},
     )
     return response["output"]["message"]["content"][0]["text"].strip()
@@ -189,3 +203,5 @@ def _format_email(data: dict, explanation: str, agent_email: str, tx_item: dict)
             f"Scrooge Global Bank — Fraud Detection System"
         ),
     }
+
+
