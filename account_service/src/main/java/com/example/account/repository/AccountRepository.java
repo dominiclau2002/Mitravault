@@ -345,10 +345,21 @@ public class AccountRepository {
                 .tableName(TABLE_NAME)
                 .key(Map.of(PRIMARY_KEY, AttributeValue.builder().s(accountID).build()))
                 .build();
-        
+
         ddb.deleteItem(deleteReq);
 
         return deletedAccount;
+    }
+
+    public int deleteAllByClientID(String clientID) {
+        List<AccountResponseDTO> accounts = getAccountByClientID(clientID);
+        for (AccountResponseDTO account : accounts) {
+            ddb.deleteItem(DeleteItemRequest.builder()
+                    .tableName(TABLE_NAME)
+                    .key(Map.of(PRIMARY_KEY, AttributeValue.builder().s(account.getAccountID()).build()))
+                    .build());
+        }
+        return accounts.size();
     }
 
 }

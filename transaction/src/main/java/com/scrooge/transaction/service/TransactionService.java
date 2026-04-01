@@ -116,6 +116,12 @@ public class TransactionService {
         log.info("Deleted transaction id={}", id);
     }
 
+    public int deleteAllByClientId(String clientId) {
+        int count = transactionRepository.deleteAllByClientId(clientId);
+        log.info("GDPR delete: removed {} transactions for clientId={}", count, clientId);
+        return count;
+    }
+
     public TransactionGlobalViewDto.Response getGlobalViewData(
             List<String> clientIds,
             String type,

@@ -208,7 +208,7 @@ module "serverless" {
   iam_role_lambda_anomaly_detection_arn  = module.security.iam_role_lambda_anomaly_detection_arn
   iam_role_lambda_email_arn              = module.security.iam_role_lambda_email_arn
   iam_role_lambda_fraud_ai_explainer_arn = module.security.iam_role_lambda_fraud_ai_explainer_arn
-  iam_role_lambda_transaction_query_arn      = module.security.iam_role_lambda_transaction_query_arn
+  iam_role_lambda_transaction_query_arn  = module.security.iam_role_lambda_transaction_query_arn
 
   # Data layer  -  DynamoDB table names
   dynamodb_table_accounts_name     = module.data-layer.dynamodb_table_accounts_name

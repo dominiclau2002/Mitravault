@@ -13,7 +13,9 @@ import com.scrooge.clientservice.service.ClientCommand;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -87,6 +89,32 @@ public class ClientController {
         return new DeleteResponse(deleted);
     }
 
+    /** GDPR Article 17 — cascade delete all client data. ADMIN only. */
+    @DeleteMapping("/{clientId}/gdpr")
+    public ResponseEntity<Void> gdprDeleteClient(
+            @PathVariable Long clientId,
+            JwtAuthenticationToken authentication) {
+        RequestActor actor = actorFrom(authentication);
+        String jwt = rawToken(authentication);
+        applicationService.gdprDeleteClient(clientId, actor, jwt);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** GDPR Article 20 — export all client data as ZIP. AGENT only (own clients). */
+    @GetMapping("/{clientId}/export")
+    public ResponseEntity<byte[]> exportClient(
+            @PathVariable Long clientId,
+            JwtAuthenticationToken authentication) {
+        RequestActor actor = actorFrom(authentication);
+        String jwt = rawToken(authentication);
+        byte[] zip = applicationService.exportClient(clientId, actor, jwt);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/zip"))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"client-" + clientId + "-data.zip\"")
+                .body(zip);
+    }
+
     @PatchMapping("/{clientId}/verify")
     public ClientResponse updateVerificationStatus(
             @PathVariable Long clientId,
@@ -103,6 +131,11 @@ public class ClientController {
     private static RequestActor actorFrom(JwtAuthenticationToken authentication) {
         Jwt jwt = authentication != null ? authentication.getToken() : null;
         return RequestActorResolver.fromJwt(jwt);
+    }
+
+    private static String rawToken(JwtAuthenticationToken authentication) {
+        Jwt jwt = authentication != null ? authentication.getToken() : null;
+        return jwt != null ? jwt.getTokenValue() : null;
     }
 
     private static ClientCommand toCommand(ClientWriteRequest request, Long clientId) {

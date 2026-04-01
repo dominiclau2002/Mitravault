@@ -257,7 +257,7 @@ variable "lambda_reserved_concurrency" {
     anomaly_detection  = -1
     email              = -1
     fraud_ai_explainer = -1
-    transaction_query = -1
+    transaction_query  = -1
   }
 }
 

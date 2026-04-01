@@ -193,6 +193,21 @@ public class TransactionRepository {
         return true;
     }
 
+    public int deleteAllByClientId(String clientId) {
+        log.debug("Deleting all transactions for clientId={}", clientId);
+        List<Transaction> transactions = findByClientId(clientId);
+        for (Transaction t : transactions) {
+            dynamoDbClient.deleteItem(DeleteItemRequest.builder()
+                    .tableName(tableName)
+                    .key(Map.of(
+                            ATTR_ID,        AttributeValue.fromS(t.getTransactionId()),
+                            ATTR_TIMESTAMP, AttributeValue.fromS(String.valueOf(t.getTimestamp()))
+                    ))
+                    .build());
+        }
+        return transactions.size();
+    }
+
     // ── Mapping ──────────────────────────────────────────────────────────────
 
     private Map<String, AttributeValue> toAttributeMap(Transaction t) {

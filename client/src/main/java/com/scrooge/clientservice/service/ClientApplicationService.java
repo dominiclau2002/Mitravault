@@ -9,6 +9,7 @@ import com.scrooge.clientservice.fault.ValidationException;
 import com.scrooge.clientservice.repository.ClientRepository;
 import com.scrooge.clientservice.security.RequestActor;
 import com.scrooge.clientservice.security.UserRole;
+import com.scrooge.clientservice.service.GdprService;
 import java.time.LocalDate;
 import java.time.Period;
 import java.util.ArrayList;
@@ -57,6 +58,7 @@ public class ClientApplicationService {
     private final LogService logService;
     private final ClientReadCache clientReadCache;
     private final EmailOutboxService emailOutboxService;
+    private final GdprService gdprService;
 
 
     @Transactional
@@ -209,6 +211,43 @@ public class ClientApplicationService {
                         + "If this was unexpected, please contact support.\n\n"
                         + "Regards,\nScrooge Global Bank");
         return true;
+    }
+
+    // ── GDPR ─────────────────────────────────────────────────────────────────
+
+    /**
+     * Article 17 — Right to be Forgotten.
+     * Cascade-deletes all data across accounts, transactions, audit logs, then the client row.
+     * Restricted to AGENT role (own clients only).
+     */
+    @Transactional
+    public void gdprDeleteClient(Long clientId, RequestActor actor, String jwtToken) {
+        if (clientId == null) {
+            throw new ValidationException("clientId is required");
+        }
+        String agentId = requireAgent(actor);
+        ClientEntity client = loadOwnedClientFromDb(clientId, agentId);
+        gdprService.deleteAllClientData(clientId, jwtToken);
+        clientRepository.deleteAssignmentHistoryByClientId(clientId);
+        clientRepository.delete(client);
+        clientReadCache.evictOwnedClient(agentId, clientId);
+        logService.log(LogCrudType.DELETE, List.of(), actor.subject(), clientId);
+    }
+
+    /**
+     * Article 20 — Right to Data Portability.
+     * Returns a ZIP containing profile.json, accounts.json, transactions.csv.
+     * Restricted to AGENT role (own clients only).
+     */
+    @Transactional
+    public byte[] exportClient(Long clientId, RequestActor actor, String jwtToken) {
+        if (clientId == null) {
+            throw new ValidationException("clientId is required");
+        }
+        String agentId = requireAgent(actor);
+        ClientEntity client = loadOwnedClientFromDb(clientId, agentId);
+        logService.log(LogCrudType.READ, List.of(), actor.subject(), clientId);
+        return gdprService.exportClientData(client, jwtToken);
     }
 
     // Reason why return 404 instead of 403 is so that we dont leak existence of clientIds that dont belong to the actor
