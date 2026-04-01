@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import java.util.Map;
 
 import com.example.account.service.AccountService;
 import com.example.account.dto.AccountRequestDTO;
@@ -52,5 +53,11 @@ public class AccountController {
     @GetMapping("")
     public ResponseEntity<List<AccountResponseDTO>> getAllAccounts() {
         return ResponseEntity.ok(accountService.getAllAccounts());
+    }
+
+    @DeleteMapping("/client/{clientID}")
+    public ResponseEntity<Map<String, Object>> deleteAccountsByClientID(@PathVariable String clientID) {
+        int deleted = accountService.deleteAllByClientID(clientID);
+        return ResponseEntity.ok(Map.of("deleted", deleted, "clientID", clientID));
     }
 }
