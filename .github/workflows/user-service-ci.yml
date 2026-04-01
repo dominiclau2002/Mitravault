@@ -1,0 +1,47 @@
+name: User Service CI
+
+on:
+  pull_request:
+    branches: [main, testing]
+    paths:
+      - 'user-service/**'
+      - '.github/workflows/user-service-ci.yml'
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./user-service
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cache pip packages
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('user-service/requirements-dev.txt') }}
+          restore-keys: ${{ runner.os }}-pip-
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run unit tests
+        run: pytest tests/unit -v --tb=short
+
+      - name: Upload test reports
+        uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: user-service-unit-test-reports
+          path: user-service/test-reports

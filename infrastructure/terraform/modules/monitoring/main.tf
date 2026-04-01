@@ -318,13 +318,14 @@ resource "aws_sns_topic" "alarms" {
   }
 }
 
-# Email subscription  -  created only when alarm_email is provided.
-# Requires manual confirmation from the inbox before alerts are delivered.
+# One SNS email subscription per developer address in var.alarm_emails.
+# Each address receives an opt-in confirmation email on first apply; alerts
+# are only delivered after the recipient clicks the confirmation link.
 resource "aws_sns_topic_subscription" "email" {
-  count     = var.alarm_email != "" ? 1 : 0
+  for_each  = toset(var.alarm_emails)
   topic_arn = aws_sns_topic.alarms.arn
   protocol  = "email"
-  endpoint  = var.alarm_email
+  endpoint  = each.value
 }
 
 # SNS topic resource policy granting CloudTrail permission to publish log delivery
@@ -780,6 +781,112 @@ resource "aws_cloudwatch_metric_alarm" "lambda_fraud_ai_explainer_errors" {
 
   tags = {
     Name      = "${var.project_name}-${var.environment}-lambda-fraud-ai-explainer-errors"
+    Component = "cloudwatch-alarm"
+  }
+}
+
+# Alert on any User Lambda error (login/auth failure would block all CRM staff)
+resource "aws_cloudwatch_metric_alarm" "lambda_user_errors" {
+  alarm_name          = "${var.project_name}-${var.environment}-lambda-user-errors"
+  alarm_description   = "User Lambda errors >= 1  -  authentication or user management is failing; CRM staff may not be able to log in"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = 1
+  metric_name         = "Errors"
+  namespace           = "AWS/Lambda"
+  period              = 60
+  statistic           = "Sum"
+  threshold           = 1
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    FunctionName = var.lambda_user_name
+  }
+
+  alarm_actions = [aws_sns_topic.alarms.arn]
+  ok_actions    = [aws_sns_topic.alarms.arn]
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-lambda-user-errors"
+    Component = "cloudwatch-alarm"
+  }
+}
+
+# Alert on any Email Lambda error (client-facing emails silently dropped)
+resource "aws_cloudwatch_metric_alarm" "lambda_email_errors" {
+  alarm_name          = "${var.project_name}-${var.environment}-lambda-email-errors"
+  alarm_description   = "Email Lambda errors >= 1  -  transactional email delivery is failing; check SES quota, queue depth, and email Lambda logs"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = 1
+  metric_name         = "Errors"
+  namespace           = "AWS/Lambda"
+  period              = 60
+  statistic           = "Sum"
+  threshold           = 1
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    FunctionName = var.lambda_email_name
+  }
+
+  alarm_actions = [aws_sns_topic.alarms.arn]
+  ok_actions    = [aws_sns_topic.alarms.arn]
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-lambda-email-errors"
+    Component = "cloudwatch-alarm"
+  }
+}
+
+# Alert when any message arrives on the Logging DLQ.
+# A DLQ message means an audit log entry failed all 3 processing attempts and is at risk of being lost.
+resource "aws_cloudwatch_metric_alarm" "sqs_logging_dlq" {
+  alarm_name          = "${var.project_name}-${var.environment}-sqs-logging-dlq"
+  alarm_description   = "Logging DLQ received >= 1 message  -  an audit log entry failed all 3 processing attempts; investigate Logging Lambda and DynamoDB Logs table"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = 1
+  metric_name         = "NumberOfMessagesSent"
+  namespace           = "AWS/SQS"
+  period              = 60
+  statistic           = "Sum"
+  threshold           = 1
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    QueueName = var.sqs_logging_dlq_name
+  }
+
+  alarm_actions = [aws_sns_topic.alarms.arn]
+  ok_actions    = [aws_sns_topic.alarms.arn]
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-sqs-logging-dlq"
+    Component = "cloudwatch-alarm"
+  }
+}
+
+# Alert when ALB target response time p99 exceeds 2 seconds.
+# Catches slow degradation before it becomes hard 5XX errors visible to users.
+resource "aws_cloudwatch_metric_alarm" "alb_target_response_time" {
+  alarm_name          = "${var.project_name}-${var.environment}-alb-target-response-time"
+  alarm_description   = "ALB target p99 response time > 2s for 2 minutes  -  services are degrading; check ECS task CPU/memory and upstream dependencies"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 2
+  metric_name         = "TargetResponseTime"
+  namespace           = "AWS/ApplicationELB"
+  period              = 60
+  extended_statistic  = "p99"
+  threshold           = 2
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    LoadBalancer = var.alb_arn_suffix
+  }
+
+  alarm_actions = [aws_sns_topic.alarms.arn]
+  ok_actions    = [aws_sns_topic.alarms.arn]
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-alb-target-response-time"
     Component = "cloudwatch-alarm"
   }
 }

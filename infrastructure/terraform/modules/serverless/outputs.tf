@@ -22,6 +22,16 @@ output "sqs_queue_logging_arn" {
   value       = aws_sqs_queue.logging.arn
 }
 
+output "sqs_queue_logging_dlq_name" {
+  description = "Logging SQS dead-letter queue name  -  used as CloudWatch alarm QueueName dimension"
+  value       = aws_sqs_queue.logging_dlq.name
+}
+
+output "sqs_queue_logging_dlq_arn" {
+  description = "ARN of the Logging SQS dead-letter queue"
+  value       = aws_sqs_queue.logging_dlq.arn
+}
+
 output "sqs_queue_fraud_notification_url" {
   description = "URL of the Fraud Notification SQS queue  -  injected into Anomaly Detection Lambda env var"
   value       = aws_sqs_queue.fraud_notification.url
@@ -165,6 +175,21 @@ output "lambda_s3_ingest_function_name" {
 output "lambda_fraud_ai_explainer_function_name" {
   description = "Fraud AI Explainer Lambda function name  -  used as CloudWatch alarm FunctionName dimension"
   value       = aws_lambda_function.fraud_ai_explainer.function_name
+}
+
+output "lambda_user_function_name" {
+  description = "User Lambda function name  -  used as CloudWatch alarm FunctionName dimension"
+  value       = aws_lambda_function.user.function_name
+}
+
+output "lambda_sftp_fetch_function_name" {
+  description = "SFTP Fetch Lambda function name  -  used as CloudWatch alarm FunctionName dimension"
+  value       = aws_lambda_function.sftp_fetch.function_name
+}
+
+output "lambda_email_function_name" {
+  description = "Email Lambda function name  -  used as CloudWatch alarm FunctionName dimension"
+  value       = aws_lambda_function.email.function_name
 }
 
 output "sqs_fraud_notification_queue_name" {

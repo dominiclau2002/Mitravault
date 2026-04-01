@@ -241,5 +241,3 @@ def _format_email(data: dict, explanation: str, agent_email: str, tx_item: dict)
             f"Scrooge Global Bank — Fraud Detection System"
         ),
     }
-
-

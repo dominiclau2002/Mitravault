@@ -67,7 +67,13 @@ route53_zone_name      = "itsag1t2.com"     # Root hosted zone; domain_name is a
 cloudfront_price_class = "PriceClass_All"
 
 # --- Monitoring (Phase 10) ---
-alarm_email = "" # Empty = no email subscription; set "ops@example.com" to enable
+alarm_emails = [
+  # Add each developer's email below. Each will receive an SNS opt-in confirmation
+  # email on the next terraform apply — alerts are only delivered after clicking it.
+  "dominic.lau.2023@scis.smu.edu.sg",
+  "weibin.lau.2024@computing.smu.edu.sg",
+  # "developer3@scis.smu.edu.sg",
+]
 
 # --- Multi-Environment Variables ---
 cost_center                  = "CS301"
@@ -76,6 +82,6 @@ dynamodb_deletion_protection = false
 ecs_min_capacity             = 0
 ecs_max_capacity             = 1
 enable_autoscaling           = false
-cloudfront_distribution_id = "E2CWYBEKUPESMA"
-cors_allowed_origins       = "https://crm.itsag1t2.com"
-client_service_url         = "https://crm.itsag1t2.com/api/v1/clients"
+cloudfront_distribution_id   = "E2CWYBEKUPESMA"
+cors_allowed_origins         = "https://crm.itsag1t2.com"
+client_service_url           = "https://crm.itsag1t2.com/api/v1/clients"

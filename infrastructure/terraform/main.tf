@@ -422,13 +422,18 @@ module "monitoring" {
   lambda_anomaly_detection_name  = module.serverless.lambda_anomaly_detection_function_name
   lambda_logging_name            = module.serverless.lambda_logging_function_name
   lambda_fraud_ai_explainer_name = module.serverless.lambda_fraud_ai_explainer_function_name
+  lambda_user_name  = module.serverless.lambda_user_function_name
+  lambda_email_name = module.serverless.lambda_email_function_name
+
+  # SQS DLQ alarm dimension (from serverless module)
+  sqs_logging_dlq_name = module.serverless.sqs_queue_logging_dlq_name
 
   # KMS keys for log group encryption + CloudTrail S3 + SNS encryption (from security module)
   kms_cloudwatch_arn = module.security.kms_cloudwatch_arn
   kms_s3_arn         = module.security.kms_s3_arn
 
-  # Optional  -  alarm email subscription
-  alarm_email = var.alarm_email
+  # Developer email subscriptions  -  each address gets an opt-in confirmation email on first apply
+  alarm_emails = var.alarm_emails
 }
 
 check "sftp_ec2_config" {
