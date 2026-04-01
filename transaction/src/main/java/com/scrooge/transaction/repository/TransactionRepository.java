@@ -34,8 +34,10 @@ public class TransactionRepository {
     private static final String ATTR_STATUS            = "status";
     private static final String ATTR_TIMESTAMP         = "timestamp";
     private static final String ATTR_COUNTRY           = "country";
-    private static final String ATTR_RISK_SCORE        = "riskScore";
-    private static final String ATTR_TRIGGERED_SIGNALS = "triggeredSignals";
+    private static final String ATTR_RISK_SCORE                = "riskScore";
+    private static final String ATTR_TRIGGERED_SIGNALS         = "triggeredSignals";
+    private static final String ATTR_AI_EXPLANATION             = "aiExplanation";
+    private static final String ATTR_AI_EXPLANATION_GENERATED_AT = "aiExplanationGeneratedAt";
 
     private static final String GSI_CLIENT_TIME        = "ClientTimeIndex";
 
@@ -235,6 +237,13 @@ public class TransactionRepository {
         if (t.getTriggeredSignals() != null) {
             map.put(ATTR_TRIGGERED_SIGNALS, AttributeValue.fromS(t.getTriggeredSignals()));
         }
+        if (t.getAiExplanation() != null) {
+            map.put(ATTR_AI_EXPLANATION, AttributeValue.fromS(t.getAiExplanation()));
+        }
+        if (t.getAiExplanationGeneratedAt() != null) {
+            map.put(ATTR_AI_EXPLANATION_GENERATED_AT,
+                    AttributeValue.fromN(String.valueOf(t.getAiExplanationGeneratedAt())));
+        }
         return map;
     }
 
@@ -258,6 +267,10 @@ public class TransactionRepository {
                         ? Integer.parseInt(item.get(ATTR_RISK_SCORE).n()) : null)
                 .triggeredSignals(item.containsKey(ATTR_TRIGGERED_SIGNALS)
                         ? item.get(ATTR_TRIGGERED_SIGNALS).s() : null)
+                .aiExplanation(item.containsKey(ATTR_AI_EXPLANATION)
+                        ? item.get(ATTR_AI_EXPLANATION).s() : null)
+                .aiExplanationGeneratedAt(item.containsKey(ATTR_AI_EXPLANATION_GENERATED_AT)
+                        ? Long.parseLong(item.get(ATTR_AI_EXPLANATION_GENERATED_AT).n()) : null)
                 .build();
     }
 }

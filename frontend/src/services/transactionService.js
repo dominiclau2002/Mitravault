@@ -148,6 +148,8 @@ const normalizeTransaction = (transaction, accountLookup = null) => {
     country: transaction?.country || null,
     riskScore: transaction?.riskScore ?? null,
     triggeredSignals: transaction?.triggeredSignals || null,
+    aiExplanation: transaction?.aiExplanation || null,
+    aiExplanationGeneratedAt: transaction?.aiExplanationGeneratedAt ?? null,
   };
 };
 

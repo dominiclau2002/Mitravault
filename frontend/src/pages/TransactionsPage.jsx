@@ -67,12 +67,61 @@ function TransactionsPage() {
     items: [],
     total: 0,
   });
+  const [showClientPanel, setShowClientPanel] = useState(true);
+  const [clientPanelQuery, setClientPanelQuery] = useState('');
+  const [selectedClientIds, setSelectedClientIds] = useState([]);
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const [showFilters, setShowFilters] = useState(Boolean(initialFilters.clientId || accountIdFromQuery));
   const pendingChanges = useMemo(
     () => hasFilterChanges(filters, appliedFilters),
     [filters, appliedFilters]
   );
+
+  const globeClientIds = useMemo(() => {
+    const ids = new Set();
+    (globeViewData?.items || []).forEach((flow) => {
+      const value = String(flow?.clientId || '').trim();
+      if (value) {
+        ids.add(value);
+      }
+    });
+    return Array.from(ids).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  }, [globeViewData?.items]);
+
+  useEffect(() => {
+    if (activeView !== 'global') {
+      return;
+    }
+
+    setSelectedClientIds((previous) => {
+      if (!globeClientIds.length) {
+        return [];
+      }
+
+      if (!previous.length) {
+        return globeClientIds;
+      }
+
+      const filtered = previous.filter((id) => globeClientIds.includes(id));
+      return filtered.length ? filtered : globeClientIds;
+    });
+  }, [activeView, globeClientIds]);
+
+  const filteredGlobeFlows = useMemo(() => {
+    if (!selectedClientIds.length) {
+      return globeViewData.items;
+    }
+    const selected = new Set(selectedClientIds);
+    return (globeViewData.items || []).filter((flow) => selected.has(String(flow?.clientId || '').trim()));
+  }, [globeViewData.items, selectedClientIds]);
+
+  const visibleClientIdsInPanel = useMemo(() => {
+    const query = String(clientPanelQuery || '').trim().toLowerCase();
+    if (!query) {
+      return globeClientIds;
+    }
+    return globeClientIds.filter((id) => `client ${id}`.toLowerCase().includes(query) || id.toLowerCase().includes(query));
+  }, [clientPanelQuery, globeClientIds]);
 
   useEffect(() => {
     if (!pendingChanges) {
@@ -371,15 +420,115 @@ function TransactionsPage() {
               />
             </>
           ) : (
-            <TransactionGlobeView
-              flows={globeViewData.items}
-              summary={globeViewData.summary}
-              bank={globeViewData.bank}
-              terrain={globeViewData.terrain}
-              loading={globeLoading}
-              hasActiveFilters={activeFilterChips.length > 0}
-              onClearFilters={activeFilterChips.length > 0 ? resetFilters : null}
-            />
+            <div className="relative">
+              <TransactionGlobeView
+                flows={filteredGlobeFlows}
+                summary={globeViewData.summary}
+                bank={globeViewData.bank}
+                terrain={globeViewData.terrain}
+                loading={globeLoading}
+                hasActiveFilters={activeFilterChips.length > 0}
+                onClearFilters={activeFilterChips.length > 0 ? resetFilters : null}
+              />
+
+              <div className="pointer-events-none absolute left-4 top-4 z-30 w-[320px] max-w-[calc(100%-2rem)]">
+                {showClientPanel ? (
+                  <div className="pointer-events-auto rounded-panel border border-crm-border bg-crm-surfaceAlt/75 p-4 shadow-[0_18px_34px_rgba(2,8,23,0.34)] backdrop-blur-md">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-crm-text">Clients</p>
+                        <p className="mt-0.5 text-xs text-crm-textMuted">
+                          Showing {selectedClientIds.length || globeClientIds.length}/{globeClientIds.length}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowClientPanel(false)}
+                        className="inline-flex items-center gap-1 rounded-full border border-crm-border bg-crm-bg/70 px-2 py-1 text-xs font-medium text-crm-textMuted transition-colors hover:border-crm-primary/40 hover:text-crm-text"
+                      >
+                        Hide
+                      </button>
+                    </div>
+
+                    <div className="mt-3 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedClientIds(globeClientIds)}
+                        disabled={!globeClientIds.length}
+                        className="rounded-full border border-crm-border bg-crm-bg/70 px-3 py-1 text-xs font-medium text-crm-text transition-colors hover:border-crm-primary/40 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        Select all
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedClientIds([])}
+                        disabled={!selectedClientIds.length}
+                        className="rounded-full border border-crm-border bg-crm-bg/70 px-3 py-1 text-xs font-medium text-crm-text transition-colors hover:border-crm-primary/40 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        Clear
+                      </button>
+                    </div>
+
+                    <div className="mt-3">
+                      <input
+                        value={clientPanelQuery}
+                        onChange={(event) => setClientPanelQuery(event.target.value)}
+                        placeholder="Search clients..."
+                        className="w-full rounded-xl border border-crm-border bg-crm-bg/70 px-3 py-2 text-sm text-crm-text placeholder:text-crm-textMuted shadow-inner outline-none transition-colors focus:border-crm-primary/60"
+                      />
+                    </div>
+
+                    <div className="mt-3 max-h-[340px] space-y-2 overflow-auto pr-1">
+                      {visibleClientIdsInPanel.length ? (
+                        visibleClientIdsInPanel.map((id) => {
+                          const checked = selectedClientIds.length
+                            ? selectedClientIds.includes(id)
+                            : globeClientIds.includes(id);
+                          return (
+                            <label
+                              key={id}
+                              className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-crm-border/70 bg-crm-bg/55 px-3 py-2 text-sm text-crm-text transition-colors hover:border-crm-primary/45"
+                            >
+                              <span className="font-medium">Client {id}</span>
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => {
+                                  setSelectedClientIds((previous) => {
+                                    const base = previous.length ? previous : globeClientIds;
+                                    const has = base.includes(id);
+                                    if (has) {
+                                      return base.filter((value) => value !== id);
+                                    }
+                                    return [...base, id];
+                                  });
+                                }}
+                                className="h-4 w-4 accent-cyan-400"
+                              />
+                            </label>
+                          );
+                        })
+                      ) : (
+                        <p className="rounded-xl border border-crm-border/70 bg-crm-bg/55 px-3 py-3 text-sm text-crm-textMuted">
+                          No clients match your search.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowClientPanel(true)}
+                    className="pointer-events-auto inline-flex items-center gap-2 rounded-panel border border-crm-border bg-crm-surfaceAlt/75 px-4 py-3 text-sm font-semibold text-crm-text shadow-[0_18px_34px_rgba(2,8,23,0.34)] backdrop-blur-md transition-colors hover:border-crm-primary/40"
+                  >
+                    Show clients
+                    <span className="text-xs font-medium text-crm-textMuted">
+                      ({selectedClientIds.length || globeClientIds.length}/{globeClientIds.length})
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
           )}
         </div>
       </section>

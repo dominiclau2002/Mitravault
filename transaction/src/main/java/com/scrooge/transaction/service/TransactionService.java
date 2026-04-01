@@ -233,6 +233,8 @@ public class TransactionService {
                 .createdAt(t.getTimestamp())
                 .riskScore(t.getRiskScore())
                 .triggeredSignals(t.getTriggeredSignals())
+                .aiExplanation(t.getAiExplanation())
+                .aiExplanationGeneratedAt(t.getAiExplanationGeneratedAt())
                 .build();
     }
 

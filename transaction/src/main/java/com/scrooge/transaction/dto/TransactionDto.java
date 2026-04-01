@@ -65,5 +65,7 @@ public class TransactionDto {
         private Long createdAt;
         private Integer riskScore;
         private String triggeredSignals;
+        private String aiExplanation;
+        private Long aiExplanationGeneratedAt;
     }
 }

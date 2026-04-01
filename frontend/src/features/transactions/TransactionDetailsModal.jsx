@@ -18,7 +18,34 @@ const RISK_BAR_STYLES = {
   high: { bg: 'bg-red-500', track: 'bg-red-500/20', text: 'text-red-400' },
 };
 
-function FraudAssessment({ riskScore, triggeredSignals, country }) {
+function AiExplanationBlock({ explanation, generatedAt }) {
+  if (!explanation) {
+    return (
+      <div className="mt-4 rounded-lg border border-dashed border-crm-border bg-crm-bg/40 px-4 py-3">
+        <p className="text-xs text-crm-textMuted">No AI explanation generated yet.</p>
+      </div>
+    );
+  }
+
+  const generatedLabel = generatedAt
+    ? formatDateTime(generatedAt)
+    : null;
+
+  return (
+    <div className="mt-4 rounded-lg border border-crm-primary/25 bg-crm-primary/5 px-4 py-3">
+      <div className="flex items-center gap-2">
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-crm-primary/20 text-[10px] font-bold text-crm-primary">AI</span>
+        <h5 className="text-xs font-semibold text-crm-text">AI Explanation</h5>
+      </div>
+      <p className="mt-2 text-xs leading-relaxed text-crm-text">{explanation}</p>
+      {generatedLabel ? (
+        <p className="mt-2 text-[10px] text-crm-textMuted">Generated {generatedLabel}</p>
+      ) : null}
+    </div>
+  );
+}
+
+function FraudAssessment({ riskScore, triggeredSignals, country, aiExplanation, aiExplanationGeneratedAt }) {
   const level = getRiskLevel(riskScore);
   const label = formatRiskLabel(riskScore);
   const signals = parseTriggeredSignals(triggeredSignals);
@@ -70,6 +97,8 @@ function FraudAssessment({ riskScore, triggeredSignals, country }) {
       ) : (
         <p className="mt-3 text-xs text-crm-textMuted">No anomaly signals detected.</p>
       )}
+
+      <AiExplanationBlock explanation={aiExplanation} generatedAt={aiExplanationGeneratedAt} />
     </div>
   );
 }
@@ -127,6 +156,8 @@ function TransactionDetailsModal({ transaction, isOpen, onClose }) {
           riskScore={transaction.riskScore}
           triggeredSignals={transaction.triggeredSignals}
           country={transaction.country}
+          aiExplanation={transaction.aiExplanation}
+          aiExplanationGeneratedAt={transaction.aiExplanationGeneratedAt}
         />
 
         <div className="mt-6 flex justify-end">

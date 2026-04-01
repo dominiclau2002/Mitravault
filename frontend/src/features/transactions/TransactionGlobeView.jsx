@@ -18,6 +18,25 @@ const toFiniteNumber = (value, fallback = 0) => {
 const differsFrom = (latitude, longitude, otherLatitude, otherLongitude, epsilon = 0.0001) =>
   Math.abs(latitude - otherLatitude) > epsilon || Math.abs(longitude - otherLongitude) > epsilon;
 
+const hashToUnit = (value) => {
+  const text = String(value ?? '');
+  let hash = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+  }
+  return hash / 0xffffffff;
+};
+
+const jitterCoordinate = (latitude, longitude, clientId) => {
+  const unit = hashToUnit(clientId);
+  const angle = unit * Math.PI * 2;
+  const radius = 0.12; // degrees; small but separates overlapping pins
+  return {
+    latitude: latitude + Math.sin(angle) * radius,
+    longitude: longitude + Math.cos(angle) * radius,
+  };
+};
+
 const resolveFlowCoordinates = (flow, bankLatitude, bankLongitude) => {
   const fromLatitude = toFiniteNumber(flow?.fromLatitude, bankLatitude);
   const fromLongitude = toFiniteNumber(flow?.fromLongitude, bankLongitude);
@@ -174,13 +193,22 @@ function TransactionGlobeView({
     const labelScaleByDistance = new Cesium.NearFarScalar(700000.0, 1.18, 32000000.0, 0.88);
     const labelOffsetScaleByDistance = new Cesium.NearFarScalar(700000.0, 1.35, 32000000.0, 0.75);
 
+    const renderedKeys = new Set();
+
     flows.forEach((flow) => {
-      const { latitude, longitude } = resolveFlowCoordinates(flow, bankLatitude, bankLongitude);
       const clientId = String(flow?.clientId || '').trim();
+      const { latitude, longitude } = resolveFlowCoordinates(flow, bankLatitude, bankLongitude);
+      const key = `${clientId}|${latitude.toFixed(4)}|${longitude.toFixed(4)}`;
+      if (renderedKeys.has(key)) {
+        return;
+      }
+      renderedKeys.add(key);
+
+      const adjusted = clientId ? jitterCoordinate(latitude, longitude, clientId) : { latitude, longitude };
       const clientLabel = `Client ${clientId || '-'}`;
 
       viewer.entities.add({
-        position: Cesium.Cartesian3.fromDegrees(longitude, latitude),
+        position: Cesium.Cartesian3.fromDegrees(adjusted.longitude, adjusted.latitude),
         billboard: {
           image: CLIENT_PIN_DATA_URL,
           verticalOrigin: Cesium.VerticalOrigin.BOTTOM,

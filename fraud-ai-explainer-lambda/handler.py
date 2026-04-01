@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import time
 
 import boto3
 from boto3.dynamodb.conditions import Key
@@ -49,6 +50,7 @@ def handler(event, context):
         try:
             agent_email, tx_item = _lookup_agent_and_transaction(transaction_id)
             explanation = _generate_explanation(body, tx_item)
+            _store_explanation(tx_item, explanation)
             email_msg   = _format_email(body, explanation, agent_email, tx_item)
         except _PermanentError as exc:
             # Publish to permanent errors queue for ops visibility, then consume.
@@ -108,6 +110,23 @@ def _lookup_agent_and_transaction(transaction_id: str) -> tuple:
         raise _PermanentError(f"User {agent_id} has no email attribute")
 
     return email, tx_item
+
+
+def _store_explanation(tx_item: dict, explanation: str) -> None:
+    """Writes aiExplanation + aiExplanationGeneratedAt back onto the transaction item."""
+    tx_table = _dynamodb.Table(_TRANSACTIONS_TABLE)
+    tx_table.update_item(
+        Key={
+            "transaction_id": tx_item["transaction_id"],
+            "timestamp": tx_item["timestamp"],
+        },
+        UpdateExpression="SET aiExplanation = :exp, aiExplanationGeneratedAt = :ts",
+        ExpressionAttributeValues={
+            ":exp": explanation,
+            ":ts": int(time.time() * 1000),
+        },
+    )
+    logger.info("Stored AI explanation on transactionId=%s", tx_item["transaction_id"])
 
 
 def _generate_explanation(data: dict, tx_item: dict) -> str:

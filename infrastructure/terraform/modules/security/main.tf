@@ -1991,13 +1991,14 @@ data "aws_iam_policy_document" "lambda_policy_fraud_ai_explainer" {
     ]
   }
 
-  # Query transactions table by transaction_id (hash key) to retrieve agent_id.
+  # Query transactions table by transaction_id (hash key) to retrieve agent_id,
+  # and UpdateItem to write back aiExplanation after Bedrock generates it.
   # Transactions table has composite key (transaction_id + timestamp); Query on hash key
   # alone returns exactly one item since transaction_id is a UUID.
   statement {
-    sid     = "DynamoDBTransactionsQueryAgentId"
+    sid     = "DynamoDBTransactionsQueryAndUpdate"
     effect  = "Allow"
-    actions = ["dynamodb:Query"]
+    actions = ["dynamodb:Query", "dynamodb:UpdateItem"]
     resources = [
       "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_transactions_name}",
     ]
