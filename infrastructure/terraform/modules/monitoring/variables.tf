@@ -146,11 +146,6 @@ variable "lambda_user_name" {
   type        = string
 }
 
-variable "lambda_sftp_fetch_name" {
-  description = "SFTP Fetch Lambda function name  -  CloudWatch alarm FunctionName dimension"
-  type        = string
-}
-
 variable "lambda_email_name" {
   description = "Email Lambda function name  -  CloudWatch alarm FunctionName dimension"
   type        = string

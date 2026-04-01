@@ -116,17 +116,17 @@ The existing setup **comfortably meets 12-hour RTO/RPO for single-AZ or single-s
 
 ### Already Implemented
 
-**20 CloudWatch alarms** are defined, all routing to an SNS topic with email subscriptions to each developer (`alarm_emails` in `dev.tfvars`):
+**19 CloudWatch alarms** are defined, all routing to an SNS topic with email subscriptions to each developer (`alarm_emails` in `dev.tfvars`):
 
 | Category | Alarms |
 |---|---|
 | ECS | Account Service CPU > 80%, Client Service CPU > 80% |
 | ALB | 5XX errors > 10 in 60s, Unhealthy targets >= 1, Target response time p99 > 2s |
 | Aurora RDS | CPU > 80%, Connections > 80 |
-| DynamoDB | SystemErrors >= 1 (one alarm per table, 4 total) |
+| DynamoDB | SystemErrors >= 1 across all tables (single combined alarm using metric math) |
 | ElastiCache | Account Redis CPU > 80% |
 | SQS | Fraud queue depth > 100, Fraud DLQ received any message, Logging DLQ received any message |
-| Lambda | Verification errors >= 1, Anomaly Detection errors >= 1, Anomaly Detection p99 duration > 25s, Fraud AI Explainer errors >= 1, Logging errors >= 5, User errors >= 1, SFTP Fetch errors >= 1, Email errors >= 1 |
+| Lambda | Verification errors >= 1, Anomaly Detection errors >= 1, Anomaly Detection p99 duration > 25s, Fraud AI Explainer errors >= 1, Logging errors >= 5, User errors >= 1, Email errors >= 1 |
 
 ### Not Implemented / Gaps
 
