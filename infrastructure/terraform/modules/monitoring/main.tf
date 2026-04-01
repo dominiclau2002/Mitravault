@@ -537,50 +537,33 @@ resource "aws_cloudwatch_metric_alarm" "rds_connections_high" {
 
 # --- DynamoDB Alarms ---
 
-# Alert on any DynamoDB system errors across all 4 tables (internal AWS errors, not throttling).
-# Uses metric math to sum SystemErrors across all tables into a single alarm.
-# The alarm fires if any table reports >= 1 SystemError in 60s  -  these indicate
+# Alert on any DynamoDB system errors (internal AWS errors, not throttling).
+# SystemErrors >= 1 in 60s is always worth investigating  -  these indicate
 # an AWS-side issue that the application cannot handle via retry alone.
-# A single combined alarm avoids 4 separate notifications for what is always
-# the same root cause (an AWS infrastructure event affecting the region).
+# One alarm per DynamoDB table for full coverage across all 4 tables.
 resource "aws_cloudwatch_metric_alarm" "ddb_system_errors" {
-  alarm_name          = "${var.project_name}-${var.environment}-ddb-system-errors"
-  alarm_description   = "DynamoDB SystemErrors >= 1 across any table  -  indicates AWS infrastructure issue affecting one or more of: accounts, logs, users, transactions"
+  for_each = toset(var.dynamodb_table_names)
+
+  alarm_name          = "${var.project_name}-${var.environment}-ddb-system-errors-${each.value}"
+  alarm_description   = "DynamoDB SystemErrors detected on ${each.value}  -  indicates AWS infrastructure issue"
   comparison_operator = "GreaterThanOrEqualToThreshold"
   evaluation_periods  = 1
+  metric_name         = "SystemErrors"
+  namespace           = "AWS/DynamoDB"
+  period              = 60
+  statistic           = "Sum"
   threshold           = 1
   treat_missing_data  = "notBreaching"
 
-  # Sum SystemErrors across all 4 tables using metric math.
-  # METRICS() refers to all metric_query blocks with return_data = false.
-  metric_query {
-    id          = "total"
-    expression  = "SUM(METRICS())"
-    label       = "Total DynamoDB SystemErrors"
-    return_data = true
-  }
-
-  dynamic "metric_query" {
-    for_each = { for idx, name in var.dynamodb_table_names : "m${idx}" => name }
-    content {
-      id = metric_query.key
-      metric {
-        metric_name = "SystemErrors"
-        namespace   = "AWS/DynamoDB"
-        period      = 60
-        stat        = "Sum"
-        dimensions = {
-          TableName = metric_query.value
-        }
-      }
-    }
+  dimensions = {
+    TableName = each.value
   }
 
   alarm_actions = [aws_sns_topic.alarms.arn]
   ok_actions    = [aws_sns_topic.alarms.arn]
 
   tags = {
-    Name      = "${var.project_name}-${var.environment}-ddb-system-errors"
+    Name      = "${var.project_name}-${var.environment}-ddb-system-errors-${each.value}"
     Component = "cloudwatch-alarm"
   }
 }
