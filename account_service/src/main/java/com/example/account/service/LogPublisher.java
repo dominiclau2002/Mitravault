@@ -58,6 +58,7 @@ public class LogPublisher {
                "\"crudType\":" + jsonString(message.crudType()) + "," +
                "\"changes\":[]," +
                "\"agentId\":" + jsonString(message.agentId()) + "," +
+               "\"adminId\":" + jsonString(message.adminId()) + "," +
                "\"clientId\":" + jsonString(message.clientId()) + "," +
                "\"eventTimestamp\":" + jsonString(message.eventTimestamp()) +
                "}";

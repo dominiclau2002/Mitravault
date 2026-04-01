@@ -331,6 +331,11 @@ resource "aws_dynamodb_table" "logs" {
   }
 
   attribute {
+    name = "admin_id"
+    type = "S"
+  }
+
+  attribute {
     name = "scope_pk"
     type = "S"
   }
@@ -346,6 +351,14 @@ resource "aws_dynamodb_table" "logs" {
   global_secondary_index {
     name            = "AgentIndex"
     hash_key        = "agent_id"
+    range_key       = "datetime"
+    projection_type = "ALL"
+  }
+
+  # Query recent logs by supervisor/tenant admin (ADMIN dashboard).
+  global_secondary_index {
+    name            = "AdminIndex"
+    hash_key        = "admin_id"
     range_key       = "datetime"
     projection_type = "ALL"
   }

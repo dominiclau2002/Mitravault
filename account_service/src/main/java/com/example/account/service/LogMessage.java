@@ -17,6 +17,7 @@ public record LogMessage(
         String crudType,
         List<Change> changes,
         String agentId,
+        String adminId,
         String clientId,
         String eventTimestamp
 ) {
@@ -26,6 +27,7 @@ public record LogMessage(
                 crudType,
                 List.of(),
                 agentId,
+                null,
                 clientId,
                 Instant.now().toString()
         );

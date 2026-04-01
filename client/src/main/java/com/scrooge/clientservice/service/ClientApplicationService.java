@@ -9,7 +9,6 @@ import com.scrooge.clientservice.fault.ValidationException;
 import com.scrooge.clientservice.repository.ClientRepository;
 import com.scrooge.clientservice.security.RequestActor;
 import com.scrooge.clientservice.security.UserRole;
-import com.scrooge.clientservice.service.GdprService;
 import java.time.LocalDate;
 import java.time.Period;
 import java.util.ArrayList;
@@ -72,7 +71,7 @@ public class ClientApplicationService {
         copyClientFields(payload, entity);
         ClientEntity saved = clientRepository.saveAndFlush(entity);
         logService.log(LogCrudType.CREATE, List.of(),
-                actor.subject(), saved.getClientId());
+                actor.subject(), effectiveAdminId(actor), saved.getClientId());
         emailOutboxService.enqueueClientLifecycleEmail(
                 saved.getClientId(),
                 saved.getEmail(),
@@ -92,7 +91,7 @@ public class ClientApplicationService {
         String agentId = requireAgent(actor);
         ClientEntity client = clientReadCache.getOwnedClient(agentId, clientId);
         logService.log(LogCrudType.READ, List.of(),
-                actor.subject(), clientId);
+                actor.subject(), effectiveAdminId(actor), clientId);
         return client;
     }
 
@@ -101,7 +100,7 @@ public class ClientApplicationService {
         String agentId = requireAgent(actor);
         List<ClientEntity> clients = clientRepository.findByAgentIdOrderByClientIdAsc(agentId);
         for (ClientEntity client : clients) {
-            logService.log(LogCrudType.READ, List.of(), actor.subject(), client.getClientId());
+            logService.log(LogCrudType.READ, List.of(), actor.subject(), effectiveAdminId(actor), client.getClientId());
         }
         return clients;
     }
@@ -131,7 +130,7 @@ public class ClientApplicationService {
         clientReadCache.evictOwnedClient(agentId, saved.getClientId());
         List<LogMessage.Change> changes = buildMaskedChanges(beforeSnapshot, saved);
         logService.log(LogCrudType.UPDATE, changes,
-                actor.subject(), saved.getClientId());
+                actor.subject(), effectiveAdminId(actor), saved.getClientId());
         if (!changes.isEmpty()) {
             emailOutboxService.enqueueClientLifecycleEmail(
                     saved.getClientId(),
@@ -179,6 +178,7 @@ public class ClientApplicationService {
                 LogCrudType.UPDATE,
                 List.of(new LogMessage.Change(LogField.VERIFICATION_STATUS, current.name(), newStatus.name())),
                 actor.subject(),
+                effectiveAdminId(actor),
                 saved.getClientId());
         emailOutboxService.enqueueClientLifecycleEmail(
                 saved.getClientId(),
@@ -201,7 +201,7 @@ public class ClientApplicationService {
         clientRepository.delete(client);
         clientReadCache.evictOwnedClient(agentId, clientId);
         logService.log(LogCrudType.DELETE, List.of(),
-                actor.subject(), clientId);
+                actor.subject(), effectiveAdminId(actor), clientId);
         emailOutboxService.enqueueClientLifecycleEmail(
                 client.getClientId(),
                 client.getEmail(),
@@ -231,7 +231,7 @@ public class ClientApplicationService {
         clientRepository.deleteAssignmentHistoryByClientId(clientId);
         clientRepository.delete(client);
         clientReadCache.evictOwnedClient(agentId, clientId);
-        logService.log(LogCrudType.DELETE, List.of(), actor.subject(), clientId);
+        logService.log(LogCrudType.DELETE, List.of(), actor.subject(), effectiveAdminId(actor), clientId);
     }
 
     /**
@@ -246,8 +246,20 @@ public class ClientApplicationService {
         }
         String agentId = requireAgent(actor);
         ClientEntity client = loadOwnedClientFromDb(clientId, agentId);
-        logService.log(LogCrudType.READ, List.of(), actor.subject(), clientId);
+        logService.log(LogCrudType.READ, List.of(), actor.subject(), effectiveAdminId(actor), clientId);
         return gdprService.exportClientData(client, jwtToken);
+    }
+
+    private static String effectiveAdminId(RequestActor actor) {
+        if (actor == null) {
+            return null;
+        }
+        // If an ADMIN performed the action, adminId is the actor itself.
+        // If an AGENT performed the action, we rely on an optional JWT custom claim.
+        if (actor.hasRole(UserRole.ADMIN)) {
+            return actor.subject();
+        }
+        return actor.adminId();
     }
 
     // Reason why return 404 instead of 403 is so that we dont leak existence of clientIds that dont belong to the actor

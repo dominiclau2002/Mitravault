@@ -13,17 +13,19 @@ public record LogMessage(
         String crudType,
         List<Change> changes,
         String agentId,
+        String adminId,
         Long clientId,
         String eventTimestamp
 ) {
     public static LogMessage of(LogCrudType type, List<Change> changes,
-                                String agentId, Long clientId) {
+                                String agentId, String adminId, Long clientId) {
         Instant now = Instant.now();
         return new LogMessage(
                 java.util.UUID.randomUUID().toString(),
                 type.name(),
                 changes,
                 agentId,
+                adminId,
                 clientId,
                 now.toString()
         );

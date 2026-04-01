@@ -26,8 +26,8 @@ public class LogService {
     /** Persists an Logs event to the outbox in a dedicated writable transaction. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void log(LogCrudType type, List<LogMessage.Change> changes,
-                    String agentId, Long clientId) {
-        LogMessage message = LogMessage.of(type, changes, agentId, clientId);
+                    String agentId, String adminId, Long clientId) {
+        LogMessage message = LogMessage.of(type, changes, agentId, adminId, clientId);
         try {
             String payload = objectMapper.writeValueAsString(message);
             outboxRepository.save(new LogOutboxEntity(payload));

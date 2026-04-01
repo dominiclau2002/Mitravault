@@ -78,6 +78,7 @@ def test_client_service_create_log():
         "crudType": "CREATE",
         "changes": [],
         "agentId": "agent-sub-abc",
+        "adminId": "admin-sub-123",
         "clientId": 42,
         "eventTimestamp": "2026-03-29T10:00:00Z",
     }
@@ -90,6 +91,7 @@ def test_client_service_create_log():
     assert item["client_id"] == "42"
     assert item["crud_type"] == "CREATE"
     assert item["agent_id"] == "agent-sub-abc"
+    assert item["admin_id"] == "admin-sub-123"
     assert item["changes"] == "[]"
     assert "expires_at" in item
 

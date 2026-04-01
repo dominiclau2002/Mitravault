@@ -254,6 +254,19 @@ def _query_admin_recent(table: Any, limit: int) -> list[dict[str, Any]]:
     return [_map_log_item_to_ui_row(it) for it in items]
 
 
+def _query_admin_scoped_recent(table: Any, admin_id: str, limit: int) -> list[dict[str, Any]]:
+    from boto3.dynamodb.conditions import Key
+
+    resp = table.query(
+        IndexName="AdminIndex",
+        KeyConditionExpression=Key("admin_id").eq(str(admin_id)),
+        ScanIndexForward=False,
+        Limit=limit,
+    )
+    items = resp.get("Items") or []
+    return [_map_log_item_to_ui_row(it) for it in items]
+
+
 def _truthy_env(name: str, default: str = "false") -> bool:
     raw = os.environ.get(name, default)
     return str(raw).strip().lower() in {"1", "true", "yes", "y", "on"}
@@ -329,9 +342,14 @@ def _handle_recent(event: dict[str, Any]) -> dict[str, Any]:
     limit = _parse_limit(event.get("queryStringParameters"), default=20, max_limit=100)
     table = _ddb()
 
-    if role in ("ADMIN", "ROOT_ADMIN"):
-        # Preferred: fast global index. (Admins are not allowed to list clients via client-service.)
+    if role == "ROOT_ADMIN":
+        # Platform-level view: global recent.
         items = _query_admin_recent(table, limit=limit)
+        if not items and _truthy_env("ALLOW_ADMIN_SCAN_FALLBACK", default="false"):
+            items = _query_admin_recent_scan_fallback(table, limit=limit)
+    elif role == "ADMIN":
+        # Tenant/admin-scoped view: only logs tied to this admin_id.
+        items = _query_admin_scoped_recent(table, admin_id=agent_id, limit=limit)
         if not items and _truthy_env("ALLOW_ADMIN_SCAN_FALLBACK", default="false"):
             items = _query_admin_recent_scan_fallback(table, limit=limit)
     else:

@@ -12,6 +12,19 @@ public final class RequestActorResolver {
     private RequestActorResolver() {
     }
 
+    private static String firstStringClaim(Jwt jwt, String... keys) {
+        if (jwt == null) {
+            return null;
+        }
+        for (String key : keys) {
+            Object value = jwt.getClaims().get(key);
+            if (value instanceof String text && !text.isBlank()) {
+                return text;
+            }
+        }
+        return null;
+    }
+
     /**
      * Builds RequestActor from JWT claims.
      */
@@ -37,7 +50,10 @@ public final class RequestActorResolver {
         if (roles.isEmpty()) {
             throw new UnauthorizedException("Missing role claims");
         }
-        return new RequestActor(jwt.getSubject(), roles);
+        // For "admin dashboard shows agents under admin" audit queries, we carry an optional adminId
+        // custom claim so downstream audit logs can be indexed by admin.
+        String adminId = firstStringClaim(jwt, "custom:admin_id", "custom:adminId", "admin_id", "adminId");
+        return new RequestActor(jwt.getSubject(), roles, adminId);
     }
 }
 

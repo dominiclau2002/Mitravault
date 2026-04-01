@@ -9,7 +9,8 @@ Schema written to DynamoDB:
   datetime    (S, SK)  — ISO 8601 event timestamp
   client_id   (S, GSI) — client the action was performed on
   crud_type   (S)      — CREATE | READ | UPDATE | DELETE
-  agent_id    (S)      — Cognito subject of the acting user
+  agent_id    (S)      — Cognito subject of the acting user (agent/admin)
+  admin_id    (S, GSI) — supervisor/tenant admin id for the acting user
   changes     (S)      — JSON array of {field, before, after} (empty for non-UPDATE)
   expires_at  (N)      — Unix epoch for DynamoDB TTL (GDPR Article 5: 1-year retention)
 """
@@ -76,6 +77,7 @@ def _write_log(table: Any, body: dict[str, Any]) -> None:
         "client_id": client_id,
         "crud_type": body.get("crudType", "UNKNOWN"),
         "agent_id": body.get("agentId", "unknown"),
+        "admin_id": body.get("adminId", None),
         "scope_pk": "ALL",
         "changes": json.dumps(body.get("changes", [])),
         "expires_at": expires_at,
