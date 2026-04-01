@@ -230,6 +230,9 @@ public class TransactionQueryHandler
             flow.put("fromLongitude", inbound ? dest[1] : 103.8198);
             flow.put("toLatitude",    inbound ? 1.3521  : dest[0]);
             flow.put("toLongitude",   inbound ? 103.8198 : dest[1]);
+            // Include risk metadata so globe fraud hot spots reflect table risk levels
+            flow.put("riskScore",     t.getRiskScore());
+            flow.put("triggeredSignals", t.getTriggeredSignals());
             flows.add(flow);
         }
 
@@ -285,6 +288,9 @@ public class TransactionQueryHandler
                 .country(item.containsKey("country") ? item.get("country").s() : null)
                 .riskScore(item.containsKey("riskScore") ? Integer.parseInt(item.get("riskScore").n()) : null)
                 .triggeredSignals(item.containsKey("triggeredSignals") ? item.get("triggeredSignals").s() : null)
+                .aiExplanation(item.containsKey("aiExplanation") ? item.get("aiExplanation").s() : null)
+                .aiExplanationGeneratedAt(item.containsKey("aiExplanationGeneratedAt")
+                        ? Long.parseLong(item.get("aiExplanationGeneratedAt").n()) : null)
                 .build();
     }
 
@@ -302,6 +308,8 @@ public class TransactionQueryHandler
         m.put("createdAt",        t.getTimestamp());
         m.put("riskScore",        t.getRiskScore());
         m.put("triggeredSignals", t.getTriggeredSignals());
+        m.put("aiExplanation", t.getAiExplanation());
+        m.put("aiExplanationGeneratedAt", t.getAiExplanationGeneratedAt());
         return m;
     }
 

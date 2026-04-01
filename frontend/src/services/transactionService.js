@@ -884,6 +884,11 @@ export const getTransactionGlobalView = async ({
   };
 };
 
+export const listPendingFraudReviews = async () => {
+  const response = await apiRequest('/api/fraud/pending');
+  return Array.isArray(response) ? response : [];
+};
+
 export const getTransactionById = async (transactionId, viewer) => {
   if (USE_MOCK) {
     await simulateLatency(150, 260);

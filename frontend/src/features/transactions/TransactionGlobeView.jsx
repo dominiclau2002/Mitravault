@@ -67,12 +67,18 @@ const CLIENT_PIN_DATA_URL = `data:image/svg+xml;utf8,${encodeURIComponent(
     '<circle cx="22" cy="20" r="7" fill="#0f172a"/>' +
   '</svg>'
 )}`;
+const DEFAULT_GLOBE_ALTITUDE = 22000000.0;
+const FOCUS_GLOBE_ALTITUDE = 3200000.0;
+const FOCUS_CAMERA_PITCH = -86;
+const FOCUS_CAMERA_HEADING = 0;
 
 function TransactionGlobeView({
   flows = [],
   bank = FALLBACK_BANK,
   terrain = null,
   loading = false,
+  fraudAreas = [],
+  focusArea = null,
   hasActiveFilters = false,
   onClearFilters = null,
 }) {
@@ -86,14 +92,32 @@ function TransactionGlobeView({
   const bankLongitude = toFiniteNumber(bank?.longitude, FALLBACK_BANK.longitude);
   const showRecenterButton = !loading && !initError && flows.length > 0;
 
-  const handleRecenter = useCallback(() => {
+  const flyToDefaultView = useCallback((durationSeconds = 1.6) => {
     const viewer = viewerRef.current;
-    if (!viewer) {
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) {
       return;
     }
 
-    viewer.camera.flyHome();
-  }, []);
+    viewer.camera.cancelFlight();
+    viewer.camera.flyTo({
+      destination: Cesium.Cartesian3.fromDegrees(bankLongitude, bankLatitude, DEFAULT_GLOBE_ALTITUDE),
+      duration: durationSeconds,
+      orientation: {
+        heading: 0,
+        pitch: Cesium.Math.toRadians(-89),
+        roll: 0,
+      },
+      easingFunction: Cesium.EasingFunction.QUADRATIC_IN_OUT,
+      complete: () => {
+        viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+      },
+    });
+  }, [bankLatitude, bankLongitude]);
+
+  const handleRecenter = useCallback(() => {
+    flyToDefaultView();
+  }, [flyToDefaultView]);
 
   useEffect(() => {
     let cancelled = false;
@@ -149,8 +173,11 @@ function TransactionGlobeView({
 
         viewer.scene.globe.enableLighting = true;
         viewer.scene.screenSpaceCameraController.enableCollisionDetection = false;
+        viewer.scene.screenSpaceCameraController.minimumZoomDistance = 550000.0;
+        viewer.scene.screenSpaceCameraController.maximumZoomDistance = 52000000.0;
+        viewer.camera.constrainedAxis = Cesium.Cartesian3.UNIT_Z;
         viewer.camera.setView({
-          destination: Cesium.Cartesian3.fromDegrees(bankLongitude, bankLatitude, 22000000),
+          destination: Cesium.Cartesian3.fromDegrees(bankLongitude, bankLatitude, DEFAULT_GLOBE_ALTITUDE),
           orientation: {
             heading: 0,
             pitch: Cesium.Math.toRadians(-89),
@@ -184,6 +211,36 @@ function TransactionGlobeView({
   useEffect(() => {
     const viewer = viewerRef.current;
     const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium || !focusArea || loading || initError) {
+      return;
+    }
+
+    const latitude = Number(focusArea?.latitude);
+    const longitude = Number(focusArea?.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+      return;
+    }
+
+    viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+    viewer.camera.cancelFlight();
+    viewer.camera.flyTo({
+      destination: Cesium.Cartesian3.fromDegrees(longitude, latitude, FOCUS_GLOBE_ALTITUDE),
+      duration: 1.7,
+      orientation: {
+        heading: Cesium.Math.toRadians(FOCUS_CAMERA_HEADING),
+        pitch: Cesium.Math.toRadians(FOCUS_CAMERA_PITCH),
+        roll: 0,
+      },
+      easingFunction: Cesium.EasingFunction.QUADRATIC_IN_OUT,
+      complete: () => {
+        viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+      },
+    });
+  }, [focusArea, initError, loading, viewerReadyVersion]);
+
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
     if (!viewer || !Cesium) {
       return;
     }
@@ -192,6 +249,73 @@ function TransactionGlobeView({
     const markerScaleByDistance = new Cesium.NearFarScalar(700000.0, 0.38, 32000000.0, 0.06);
     const labelScaleByDistance = new Cesium.NearFarScalar(700000.0, 1.18, 32000000.0, 0.88);
     const labelOffsetScaleByDistance = new Cesium.NearFarScalar(700000.0, 1.35, 32000000.0, 0.75);
+
+    const riskFillByLevel = {
+      low: Cesium.Color.fromCssColorString('rgba(34,197,94,0.22)'),
+      medium: Cesium.Color.fromCssColorString('rgba(245,158,11,0.24)'),
+      high: Cesium.Color.fromCssColorString('rgba(239,68,68,0.24)'),
+    };
+    const riskOutlineByLevel = {
+      low: Cesium.Color.fromCssColorString('rgba(34,197,94,0.70)'),
+      medium: Cesium.Color.fromCssColorString('rgba(245,158,11,0.75)'),
+      high: Cesium.Color.fromCssColorString('rgba(239,68,68,0.78)'),
+    };
+    const focusedCountryCode = String(focusArea?.countryCode || '').trim().toUpperCase();
+
+    (fraudAreas || []).forEach((area) => {
+      const latitude = toFiniteNumber(area?.latitude, 0);
+      const longitude = toFiniteNumber(area?.longitude, 0);
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+        return;
+      }
+
+      const level = String(area?.riskLevel || '').trim().toLowerCase();
+      const fill = riskFillByLevel[level] || riskFillByLevel.low;
+      const outline = riskOutlineByLevel[level] || riskOutlineByLevel.low;
+      const isFocused = focusedCountryCode && String(area?.countryCode || '').trim().toUpperCase() === focusedCountryCode;
+
+      viewer.entities.add({
+        id: `fraud-area-${String(area?.countryCode || '').trim().toUpperCase()}`,
+        position: Cesium.Cartesian3.fromDegrees(longitude, latitude),
+        ellipse: {
+          semiMinorAxis: isFocused ? 260000.0 : 220000.0,
+          semiMajorAxis: isFocused ? 380000.0 : 320000.0,
+          height: 0,
+          material: fill,
+          outline: true,
+          outlineColor: outline,
+          outlineWidth: isFocused ? 3 : 2,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        },
+      });
+
+      if (isFocused) {
+        viewer.entities.add({
+          id: `fraud-focus-${String(area?.countryCode || '').trim().toUpperCase()}`,
+          position: Cesium.Cartesian3.fromDegrees(longitude, latitude),
+          point: {
+            pixelSize: 14,
+            color: Cesium.Color.fromCssColorString('#f8fafc'),
+            outlineColor: Cesium.Color.fromCssColorString('#22d3ee'),
+            outlineWidth: 3,
+            disableDepthTestDistance: Number.POSITIVE_INFINITY,
+          },
+          label: {
+            text: String(area?.countryCode || '').trim().toUpperCase(),
+            font: '700 14px "Segoe UI", sans-serif',
+            fillColor: Cesium.Color.fromCssColorString('#e2e8f0'),
+            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+            outlineColor: Cesium.Color.fromCssColorString('rgba(2,6,23,0.95)'),
+            outlineWidth: 4,
+            showBackground: false,
+            horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
+            verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+            pixelOffset: new Cesium.Cartesian2(0, -18),
+            disableDepthTestDistance: Number.POSITIVE_INFINITY,
+          },
+        });
+      }
+    });
 
     const renderedKeys = new Set();
 
@@ -235,7 +359,7 @@ function TransactionGlobeView({
         },
       });
     });
-  }, [bankLatitude, bankLongitude, flows, viewerReadyVersion]);
+  }, [bankLatitude, bankLongitude, flows, focusArea, fraudAreas, viewerReadyVersion]);
 
   const emptyStateTitle = hasActiveFilters
     ? 'No mapped flows for current filters'

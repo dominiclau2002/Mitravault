@@ -1,3 +1,5 @@
+import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Table from '../../components/common/Table';
 import SkeletonRows from '../../components/feedback/SkeletonRows';
 import {
@@ -10,6 +12,7 @@ import {
   formatRiskLabel,
   formatSignalLabel,
   parseTriggeredSignals,
+  formatDateTime,
 } from '../../utils/formatters';
 
 const RISK_STYLES = {
@@ -30,11 +33,52 @@ function RiskBadge({ score }) {
   );
 }
 
-function SignalChips({ signals }) {
+const clampText = (value, maxLength = 200) => {
+  const normalized = String(value || '').trim();
+  if (!normalized) return '';
+  if (normalized.length <= maxLength) return normalized;
+  return `${normalized.slice(0, maxLength).trim()}…`;
+};
+
+function AiTooltip({ anchorRect, title, body, footer }) {
+  if (!anchorRect) return null;
+
+  const left = Math.min(window.innerWidth - 16, Math.max(16, anchorRect.left));
+  const top = Math.min(window.innerHeight - 16, Math.max(16, anchorRect.bottom + 10));
+
+  return createPortal(
+    <div
+      className="fixed z-[9999] w-80 max-w-[min(60vw,22rem)] rounded-xl border border-crm-primary/35 bg-crm-bg/95 px-3.5 py-2.5 text-xs leading-relaxed text-crm-text shadow-[0_14px_32px_rgba(2,8,23,0.55)] backdrop-blur-sm"
+      style={{ left, top }}
+      role="tooltip"
+    >
+      <div
+        className="absolute -top-1.5 left-3 h-3 w-3 rotate-45 border-l border-t border-crm-primary/35 bg-crm-bg/95"
+        aria-hidden="true"
+      />
+      <p className="text-xs font-semibold text-crm-text">{title}</p>
+      <p className="mt-1 text-xs text-crm-text">{body}</p>
+      {footer ? <p className="mt-1.5 text-[10px] text-crm-textMuted">{footer}</p> : null}
+      <p className="mt-1.5 text-[10px] font-semibold text-crm-textMuted">Click to open full details</p>
+    </div>,
+    document.body
+  );
+}
+
+function SignalChips({ signals, aiExplanation, aiExplanationGeneratedAt, onOpenDetails, row }) {
   const parsed = parseTriggeredSignals(signals);
-  if (!parsed.length) return <span className="text-crm-textMuted">-</span>;
+  const hasSignals = parsed.length > 0;
+  const explanation = String(aiExplanation || '').trim();
+  const hasAi = Boolean(explanation);
+
+  if (!hasSignals && !hasAi) return <span className="text-crm-textMuted">-</span>;
+
+  const generatedLabel = aiExplanationGeneratedAt ? formatDateTime(aiExplanationGeneratedAt) : null;
+  const [tooltipRect, setTooltipRect] = useState(null);
+  const tooltipBody = useMemo(() => clampText(explanation, 220), [explanation]);
+
   return (
-    <div className="flex flex-wrap gap-1">
+    <div className="flex flex-wrap items-center gap-1">
       {parsed.map((signal) => (
         <span
           key={signal}
@@ -44,6 +88,31 @@ function SignalChips({ signals }) {
           {formatSignalLabel(signal)}
         </span>
       ))}
+
+      {hasAi ? (
+        <span className="relative">
+          <button
+            type="button"
+            onClick={() => onOpenDetails?.(row)}
+            aria-label="View AI explanation"
+            className="inline-flex items-center gap-1 rounded bg-crm-primary/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-crm-primary ring-1 ring-inset ring-crm-primary/30 transition-colors hover:bg-crm-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crm-primary/60"
+            onMouseEnter={(event) => setTooltipRect(event.currentTarget.getBoundingClientRect())}
+            onMouseLeave={() => setTooltipRect(null)}
+            onFocus={(event) => setTooltipRect(event.currentTarget.getBoundingClientRect())}
+            onBlur={() => setTooltipRect(null)}
+          >
+            AI
+          </button>
+          {tooltipRect ? (
+            <AiTooltip
+              anchorRect={tooltipRect}
+              title="AI Explanation"
+              body={tooltipBody}
+              footer={generatedLabel ? `Generated ${generatedLabel}` : null}
+            />
+          ) : null}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -66,7 +135,7 @@ function SortIcon({ active, direction }) {
   );
 }
 
-function TransactionsTable({ transactions, loading, sortBy, sortDirection, onSortChange }) {
+function TransactionsTable({ transactions, loading, sortBy, sortDirection, onSortChange, onOpenDetails }) {
   const buildSortableHeader = (label, field) => (
     <button
       type="button"
@@ -120,7 +189,15 @@ function TransactionsTable({ transactions, loading, sortBy, sortDirection, onSor
     {
       key: 'triggeredSignals',
       header: 'Signals',
-      render: (row) => <SignalChips signals={row.triggeredSignals} />,
+      render: (row) => (
+        <SignalChips
+          signals={row.triggeredSignals}
+          aiExplanation={row.aiExplanation}
+          aiExplanationGeneratedAt={row.aiExplanationGeneratedAt}
+          onOpenDetails={onOpenDetails}
+          row={row}
+        />
+      ),
     },
     {
       key: 'status',
