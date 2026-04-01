@@ -65,17 +65,67 @@ function AiTooltip({ anchorRect, title, body, footer }) {
   );
 }
 
-function SignalChips({ signals, aiExplanation, aiExplanationGeneratedAt, onOpenDetails, row }) {
-  const parsed = parseTriggeredSignals(signals);
-  const hasSignals = parsed.length > 0;
+function AiHintIcon({ className = '' }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" />
+      <circle cx="12" cy="7.4" r="1.2" fill="currentColor" />
+      <path
+        d="M12 10.2v7.2"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function AiHint({ aiExplanation, aiExplanationGeneratedAt, onOpenDetails, row }) {
   const explanation = String(aiExplanation || '').trim();
   const hasAi = Boolean(explanation);
+  const [tooltipRect, setTooltipRect] = useState(null);
 
-  if (!hasSignals && !hasAi) return <span className="text-crm-textMuted">-</span>;
+  if (!hasAi) return null;
 
   const generatedLabel = aiExplanationGeneratedAt ? formatDateTime(aiExplanationGeneratedAt) : null;
-  const [tooltipRect, setTooltipRect] = useState(null);
   const tooltipBody = useMemo(() => clampText(explanation, 220), [explanation]);
+
+  return (
+    <span className="inline-flex items-center">
+      <button
+        type="button"
+        onClick={() => onOpenDetails?.(row)}
+        aria-label="View AI explanation"
+        className="inline-flex h-6 w-6 items-center justify-center text-amber-300 transition-colors hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/70 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+        onMouseEnter={(event) => setTooltipRect(event.currentTarget.getBoundingClientRect())}
+        onMouseLeave={() => setTooltipRect(null)}
+        onFocus={(event) => setTooltipRect(event.currentTarget.getBoundingClientRect())}
+        onBlur={() => setTooltipRect(null)}
+      >
+        <AiHintIcon className="h-4 w-4" />
+      </button>
+      {tooltipRect ? (
+        <AiTooltip
+          anchorRect={tooltipRect}
+          title="AI Explanation"
+          body={tooltipBody}
+          footer={generatedLabel ? `Generated ${generatedLabel}` : null}
+        />
+      ) : null}
+    </span>
+  );
+}
+
+function SignalChips({ signals }) {
+  const parsed = parseTriggeredSignals(signals);
+  const hasSignals = parsed.length > 0;
+  if (!hasSignals) return <span className="text-crm-textMuted">-</span>;
 
   return (
     <div className="flex flex-wrap items-center gap-1">
@@ -88,31 +138,6 @@ function SignalChips({ signals, aiExplanation, aiExplanationGeneratedAt, onOpenD
           {formatSignalLabel(signal)}
         </span>
       ))}
-
-      {hasAi ? (
-        <span className="relative">
-          <button
-            type="button"
-            onClick={() => onOpenDetails?.(row)}
-            aria-label="View AI explanation"
-            className="inline-flex items-center gap-1 rounded bg-crm-primary/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-crm-primary ring-1 ring-inset ring-crm-primary/30 transition-colors hover:bg-crm-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crm-primary/60"
-            onMouseEnter={(event) => setTooltipRect(event.currentTarget.getBoundingClientRect())}
-            onMouseLeave={() => setTooltipRect(null)}
-            onFocus={(event) => setTooltipRect(event.currentTarget.getBoundingClientRect())}
-            onBlur={() => setTooltipRect(null)}
-          >
-            AI
-          </button>
-          {tooltipRect ? (
-            <AiTooltip
-              anchorRect={tooltipRect}
-              title="AI Explanation"
-              body={tooltipBody}
-              footer={generatedLabel ? `Generated ${generatedLabel}` : null}
-            />
-          ) : null}
-        </span>
-      ) : null}
     </div>
   );
 }
@@ -157,7 +182,17 @@ function TransactionsTable({ transactions, loading, sortBy, sortDirection, onSor
     {
       key: 'transactionId',
       header: 'Transaction ID',
-      render: (row) => row.transactionId || row.id || '-',
+      render: (row) => (
+        <div className="flex items-center gap-2">
+          <span className="min-w-0 truncate">{row.transactionId || row.id || '-'}</span>
+          <AiHint
+            aiExplanation={row.aiExplanation}
+            aiExplanationGeneratedAt={row.aiExplanationGeneratedAt}
+            onOpenDetails={onOpenDetails}
+            row={row}
+          />
+        </div>
+      ),
     },
     { key: 'clientId', header: buildSortableHeader('Client ID', 'clientId'), render: (row) => row.clientId || '-' },
     { key: 'accountId', header: 'Account ID', render: (row) => row.accountId || '-' },
@@ -189,15 +224,7 @@ function TransactionsTable({ transactions, loading, sortBy, sortDirection, onSor
     {
       key: 'triggeredSignals',
       header: 'Signals',
-      render: (row) => (
-        <SignalChips
-          signals={row.triggeredSignals}
-          aiExplanation={row.aiExplanation}
-          aiExplanationGeneratedAt={row.aiExplanationGeneratedAt}
-          onOpenDetails={onOpenDetails}
-          row={row}
-        />
-      ),
+      render: (row) => <SignalChips signals={row.triggeredSignals} />,
     },
     {
       key: 'status',
