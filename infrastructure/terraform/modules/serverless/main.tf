@@ -97,6 +97,23 @@ data "archive_file" "lambda_fraud_ai_explainer" {
 # not long-lived PII, so AWS-managed encryption is sufficient here.
 # =============================================================================
 
+# Dead-letter queue for the Logging queue  -  captures audit log messages that
+# fail 3 processing attempts so failed entries are not silently dropped.
+# Without this, a Logging Lambda crash loop would permanently lose audit records.
+resource "aws_sqs_queue" "logging_dlq" {
+  name = "${local.sqs_queue_logging_name}-dlq"
+
+  # Match parent queue retention so failed messages remain inspectable
+  message_retention_seconds = 345600
+
+  sqs_managed_sse_enabled = true
+
+  tags = {
+    Name      = "${local.sqs_queue_logging_name}-dlq"
+    Component = "sqs"
+  }
+}
+
 # Logging queue  -  receives audit log events from ECS Account and Client services
 resource "aws_sqs_queue" "logging" {
   name = local.sqs_queue_logging_name
@@ -114,8 +131,12 @@ resource "aws_sqs_queue" "logging" {
   # SSE-SQS (AWS-managed)  -  adequate for transient log payloads
   sqs_managed_sse_enabled = true
 
-  # No DLQ  -  log entries are best-effort; a failed write is acceptable
-  # rather than adding operational overhead for non-critical audit data
+  # After 3 failed processing attempts, route to DLQ so failed audit entries
+  # are not silently dropped and can be investigated or replayed.
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.logging_dlq.arn
+    maxReceiveCount     = 3
+  })
 
   tags = {
     Name      = local.sqs_queue_logging_name

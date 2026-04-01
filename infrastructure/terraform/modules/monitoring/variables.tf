@@ -141,15 +141,35 @@ variable "lambda_logging_name" {
   type        = string
 }
 
+variable "lambda_user_name" {
+  description = "User Lambda function name  -  CloudWatch alarm FunctionName dimension"
+  type        = string
+}
+
+variable "lambda_sftp_fetch_name" {
+  description = "SFTP Fetch Lambda function name  -  CloudWatch alarm FunctionName dimension"
+  type        = string
+}
+
+variable "lambda_email_name" {
+  description = "Email Lambda function name  -  CloudWatch alarm FunctionName dimension"
+  type        = string
+}
+
+variable "sqs_logging_dlq_name" {
+  description = "Logging SQS dead-letter queue name  -  CloudWatch alarm QueueName dimension"
+  type        = string
+}
+
 
 # =============================================================================
 # Optional / Tunable Parameters (with defaults)
 # =============================================================================
 
-variable "alarm_email" {
-  description = "Email address for CloudWatch alarm SNS notifications. Empty string disables email subscription."
-  type        = string
-  default     = ""
+variable "alarm_emails" {
+  description = "List of email addresses to subscribe to the CloudWatch alarm SNS topic. Each address receives an opt-in confirmation email on first apply. Empty list disables email subscriptions."
+  type        = list(string)
+  default     = []
 }
 
 variable "cloudtrail_log_retention_days" {
