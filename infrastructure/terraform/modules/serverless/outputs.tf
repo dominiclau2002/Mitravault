@@ -37,6 +37,21 @@ output "sqs_queue_fraud_notification_dlq_arn" {
   value       = aws_sqs_queue.fraud_notification_dlq.arn
 }
 
+output "sqs_queue_fraud_notification_dlq_url" {
+  description = "URL of the Fraud Notification DLQ — use with AWS Console or StartMessageMoveTask troubleshooting"
+  value       = aws_sqs_queue.fraud_notification_dlq.url
+}
+
+output "sqs_queue_fraud_permanent_errors_arn" {
+  description = "ARN of the Fraud Permanent Errors queue — receives unrecoverable fraud alert processing failures"
+  value       = aws_sqs_queue.fraud_permanent_errors.arn
+}
+
+output "sqs_fraud_permanent_errors_name" {
+  description = "Fraud Permanent Errors queue name — used as CloudWatch alarm QueueName dimension"
+  value       = aws_sqs_queue.fraud_permanent_errors.name
+}
+
 output "sqs_queue_email_notifications_url" {
   description = "URL of the Email Notifications SQS queue  -  injected into Client Service ECS task env var EMAIL_SQS_QUEUE_URL"
   value       = aws_sqs_queue.email_notifications.url

@@ -652,6 +652,31 @@ resource "aws_cloudwatch_metric_alarm" "sqs_fraud_dlq" {
   }
 }
 
+resource "aws_cloudwatch_metric_alarm" "sqs_fraud_permanent_errors" {
+  alarm_name          = "${var.project_name}-${var.environment}-sqs-fraud-permanent-errors"
+  alarm_description   = "Fraud Permanent Errors queue received >= 1 message  -  a fraud alert failed with an unrecoverable data error (missing transaction, agent_id, or email); ops investigation required"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = 1
+  metric_name         = "NumberOfMessagesSent"
+  namespace           = "AWS/SQS"
+  period              = 60
+  statistic           = "Sum"
+  threshold           = 1
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    QueueName = var.sqs_fraud_permanent_errors_name
+  }
+
+  alarm_actions = [aws_sns_topic.alarms.arn]
+  ok_actions    = [aws_sns_topic.alarms.arn]
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-sqs-fraud-permanent-errors"
+    Component = "cloudwatch-alarm"
+  }
+}
+
 # --- Lambda Alarms ---
 
 # Alert on any Verification Lambda error (signup/KYC flow failure impacts new client onboarding)

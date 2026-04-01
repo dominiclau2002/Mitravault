@@ -413,8 +413,9 @@ module "monitoring" {
   elasticache_account_cluster_id = module.data-layer.elasticache_account_cluster_id
 
   # SQS alarm dimensions (from serverless module)
-  sqs_fraud_queue_name = module.serverless.sqs_fraud_notification_queue_name
-  sqs_fraud_dlq_name   = module.serverless.sqs_fraud_notification_dlq_name
+  sqs_fraud_queue_name            = module.serverless.sqs_fraud_notification_queue_name
+  sqs_fraud_dlq_name              = module.serverless.sqs_fraud_notification_dlq_name
+  sqs_fraud_permanent_errors_name = module.serverless.sqs_fraud_permanent_errors_name
 
   # Lambda alarm dimensions (from serverless module)
   lambda_verification_name       = module.serverless.lambda_verification_function_name

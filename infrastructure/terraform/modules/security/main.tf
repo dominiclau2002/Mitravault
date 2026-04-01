@@ -26,10 +26,11 @@ locals {
   dynamodb_table_transactions_name = "${var.project_name}-${var.environment}-table-transactions"
 
   # SQS queue names
-  sqs_queue_logging_name             = "${var.project_name}-${var.environment}-queue-logging"
-  sqs_queue_fraud_notification_name  = "${var.project_name}-${var.environment}-queue-fraud-notification"
-  sqs_queue_email_notifications_name = "${var.project_name}-${var.environment}-queue-email-notifications"
-  sqs_queue_reassignment_name        = "${var.project_name}-${var.environment}-queue-client-agent-reassignment"
+  sqs_queue_logging_name                = "${var.project_name}-${var.environment}-queue-logging"
+  sqs_queue_fraud_notification_name     = "${var.project_name}-${var.environment}-queue-fraud-notification"
+  sqs_queue_fraud_permanent_errors_name = "${var.project_name}-${var.environment}-queue-fraud-notification-permanent-errors"
+  sqs_queue_email_notifications_name    = "${var.project_name}-${var.environment}-queue-email-notifications"
+  sqs_queue_reassignment_name           = "${var.project_name}-${var.environment}-queue-client-agent-reassignment"
 
   # CloudWatch log group names  -  Lambda (email)
   log_group_lambda_email = "/aws/lambda/${var.project_name}-${var.environment}-email"
@@ -1980,6 +1981,16 @@ data "aws_iam_policy_document" "lambda_policy_fraud_ai_explainer" {
     ]
   }
 
+  # Sends unrecoverable fraud alert payloads to permanent errors queue for ops visibility
+  statement {
+    sid     = "SQSSendFraudPermanentErrors"
+    effect  = "Allow"
+    actions = ["sqs:SendMessage"]
+    resources = [
+      "arn:aws:sqs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:${local.sqs_queue_fraud_permanent_errors_name}",
+    ]
+  }
+
   # Query transactions table by transaction_id (hash key) to retrieve agent_id.
   # Transactions table has composite key (transaction_id + timestamp); Query on hash key
   # alone returns exactly one item since transaction_id is a UUID.
@@ -2303,5 +2314,58 @@ resource "aws_iam_role_policy" "github_actions_frontend_deploy" {
       },
     ]
   })
+}
+
+# =============================================================================
+# Ops: SQS DLQ Redrive Policy
+#
+# Grants operators the minimum permissions to replay messages from the
+# fraud_notification DLQ back to the source queue using StartMessageMoveTask.
+#
+# Usage — after root cause is identified and fixed:
+#   aws sqs start-message-move-task \
+#     --source-arn <fraud_notification_dlq_arn> \
+#     --destination-arn <fraud_notification_queue_arn> \
+#     --profile itsa-g1t2
+#
+# Attach to the IAM Identity Center permission set used by on-call engineers.
+# Do NOT attach to any Lambda execution role — automated redrive risks infinite
+# replay loops if the root cause is a permanent data error (e.g. missing transaction).
+# =============================================================================
+
+data "aws_iam_policy_document" "ops_sqs_dlq_redrive" {
+  # StartMessageMoveTask is initiated on the DLQ (source), not the destination queue
+  statement {
+    sid    = "SQSMessageMoveTask"
+    effect = "Allow"
+    actions = [
+      "sqs:StartMessageMoveTask",
+      "sqs:CancelMessageMoveTask", # operator must be able to halt a task mid-flight
+      "sqs:ListMessageMoveTasks",  # operator must be able to check task status
+    ]
+    resources = [
+      "arn:aws:sqs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:${local.sqs_queue_fraud_notification_name}-dlq",
+    ]
+  }
+
+  # Required to inspect both queues before and after the move task
+  statement {
+    sid    = "SQSInspectBothQueues"
+    effect = "Allow"
+    actions = [
+      "sqs:GetQueueAttributes",
+      "sqs:GetQueueUrl",
+    ]
+    resources = [
+      "arn:aws:sqs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:${local.sqs_queue_fraud_notification_name}-dlq",
+      "arn:aws:sqs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:${local.sqs_queue_fraud_notification_name}",
+    ]
+  }
+}
+
+resource "aws_iam_policy" "ops_sqs_dlq_redrive" {
+  name        = "${var.project_name}-${var.environment}-policy-ops-sqs-dlq-redrive"
+  description = "Allows operators to redrive fraud_notification DLQ messages via StartMessageMoveTask after root-cause investigation"
+  policy      = data.aws_iam_policy_document.ops_sqs_dlq_redrive.json
 }
 
