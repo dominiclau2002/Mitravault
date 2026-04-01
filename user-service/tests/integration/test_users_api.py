@@ -75,14 +75,14 @@ def test_agent_cannot_view_other_profile(root_headers: dict, agent_user: dict) -
 
 # ── POST /users ───────────────────────────────────────────────────────────────
 
-def test_create_agent_returns_201(root_headers: dict) -> None:
+def test_create_agent_returns_201(admin_headers: dict, root_headers: dict) -> None:
     body = {
         "email": "new.agent.create@scrooge.bank",
         "firstName": "New",
         "lastName": "Agent",
         "role": "AGENT",
     }
-    resp = requests.post(f"{API_BASE}/users", json=body, headers=root_headers, timeout=10)
+    resp = requests.post(f"{API_BASE}/users", json=body, headers=admin_headers, timeout=10)
     assert resp.status_code == 201
     data = resp.json()
     assert data["email"] == body["email"]
@@ -94,14 +94,25 @@ def test_create_agent_returns_201(root_headers: dict) -> None:
     requests.delete(f"{API_BASE}/users/{data['userId']}", headers=root_headers, timeout=10)
 
 
-def test_create_duplicate_email_returns_409(root_headers: dict, agent_user: dict) -> None:
+def test_root_admin_create_agent_returns_403(root_headers: dict) -> None:
+    body = {
+        "email": "forbidden.agent@scrooge.bank",
+        "firstName": "Forbidden",
+        "lastName": "Agent",
+        "role": "AGENT",
+    }
+    resp = requests.post(f"{API_BASE}/users", json=body, headers=root_headers, timeout=10)
+    assert resp.status_code == 403
+
+
+def test_create_duplicate_email_returns_409(admin_headers: dict, agent_user: dict) -> None:
     body = {
         "email": agent_user["email"],  # same email as the fixture agent
         "firstName": "Dup",
         "lastName": "User",
         "role": "AGENT",
     }
-    resp = requests.post(f"{API_BASE}/users", json=body, headers=root_headers, timeout=10)
+    resp = requests.post(f"{API_BASE}/users", json=body, headers=admin_headers, timeout=10)
     assert resp.status_code == 409
 
 

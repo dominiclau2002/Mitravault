@@ -12,8 +12,8 @@ def _caller(role: UserRole, user_id: str = "caller-id") -> TokenClaims:
 
 
 def _create_agent(email: str = "agent@example.com") -> str:
-    """Helper: creates an AGENT via root_admin caller; returns userId."""
-    caller = _caller(UserRole.ROOT_ADMIN)
+    """Helper: creates an AGENT via admin caller; returns userId."""
+    caller = _caller(UserRole.ADMIN)
     body = CreateUserRequest(email=email, firstName="Test", lastName="Agent", role=UserRole.AGENT)
     resp = user_service.create_user(body, caller)
     return resp.userId
@@ -31,13 +31,12 @@ def _seed_root_admin(user_id: str = "root-id") -> None:
     user_repo.create(root)
 
 
-def test_create_agent_as_root_admin(dynamodb_table: None) -> None:
+def test_create_agent_as_root_admin_forbidden(dynamodb_table: None) -> None:
     caller = _caller(UserRole.ROOT_ADMIN)
     body = CreateUserRequest(email="agent@example.com", firstName="Bob", lastName="Lee", role=UserRole.AGENT)
-    resp = user_service.create_user(body, caller)
-    assert resp.email == "agent@example.com"
-    assert resp.role == UserRole.AGENT
-    assert resp.status == UserStatus.ACTIVE
+    with pytest.raises(HTTPException) as exc:
+        user_service.create_user(body, caller)
+    assert exc.value.status_code == 403
 
 
 def test_create_admin_as_root_admin(dynamodb_table: None) -> None:
@@ -72,7 +71,7 @@ def test_create_user_forbidden_for_agent(dynamodb_table: None) -> None:
 
 def test_create_user_duplicate_email(dynamodb_table: None) -> None:
     _create_agent("dup@example.com")
-    caller = _caller(UserRole.ROOT_ADMIN)
+    caller = _caller(UserRole.ADMIN)
     body = CreateUserRequest(email="dup@example.com", firstName="X", lastName="Y", role=UserRole.AGENT)
     with pytest.raises(HTTPException) as exc:
         user_service.create_user(body, caller)

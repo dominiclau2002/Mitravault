@@ -155,7 +155,11 @@ def create_user(body: CreateUserRequest, caller: TokenClaims) -> UserResponse:
     _log.info("create_user email=%s role=%s caller=%s", body.email, body.role, caller.userId)
     _require_roles(caller, UserRole.ROOT_ADMIN, UserRole.ADMIN)
 
-    # ADMIN can only create AGENTs — only ROOT_ADMIN can create ADMINs
+    # ROOT_ADMIN can only create ADMINs
+    if caller.role == UserRole.ROOT_ADMIN and body.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Root admins can only create admins")
+
+    # ADMIN can only create AGENTs
     if caller.role == UserRole.ADMIN and body.role != UserRole.AGENT:
         raise HTTPException(status_code=403, detail="Admins can only create agents")
 
