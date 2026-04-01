@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import Button from '../common/Button';
 import { APP_NAME } from '../../utils/constants';
-import { ROLE_LABELS, ROLES } from '../../config/roles';
+import { ROLES } from '../../config/roles';
 import logo from '../../assets/logos/crm-mark.svg';
 import { useTheme } from '../../hooks/useTheme';
 
@@ -26,8 +26,8 @@ function Navbar({ user, onLogout, onToggleSidebar }) {
   const { theme, toggleTheme } = useTheme();
 
   return (
-    <header className="sticky top-0 z-30 border-b border-crm-border bg-crm-bg/95 backdrop-blur">
-      <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center justify-between px-4">
+    <header className="h-14 shrink-0 border-b border-crm-border bg-crm-bg/95 backdrop-blur">
+      <div className="mx-auto flex h-full w-full max-w-[1600px] items-center justify-between px-4">
         <div className="flex items-center gap-3">
           <button
             type="button"

@@ -9,12 +9,13 @@ import TransactionGlobeView from '../features/transactions/TransactionGlobeView'
 import useAuth from '../hooks/useAuth';
 import { DEFAULT_PAGE_SIZE } from '../utils/constants';
 import { getTransactionGlobalView, listTransactions } from '../services/transactionService';
-import { formatDate, formatTransactionStatus, formatTransactionType } from '../utils/formatters';
+import { formatDate, formatRiskLabel, formatTransactionStatus, formatTransactionType } from '../utils/formatters';
 
 const baseFilters = {
   clientId: '',
   type: 'all',
   status: 'all',
+  riskLevel: 'all',
   dateFrom: '',
   dateTo: '',
   minAmount: '',
@@ -163,6 +164,19 @@ function TransactionsPage() {
       chips.push({ id: 'status', label: `Status: ${formatTransactionStatus(appliedFilters.status)}` });
     }
 
+    if (appliedFilters.riskLevel && appliedFilters.riskLevel !== 'all') {
+      chips.push({
+        id: 'riskLevel',
+        label: `Risk: ${formatRiskLabel(
+          appliedFilters.riskLevel === 'low'
+            ? 33
+            : appliedFilters.riskLevel === 'medium'
+              ? 66
+              : 99
+        )}`,
+      });
+    }
+
     if (appliedFilters.dateFrom || appliedFilters.dateTo) {
       const from = appliedFilters.dateFrom ? formatDate(appliedFilters.dateFrom) : 'Any';
       const to = appliedFilters.dateTo ? formatDate(appliedFilters.dateTo) : 'Any';
@@ -221,6 +235,9 @@ function TransactionsPage() {
       if (id === 'status') {
         return { ...previous, status: 'all' };
       }
+      if (id === 'riskLevel') {
+        return { ...previous, riskLevel: 'all' };
+      }
       if (id === 'clientId') {
         return { ...previous, clientId: '' };
       }
@@ -239,7 +256,7 @@ function TransactionsPage() {
 
   return (
     <div className="space-y-4 p-4">
-      <section className="min-h-[calc(100vh-112px)] overflow-hidden">
+      <section className="overflow-hidden">
         <header className="border-b border-crm-border px-4 py-4 sm:px-5">
           <h1 className="text-3xl font-semibold text-crm-text">Transactions</h1>
         </header>

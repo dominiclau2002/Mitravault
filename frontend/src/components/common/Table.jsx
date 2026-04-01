@@ -1,14 +1,14 @@
 function Table({ columns, rows, keyField = 'id', emptyState, rowClassName = '' }) {
   return (
-    <div className="overflow-hidden rounded-panel border border-crm-border bg-transparent">
-      <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-crm-border text-sm">
+    <div className="w-full max-w-full overflow-hidden rounded-panel border border-crm-border bg-transparent">
+      <div className="max-w-full overflow-x-auto">
+        <table className="min-w-[1100px] divide-y divide-crm-border text-sm [border-collapse:separate] [border-spacing:0]">
           <thead className="bg-transparent">
             <tr>
               {columns.map((column) => (
                 <th
                   key={column.key}
-                  className={`px-4 py-3 text-left font-medium uppercase tracking-wide text-crm-textMuted ${column.className || ''}`}
+                  className={`whitespace-nowrap px-4 py-3 text-left font-medium uppercase tracking-wide text-crm-textMuted ${column.className || ''}`}
                 >
                   {column.header}
                 </th>
@@ -26,7 +26,10 @@ function Table({ columns, rows, keyField = 'id', emptyState, rowClassName = '' }
               rows.map((row) => (
                 <tr key={row[keyField]} className={`hover:bg-crm-surfaceAlt/50 ${rowClassName}`}>
                   {columns.map((column) => (
-                    <td key={`${row[keyField]}-${column.key}`} className="px-4 py-3 text-crm-text">
+                    <td
+                      key={`${row[keyField]}-${column.key}`}
+                      className={`whitespace-nowrap px-4 py-3 text-crm-text ${column.cellClassName || ''}`}
+                    >
                       {column.render ? column.render(row) : row[column.key]}
                     </td>
                   ))}

@@ -20,6 +20,13 @@ const STATUS_OPTIONS = [
   { label: 'Rejected', value: 'REJECTED' },
 ];
 
+const RISK_LEVEL_OPTIONS = [
+  { label: 'All', value: 'all' },
+  { label: 'Low (0-33)', value: 'low' },
+  { label: 'Medium (34-66)', value: 'medium' },
+  { label: 'High (67-99)', value: 'high' },
+];
+
 function TransactionFilters({ filters, onFilterChange, onReset, pendingChanges = false }) {
   return (
     <div className="rounded-panel border border-crm-border bg-crm-surface p-4">
@@ -47,6 +54,14 @@ function TransactionFilters({ filters, onFilterChange, onReset, pendingChanges =
           onChange={(event) => onFilterChange('status', event.target.value)}
           options={STATUS_OPTIONS}
           aria-label="Filter transaction status"
+        />
+        <Select
+          id="tx-risk-level"
+          label="Risk Level"
+          value={filters.riskLevel}
+          onChange={(event) => onFilterChange('riskLevel', event.target.value)}
+          options={RISK_LEVEL_OPTIONS}
+          aria-label="Filter risk level"
         />
         <Input
           id="tx-min-amount"

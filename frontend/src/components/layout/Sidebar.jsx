@@ -80,7 +80,7 @@ function Sidebar({ user, role, open, onNavigate, onLogout }) {
   return (
     <>
       <aside
-        className={`fixed flex flex-col justify-between inset-y-14 left-0 z-20 w-64 border-r border-crm-border bg-crm-surface p-4 transition-transform md:static md:inset-auto md:translate-x-0 ${
+        className={`fixed inset-y-14 left-0 z-20 flex w-64 shrink-0 flex-col justify-between overflow-y-auto border-r border-crm-border bg-crm-surface p-4 transition-transform md:relative md:inset-auto md:z-auto md:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >

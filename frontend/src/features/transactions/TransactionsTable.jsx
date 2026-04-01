@@ -1,6 +1,52 @@
 import Table from '../../components/common/Table';
 import SkeletonRows from '../../components/feedback/SkeletonRows';
-import { formatCurrency, formatDate, formatTransactionStatus, formatTransactionType } from '../../utils/formatters';
+import {
+  formatCurrency,
+  formatDate,
+  formatTransactionStatus,
+  formatTransactionType,
+  formatCountryCode,
+  getRiskLevel,
+  formatRiskLabel,
+  formatSignalLabel,
+  parseTriggeredSignals,
+} from '../../utils/formatters';
+
+const RISK_STYLES = {
+  low: 'bg-emerald-500/15 text-emerald-400 ring-emerald-500/30',
+  medium: 'bg-amber-500/15 text-amber-400 ring-amber-500/30',
+  high: 'bg-red-500/15 text-red-400 ring-red-500/30',
+};
+
+function RiskBadge({ score }) {
+  const level = getRiskLevel(score);
+  const label = formatRiskLabel(score);
+  const style = RISK_STYLES[level];
+
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${style}`}>
+      {label}
+    </span>
+  );
+}
+
+function SignalChips({ signals }) {
+  const parsed = parseTriggeredSignals(signals);
+  if (!parsed.length) return <span className="text-crm-textMuted">-</span>;
+  return (
+    <div className="flex flex-wrap gap-1">
+      {parsed.map((signal) => (
+        <span
+          key={signal}
+          title={signal}
+          className="inline-block rounded bg-crm-surfaceAlt px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-crm-textMuted"
+        >
+          {formatSignalLabel(signal)}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 function SortIcon({ active, direction }) {
   const upStrokeClass = active && direction === 'asc' ? 'stroke-crm-primary' : 'stroke-crm-textMuted/70';
@@ -39,7 +85,11 @@ function TransactionsTable({ transactions, loading, sortBy, sortDirection, onSor
   );
 
   const columns = [
-    { key: 'transactionId', header: 'Transaction ID', render: (row) => row.transactionId || row.id || '-' },
+    {
+      key: 'transactionId',
+      header: 'Transaction ID',
+      render: (row) => row.transactionId || row.id || '-',
+    },
     { key: 'clientId', header: buildSortableHeader('Client ID', 'clientId'), render: (row) => row.clientId || '-' },
     { key: 'accountId', header: 'Account ID', render: (row) => row.accountId || '-' },
     {
@@ -53,9 +103,24 @@ function TransactionsTable({ transactions, loading, sortBy, sortDirection, onSor
       render: (row) => formatCurrency(row.amount, row.currency),
     },
     {
+      key: 'country',
+      header: 'Country',
+      render: (row) => formatCountryCode(row.country),
+    },
+    {
       key: 'date',
       header: buildSortableHeader('Date', 'date'),
       render: (row) => formatDate(row.date || row.timestamp),
+    },
+    {
+      key: 'riskScore',
+      header: buildSortableHeader('Risk', 'riskScore'),
+      render: (row) => <RiskBadge score={row.riskScore} />,
+    },
+    {
+      key: 'triggeredSignals',
+      header: 'Signals',
+      render: (row) => <SignalChips signals={row.triggeredSignals} />,
     },
     {
       key: 'status',
@@ -65,7 +130,7 @@ function TransactionsTable({ transactions, loading, sortBy, sortDirection, onSor
   ];
 
   if (loading) {
-    return <SkeletonRows rows={8} columns={7} />;
+    return <SkeletonRows rows={8} columns={10} />;
   }
 
   return <Table columns={columns} rows={transactions} emptyState="No transactions match the current filters." />;

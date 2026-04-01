@@ -77,5 +77,7 @@ public class TransactionGlobalViewDto {
         private double fromLongitude;
         private double toLatitude;
         private double toLongitude;
+        private Integer riskScore;
+        private String triggeredSignals;
     }
 }

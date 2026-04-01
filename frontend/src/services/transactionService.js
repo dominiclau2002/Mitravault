@@ -1,6 +1,7 @@
 import { ROLES } from '../config/roles';
 import { USE_MOCK } from '../config/env';
 import { DEFAULT_PAGE_SIZE } from '../utils/constants';
+import { getRiskLevel } from '../utils/formatters';
 import { apiRequest, createServiceError } from './apiClient';
 import { getAccountById } from './accountService';
 import { listClients } from './clientService';
@@ -144,6 +145,9 @@ const normalizeTransaction = (transaction, accountLookup = null) => {
     status: normalizeStatus(transaction?.status),
     date: toDateOnly(transaction?.date || timestamp),
     timestamp,
+    country: transaction?.country || null,
+    riskScore: transaction?.riskScore ?? null,
+    triggeredSignals: transaction?.triggeredSignals || null,
   };
 };
 
@@ -173,6 +177,7 @@ const applyCommonFilters = ({
   dateTo,
   minAmount,
   maxAmount,
+  riskLevel,
 }) => {
   const normalizedSearch = normalizeSearchValue(search);
   const normalizedClientId = toLookupId(clientId);
@@ -227,6 +232,11 @@ const applyCommonFilters = ({
     }
   }
 
+  const normalizedRiskLevel = String(riskLevel || '').trim().toLowerCase();
+  if (normalizedRiskLevel && normalizedRiskLevel !== 'all') {
+    filtered = filtered.filter((entry) => getRiskLevel(entry.riskScore) === normalizedRiskLevel);
+  }
+
   return filtered;
 };
 
@@ -259,6 +269,12 @@ const sortTransactions = (transactions, sortBy = 'date', sortDirection = 'desc')
 
     if (key === 'status') {
       return compareText(normalizeStatus(a?.status), normalizeStatus(b?.status)) * direction;
+    }
+
+    if (key === 'riskScore') {
+      const left = Number(a?.riskScore) || 0;
+      const right = Number(b?.riskScore) || 0;
+      return (left - right) * direction;
     }
 
     return ((getTransactionTime(a) || 0) - (getTransactionTime(b) || 0)) * direction;
@@ -546,6 +562,8 @@ const normalizeMapFlow = (entry, bank = DEFAULT_BANK_ORIGIN) => {
     fromLongitude: toFiniteNumber(entry?.fromLongitude, from.longitude),
     toLatitude: toFiniteNumber(entry?.toLatitude, to.latitude),
     toLongitude: toFiniteNumber(entry?.toLongitude, to.longitude),
+    riskScore: entry?.riskScore ?? null,
+    triggeredSignals: entry?.triggeredSignals || null,
   };
 };
 
@@ -619,6 +637,7 @@ export const listTransactions = async ({
   clientId,
   type = 'all',
   status = 'all',
+  riskLevel = 'all',
   dateFrom,
   dateTo,
   minAmount,
@@ -646,6 +665,7 @@ export const listTransactions = async ({
       search: searchTerm,
       type,
       status,
+      riskLevel,
       dateFrom,
       dateTo,
       minAmount,
@@ -690,6 +710,7 @@ export const listTransactions = async ({
       search: searchTerm,
       type,
       status,
+      riskLevel,
       dateFrom,
       dateTo,
       minAmount,
@@ -734,6 +755,7 @@ export const listTransactions = async ({
     search: searchTerm,
     type,
     status,
+    riskLevel,
     dateFrom,
     dateTo,
     minAmount,
@@ -786,6 +808,7 @@ export const getTransactionGlobalView = async ({
       search: searchTerm,
       type,
       status,
+      riskLevel: 'all',
       dateFrom,
       dateTo,
       minAmount,

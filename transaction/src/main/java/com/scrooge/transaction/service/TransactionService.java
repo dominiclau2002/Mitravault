@@ -191,6 +191,8 @@ public class TransactionService {
                     .fromLongitude(from.longitude())
                     .toLatitude(to.latitude())
                     .toLongitude(to.longitude())
+                    .riskScore(transaction.getRiskScore())
+                    .triggeredSignals(transaction.getTriggeredSignals())
                     .build());
         }
 

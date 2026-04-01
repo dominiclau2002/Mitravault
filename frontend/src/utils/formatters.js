@@ -102,3 +102,45 @@ export const formatPhone = (value) => {
   if (normalized.startsWith('+')) return normalized;
   return `+${normalized}`;
 };
+
+export const getRiskLevel = (score) => {
+  const numeric = Number(score);
+  if (!Number.isFinite(numeric) || numeric <= 33) return 'low';
+  if (numeric <= 66) return 'medium';
+  return 'high';
+};
+
+export const formatRiskLabel = (score) => {
+  const level = getRiskLevel(score);
+  const labels = { low: 'Low', medium: 'Medium', high: 'High' };
+  return labels[level] || 'Low';
+};
+
+const SIGNAL_LABELS = {
+  Z_SCORE: 'Z-Score',
+  VELOCITY: 'Velocity',
+  GEO_SHIFT: 'Geo Shift',
+};
+
+const SIGNAL_DESCRIPTIONS = {
+  Z_SCORE: 'Amount deviates >3\u03C3 from customer baseline',
+  VELOCITY: 'High-frequency activity in the last hour',
+  GEO_SHIFT: 'Country differs from recent transaction history',
+};
+
+export const formatSignalLabel = (signal) =>
+  SIGNAL_LABELS[String(signal || '').trim().toUpperCase()] || String(signal || '').trim();
+
+export const getSignalDescription = (signal) =>
+  SIGNAL_DESCRIPTIONS[String(signal || '').trim().toUpperCase()] || '';
+
+export const parseTriggeredSignals = (value) =>
+  String(value || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+export const formatCountryCode = (value) => {
+  const code = String(value || '').trim().toUpperCase();
+  return code || '-';
+};
