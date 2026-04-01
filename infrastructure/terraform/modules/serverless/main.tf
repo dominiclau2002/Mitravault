@@ -50,10 +50,12 @@ locals {
   # Lambda function names (email)
   lambda_email_name              = "${var.project_name}-${var.environment}-email"
   lambda_transaction_query_name  = "${var.project_name}-${var.environment}-transaction-query"
+  lambda_audit_query_name        = "${var.project_name}-${var.environment}-audit-query"
 
   # CloudWatch log group names (email + transaction-query Lambdas)
   log_group_lambda_email             = "/aws/lambda/${var.project_name}-${var.environment}-email"
   log_group_lambda_transaction_query = "/aws/lambda/${var.project_name}-${var.environment}-transaction-query"
+  log_group_lambda_audit_query       = "/aws/lambda/${var.project_name}-${var.environment}-audit-query"
 
   # Lambda function names (fraud AI explainer)
   lambda_fraud_ai_explainer_name = "${var.project_name}-${var.environment}-fraud-ai-explainer"
@@ -585,6 +587,17 @@ resource "aws_cloudwatch_log_group" "lambda_transaction_query" {
   }
 }
 
+resource "aws_cloudwatch_log_group" "lambda_audit_query" {
+  name              = local.log_group_lambda_audit_query
+  retention_in_days = var.lambda_log_retention_days
+  kms_key_id        = var.kms_cloudwatch_arn
+
+  tags = {
+    Name      = local.log_group_lambda_audit_query
+    Component = "lambda"
+  }
+}
+
 resource "aws_lambda_function" "transaction_query" {
   function_name = local.lambda_transaction_query_name
   role          = var.iam_role_lambda_transaction_query_arn
@@ -622,6 +635,44 @@ resource "aws_lambda_function" "transaction_query" {
 
   tags = {
     Name      = local.lambda_transaction_query_name
+    Component = "lambda"
+  }
+}
+
+resource "aws_lambda_function" "audit_query" {
+  function_name = local.lambda_audit_query_name
+  role          = var.iam_role_lambda_audit_query_arn
+
+  runtime          = "python3.12"
+  handler          = "handler.handler"
+  filename         = data.archive_file.lambda_placeholder.output_path
+  source_code_hash = data.archive_file.lambda_placeholder.output_base64sha256
+  publish          = true
+
+  timeout     = 10
+  memory_size = 256
+
+  reserved_concurrent_executions = var.lambda_reserved_concurrency["audit_query"]
+
+  environment {
+    variables = {
+      ENVIRONMENT         = var.environment
+      DYNAMODB_TABLE_LOGS = var.dynamodb_table_logs_name
+      CLIENT_SERVICE_URL  = var.client_service_url
+      COGNITO_AUDIENCE    = var.cognito_app_client_id
+      COGNITO_ISSUER_URI  = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}"
+      COGNITO_JWKS_URI    = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}/.well-known/jwks.json"
+    }
+  }
+
+  depends_on = [aws_cloudwatch_log_group.lambda_audit_query]
+
+  lifecycle {
+    ignore_changes = [filename, source_code_hash]
+  }
+
+  tags = {
+    Name      = local.lambda_audit_query_name
     Component = "lambda"
   }
 }

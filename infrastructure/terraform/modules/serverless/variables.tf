@@ -76,6 +76,11 @@ variable "iam_role_lambda_transaction_query_arn" {
   type        = string
 }
 
+variable "iam_role_lambda_audit_query_arn" {
+  description = "IAM role ARN for Audit Query Lambda"
+  type        = string
+}
+
 
 # =============================================================================
 # Data Layer References
@@ -258,6 +263,7 @@ variable "lambda_reserved_concurrency" {
     email              = -1
     fraud_ai_explainer = -1
     transaction_query  = -1
+    audit_query        = -1
   }
 }
 

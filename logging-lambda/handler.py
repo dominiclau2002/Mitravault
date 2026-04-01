@@ -76,6 +76,7 @@ def _write_log(table: Any, body: dict[str, Any]) -> None:
         "client_id": client_id,
         "crud_type": body.get("crudType", "UNKNOWN"),
         "agent_id": body.get("agentId", "unknown"),
+        "scope_pk": "ALL",
         "changes": json.dumps(body.get("changes", [])),
         "expires_at": expires_at,
     }

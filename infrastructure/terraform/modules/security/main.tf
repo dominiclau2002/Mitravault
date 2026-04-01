@@ -2124,6 +2124,65 @@ resource "aws_iam_role_policy_attachment" "lambda_transaction_query" {
   policy_arn = aws_iam_policy.lambda_policy_transaction_query.arn
 }
 
+# --- Lambda 9: Audit Query Lambda ---
+
+resource "aws_iam_role" "lambda_execution_role_audit_query" {
+  name               = "${var.project_name}-${var.environment}-role-lambda-audit-query"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume_role.json
+  description        = "Execution role for Audit Query Lambda - DynamoDB Logs read (Query via indexes), KMS decrypt, CloudWatch Logs"
+}
+
+data "aws_iam_policy_document" "lambda_policy_audit_query" {
+  statement {
+    sid    = "CloudWatchLogs"
+    effect = "Allow"
+    actions = [
+      "logs:CreateLogGroup",
+      "logs:CreateLogStream",
+      "logs:PutLogEvents",
+    ]
+    resources = [
+      "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/${var.project_name}-${var.environment}-audit-query:*",
+    ]
+  }
+
+  statement {
+    sid    = "DynamoDBLogsRead"
+    effect = "Allow"
+    actions = [
+      "dynamodb:Query",
+    ]
+    resources = [
+      "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_logs_name}",
+      "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_logs_name}/index/*",
+    ]
+  }
+
+  statement {
+    sid    = "KMSAccessDynamoDB"
+    effect = "Allow"
+    actions = [
+      "kms:Decrypt",
+      "kms:GenerateDataKey*",
+      "kms:DescribeKey",
+    ]
+    resources = [
+      aws_kms_key.dynamodb.arn,
+    ]
+  }
+}
+
+resource "aws_iam_policy" "lambda_policy_audit_query" {
+  name        = "${var.project_name}-${var.environment}-policy-lambda-audit-query"
+  description = "Permissions for Audit Query Lambda: DynamoDB Logs Query + index Query + KMS decrypt + CloudWatch Logs"
+  policy      = data.aws_iam_policy_document.lambda_policy_audit_query.json
+}
+
+resource "aws_iam_role_policy_attachment" "lambda_audit_query" {
+  role       = aws_iam_role.lambda_execution_role_audit_query.name
+  policy_arn = aws_iam_policy.lambda_policy_audit_query.arn
+}
+
 # --- GitHub Actions Deploy Role ---
 
 data "aws_iam_openid_connect_provider" "github_actions" {
@@ -2271,6 +2330,7 @@ resource "aws_iam_role_policy" "github_actions_lambda_deploy" {
           "arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.project_name}-${var.environment}-user",
           "arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.project_name}-${var.environment}-email",
           "arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.project_name}-${var.environment}-logging",
+          "arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.project_name}-${var.environment}-audit-query",
         ]
       },
     ]

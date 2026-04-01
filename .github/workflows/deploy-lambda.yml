@@ -55,3 +55,21 @@ jobs:
             --function-name "${{ vars.LAMBDA_LOGGING_FUNCTION_NAME }}" \
             --zip-file fileb://handler.zip \
             --region ${{ vars.AWS_REGION }}
+
+      - name: Deploy audit query lambda
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd audit-query-lambda
+          rm -rf package handler.zip
+          mkdir -p package
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -t package
+          cp handler.py package/
+          cd package
+          zip -r ../handler.zip .
+          cd ..
+          aws lambda update-function-code \
+            --function-name "${{ vars.LAMBDA_AUDIT_QUERY_FUNCTION_NAME }}" \
+            --zip-file fileb://handler.zip \
+            --region ${{ vars.AWS_REGION }}

@@ -209,6 +209,7 @@ module "serverless" {
   iam_role_lambda_email_arn              = module.security.iam_role_lambda_email_arn
   iam_role_lambda_fraud_ai_explainer_arn = module.security.iam_role_lambda_fraud_ai_explainer_arn
   iam_role_lambda_transaction_query_arn  = module.security.iam_role_lambda_transaction_query_arn
+  iam_role_lambda_audit_query_arn        = module.security.iam_role_lambda_audit_query_arn
 
   # Data layer  -  DynamoDB table names
   dynamodb_table_accounts_name     = module.data-layer.dynamodb_table_accounts_name
@@ -344,6 +345,7 @@ module "compute" {
   lambda_verification_arn      = module.serverless.lambda_verification_arn
   lambda_user_arn              = module.serverless.lambda_user_arn
   lambda_transaction_query_arn = module.serverless.lambda_transaction_query_arn
+  lambda_audit_query_arn       = module.serverless.lambda_audit_query_arn
 
   # ALB access logs bucket (from storage module  -  avoids circular dep with monitoring)
   alb_logs_bucket_name = module.storage.alb_logs_bucket_name

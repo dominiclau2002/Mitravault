@@ -127,6 +127,11 @@ output "lambda_transaction_query_arn" {
   value       = aws_lambda_function.transaction_query.arn
 }
 
+output "lambda_audit_query_arn" {
+  description = "ARN of the Audit Query Lambda function  -  registered as ALB Lambda target for /api/logs/* and /api/clients/*/activity"
+  value       = aws_lambda_function.audit_query.arn
+}
+
 
 # =============================================================================
 # EventBridge Rules

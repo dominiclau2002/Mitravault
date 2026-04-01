@@ -745,6 +745,31 @@ resource "aws_lambda_permission" "alb_invoke_transaction_query" {
   source_arn    = aws_lb_target_group.transaction_query_lambda.arn
 }
 
+# Lambda target group for Audit Query Lambda  -  handles /api/logs/* and /api/clients/*/activity
+resource "aws_lb_target_group" "audit_query_lambda" {
+  name        = "${var.project_name}-${var.environment}-tg-log"
+  target_type = "lambda"
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-tg-log"
+    Component = "alb"
+  }
+}
+
+resource "aws_lb_target_group_attachment" "audit_query" {
+  target_group_arn = aws_lb_target_group.audit_query_lambda.arn
+  target_id        = var.lambda_audit_query_arn
+  depends_on       = [aws_lambda_permission.alb_invoke_audit_query]
+}
+
+resource "aws_lambda_permission" "alb_invoke_audit_query" {
+  statement_id  = "AllowALBInvokeAuditQuery"
+  action        = "lambda:InvokeFunction"
+  function_name = var.lambda_audit_query_arn
+  principal     = "elasticloadbalancing.amazonaws.com"
+  source_arn    = aws_lb_target_group.audit_query_lambda.arn
+}
+
 # Route /api/transactions and /api/transactions/* to Transaction Query Lambda  -  HTTP (priority 250)
 resource "aws_lb_listener_rule" "transaction_http" {
   listener_arn = aws_lb_listener.http.arn
@@ -786,6 +811,92 @@ resource "aws_lb_listener_rule" "transaction_https" {
 
   tags = {
     Name      = "${var.project_name}-${var.environment}-alb-rule-transaction-https"
+    Component = "alb"
+  }
+}
+
+resource "aws_lb_listener_rule" "audit_logs_http" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 260
+
+  condition {
+    path_pattern {
+      values = ["/api/logs", "/api/logs/*"]
+    }
+  }
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.audit_query_lambda.arn
+  }
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-alb-rule-audit-logs-http"
+    Component = "alb"
+  }
+}
+
+resource "aws_lb_listener_rule" "audit_client_activity_http" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 265
+
+  condition {
+    path_pattern {
+      values = ["/api/clients/*/activity"]
+    }
+  }
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.audit_query_lambda.arn
+  }
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-alb-rule-audit-client-activity-http"
+    Component = "alb"
+  }
+}
+
+resource "aws_lb_listener_rule" "audit_logs_https" {
+  count        = var.domain_name != "" ? 1 : 0
+  listener_arn = aws_lb_listener.https[0].arn
+  priority     = 260
+
+  condition {
+    path_pattern {
+      values = ["/api/logs", "/api/logs/*"]
+    }
+  }
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.audit_query_lambda.arn
+  }
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-alb-rule-audit-logs-https"
+    Component = "alb"
+  }
+}
+
+resource "aws_lb_listener_rule" "audit_client_activity_https" {
+  count        = var.domain_name != "" ? 1 : 0
+  listener_arn = aws_lb_listener.https[0].arn
+  priority     = 265
+
+  condition {
+    path_pattern {
+      values = ["/api/clients/*/activity"]
+    }
+  }
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.audit_query_lambda.arn
+  }
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-alb-rule-audit-client-activity-https"
     Component = "alb"
   }
 }

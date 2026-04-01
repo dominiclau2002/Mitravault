@@ -339,6 +339,11 @@ variable "lambda_transaction_query_arn" {
   type        = string
 }
 
+variable "lambda_audit_query_arn" {
+  description = "Audit Query Lambda function ARN  -  registered as ALB Lambda target group target (paths /api/logs/* and /api/clients/*/activity, priority 260/265)"
+  type        = string
+}
+
 
 # =============================================================================
 # ALB Access Logs

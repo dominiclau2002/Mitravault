@@ -325,9 +325,35 @@ resource "aws_dynamodb_table" "logs" {
     type = "S"
   }
 
+  attribute {
+    name = "agent_id"
+    type = "S"
+  }
+
+  attribute {
+    name = "scope_pk"
+    type = "S"
+  }
+
   global_secondary_index {
     name            = "ClientIndex"
     hash_key        = "client_id"
+    range_key       = "datetime"
+    projection_type = "ALL"
+  }
+
+  # Query recent logs by actor (optional utility index).
+  global_secondary_index {
+    name            = "AgentIndex"
+    hash_key        = "agent_id"
+    range_key       = "datetime"
+    projection_type = "ALL"
+  }
+
+  # Query globally recent logs fast (ADMIN dashboard).
+  global_secondary_index {
+    name            = "AllIndex"
+    hash_key        = "scope_pk"
     range_key       = "datetime"
     projection_type = "ALL"
   }
