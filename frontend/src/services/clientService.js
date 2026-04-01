@@ -1,7 +1,7 @@
 import { ROLES } from '../config/roles';
 import { CLIENT_API_BASE_PATH, USE_MOCK, USE_REAL_CLIENT_API } from '../config/env';
 import { CLIENT_VERIFICATION_STATUS } from '../utils/constants';
-import { apiRequest, createServiceError } from './apiClient';
+import { apiDownload, apiRequest, createServiceError } from './apiClient';
 import { addLog, clone, mockState, nextId, simulateLatency } from './mockStore';
 
 const KNOWN_CLIENT_IDS_KEY = 'crm_known_client_ids';
@@ -638,4 +638,26 @@ export const getRecentAgentActivities = async ({ viewer, limit = 12 } = {}) => {
   }
 
   return { items: [], total: 0 };
+};
+
+export const gdprDeleteClient = async (clientId, viewer) => {
+  if (!USE_REAL_CLIENT_API && USE_MOCK) {
+    return deleteClient(clientId, viewer);
+  }
+
+  await apiRequest(`${CLIENT_API_BASE_PATH}/${clientId}/gdpr`, { method: 'DELETE' });
+  forgetClientId(clientId);
+  return { success: true };
+};
+
+export const exportClientData = async (clientId) => {
+  if (!USE_REAL_CLIENT_API && USE_MOCK) {
+    await simulateLatency();
+    return;
+  }
+
+  await apiDownload(
+    `${CLIENT_API_BASE_PATH}/${clientId}/export`,
+    `client-${clientId}-data.zip`
+  );
 };

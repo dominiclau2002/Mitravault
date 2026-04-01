@@ -46,4 +46,8 @@ public class AccountService {
         logPublisher.publish(LogMessage.of("DELETE", deletedAccount.getClientID(), agentId));
         return deletedAccount;
     }
+
+    public int deleteAllByClientID(String clientID) {
+        return accountRepository.deleteAllByClientID(clientID);
+    }
 }

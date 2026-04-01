@@ -102,6 +102,13 @@ public class TransactionController {
         return ResponseEntity.noContent().build();
     }
 
+    @DeleteMapping("/client/{clientId}")
+    public ResponseEntity<Void> deleteTransactionsByClientId(@PathVariable String clientId) {
+        log.info("DELETE /api/transactions/client/{}", clientId);
+        transactionService.deleteAllByClientId(clientId);
+        return ResponseEntity.noContent().build();
+    }
+
     private boolean hasAgentRole(Jwt jwt) {
         Object groups = jwt.getClaims().get("cognito:groups");
 

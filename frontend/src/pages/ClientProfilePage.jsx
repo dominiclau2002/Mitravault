@@ -7,6 +7,7 @@ import Alert from '../components/feedback/Alert';
 import Spinner from '../components/feedback/Spinner';
 import ClientProfileView from '../features/clients/ClientProfileView';
 import DeleteClientConfirm from '../features/clients/DeleteClientConfirm';
+import GdprDeleteConfirm from '../features/clients/GdprDeleteConfirm';
 import AccountList from '../features/accounts/AccountList';
 import CreateAccountModal from '../features/accounts/CreateAccountModal';
 import DeleteAccountConfirm from '../features/accounts/DeleteAccountConfirm';
@@ -15,6 +16,8 @@ import useAuth from '../hooks/useAuth';
 import useToast from '../hooks/useToast';
 import {
   deleteClient,
+  exportClientData,
+  gdprDeleteClient,
   getClientActivity,
   getClientById,
   sendClientVerificationEmail,
@@ -22,7 +25,7 @@ import {
   verifyClient,
 } from '../services/clientService';
 import { createAccount, deleteAccount, listAccountsByClient } from '../services/accountService';
-import { DASHBOARD_PATHS } from '../config/roles';
+import { DASHBOARD_PATHS, ROLES } from '../config/roles';
 import { USE_REAL_CLIENT_API } from '../config/env';
 
 const tabs = [
@@ -46,6 +49,8 @@ function ClientProfilePage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState('');
   const [showDeleteClient, setShowDeleteClient] = useState(false);
+  const [showGdprDelete, setShowGdprDelete] = useState(false);
+  const [exportLoading, setExportLoading] = useState(false);
   const [accountToDelete, setAccountToDelete] = useState(null);
   const [showCreateAccount, setShowCreateAccount] = useState(false);
 
@@ -164,6 +169,25 @@ function ClientProfilePage() {
       subtitle={`Client ID: ${client.id}`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
+          {role === ROLES.AGENT && (
+            <Button
+              variant="secondary"
+              className="h-10 shrink-0 rounded-full px-5"
+              disabled={exportLoading}
+              onClick={async () => {
+                setExportLoading(true);
+                try {
+                  await exportClientData(client.id);
+                } catch {
+                  setError('Failed to export client data.');
+                } finally {
+                  setExportLoading(false);
+                }
+              }}
+            >
+              {exportLoading ? 'Exporting…' : 'Download Data Export'}
+            </Button>
+          )}
           <Button
             variant="secondary"
             className="h-10 shrink-0 rounded-full px-5"
@@ -171,6 +195,15 @@ function ClientProfilePage() {
           >
             Delete Client
           </Button>
+          {role === ROLES.AGENT && (
+            <Button
+              variant="danger"
+              className="h-10 shrink-0 rounded-full px-5"
+              onClick={() => setShowGdprDelete(true)}
+            >
+              GDPR Erase
+            </Button>
+          )}
         </div>
       }
     >
@@ -263,6 +296,20 @@ function ClientProfilePage() {
           });
           setShowCreateAccount(false);
           showSuccess(`Account created successfully${created?.id ? ` (ID: ${created.id})` : ''}.`);
+        }}
+      />
+
+      <GdprDeleteConfirm
+        isOpen={showGdprDelete}
+        clientName={client.fullName}
+        loading={actionLoading}
+        onClose={() => setShowGdprDelete(false)}
+        onConfirm={async () => {
+          const deletedClientId = client.id;
+          await runAction(() => gdprDeleteClient(client.id, user));
+          setShowGdprDelete(false);
+          showSuccess(`All data for client ${deletedClientId} has been permanently erased.`);
+          navigate(DASHBOARD_PATHS[role] || '/login');
         }}
       />
 

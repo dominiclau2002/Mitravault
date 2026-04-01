@@ -91,3 +91,5 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_SSL: ${REDIS_SSL:-false}
+      ACCOUNT_SERVICE_URL: http://host.docker.internal:8082
+      TRANSACTION_SERVICE_URL: http://host.docker.internal:7001

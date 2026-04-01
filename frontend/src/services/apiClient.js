@@ -107,3 +107,46 @@ export const apiRequest = async (path, options = {}) => {
     clearTimeout(timeout);
   }
 };
+
+export const apiDownload = async (path, filename, options = {}) => {
+  const { timeoutMs = REQUEST_TIMEOUT_MS } = options;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+  const token = tokenProvider?.();
+  const url = path.startsWith('http') ? path : `${BASE_URL}${path}`;
+
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/zip',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const parsed = await parseResponse(response);
+      const error = createServiceError(parsed?.message || 'Download failed.', response.status, parsed);
+      if (response.status === 401 && unauthorizedHandler) unauthorizedHandler(error);
+      throw error;
+    }
+
+    const blob = await response.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = blobUrl;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(blobUrl);
+  } catch (error) {
+    if (error.name === 'AbortError') throw createServiceError('Request timed out.', 408);
+    if (error.message && error.status) throw error;
+    throw createServiceError(error.message || 'Network error.', 0);
+  } finally {
+    clearTimeout(timeout);
+  }
+};
