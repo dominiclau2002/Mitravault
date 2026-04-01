@@ -20,6 +20,35 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
           aws-region: ${{ vars.AWS_REGION }}
 
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 2
+
+      - name: Detect ECS-relevant changes (client/account only)
+        id: changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          CHANGED="$(git diff --name-only HEAD^ HEAD || true)"
+          echo "changed_files<<EOF" >> "$GITHUB_OUTPUT"
+          echo "$CHANGED" >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+
+          if echo "$CHANGED" | grep -qE '^(client/|account_service/)'; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Skip ECS deploy (no client/account changes)
+        if: ${{ steps.changes.outputs.deploy != 'true' }}
+        shell: bash
+        run: |
+          echo "No client/** or account_service/** changes in this commit; skipping ECS deploy."
+          exit 0
+
       - name: Build image URIs from ECR + commit SHA
         id: images
         shell: bash

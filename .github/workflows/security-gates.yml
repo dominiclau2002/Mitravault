@@ -11,6 +11,38 @@ permissions:
   packages: write
 
 jobs:
+  changes:
+    name: Detect changed paths
+    runs-on: ubuntu-latest
+    outputs:
+      client: ${{ steps.filter.outputs.client }}
+      account_service: ${{ steps.filter.outputs.account_service }}
+      user_service: ${{ steps.filter.outputs.user_service }}
+      email_service: ${{ steps.filter.outputs.email_service }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      - name: Detect changes
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            client:
+              - 'client/**'
+              - '.github/workflows/security-gates.yml'
+            account_service:
+              - 'account_service/**'
+              - '.github/workflows/security-gates.yml'
+            user_service:
+              - 'user-service/**'
+              - '.github/workflows/security-gates.yml'
+            email_service:
+              - 'email-service/**'
+              - '.github/workflows/security-gates.yml'
+
   security:
     runs-on: ubuntu-latest
     steps:
@@ -102,7 +134,8 @@ jobs:
 
   # Build Docker images in CI
   build-docker-images:
-    needs: iac-scan
+    needs: [iac-scan, changes]
+    if: ${{ needs.changes.outputs.client == 'true' || needs.changes.outputs.account_service == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -140,7 +173,8 @@ jobs:
   # - vars.ECR_REPO_CLIENT_SERVICE
   # - vars.ECR_REPO_ACCOUNT_SERVICE
   push-ecr:
-    needs: build-docker-images
+    needs: [iac-scan, changes]
+    if: ${{ needs.changes.outputs.client == 'true' || needs.changes.outputs.account_service == 'true' || needs.changes.outputs.user_service == 'true' || needs.changes.outputs.email_service == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -167,6 +201,7 @@ jobs:
         uses: docker/setup-buildx-action@v4
 
       - name: Build and push client image
+        if: ${{ needs.changes.outputs.client == 'true' }}
         uses: docker/build-push-action@v7
         with:
           context: ./client
@@ -179,6 +214,7 @@ jobs:
             ghcr.io/${{ github.repository_owner }}/client-service:${{ github.sha }}
 
       - name: Build and push account service image
+        if: ${{ needs.changes.outputs.account_service == 'true' }}
         uses: docker/build-push-action@v7
         with:
           context: ./account_service
@@ -191,6 +227,7 @@ jobs:
             ghcr.io/${{ github.repository_owner }}/account-service:${{ github.sha }}
 
       - name: Build and push user lambda image
+        if: ${{ needs.changes.outputs.user_service == 'true' }}
         uses: docker/build-push-action@v7
         with:
           context: ./user-service
@@ -203,6 +240,7 @@ jobs:
           tags: ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPO_USER_LAMBDA_SERVICE }}:latest
 
       - name: Build and push email lambda image
+        if: ${{ needs.changes.outputs.email_service == 'true' }}
         uses: docker/build-push-action@v7
         with:
           context: ./email-service
