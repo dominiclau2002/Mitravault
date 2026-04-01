@@ -152,7 +152,11 @@ def _client_service_url() -> str:
 def _resolve_agent_client_ids(agent_id: str, bearer_token: str) -> list[str]:
     # Mirrors transaction-service AgentClientLookupService strategy: call client-service GET /api/v1/clients
     # and parse clientId list from response; client-service already enforces AGENT ownership.
-    url = _client_service_url().rstrip("/") + "/api/v1/clients"
+    base = _client_service_url().rstrip("/")
+    # Allow CLIENT_SERVICE_URL to be either:
+    #  - base URL (e.g. https://crm.example.com)
+    #  - full clients endpoint (e.g. https://crm.example.com/api/v1/clients)
+    url = base if base.endswith("/api/v1/clients") else f"{base}/api/v1/clients"
     resp = requests.get(
         url,
         headers={"Accept": "application/json", "Authorization": f"Bearer {bearer_token}"},
