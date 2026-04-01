@@ -49,6 +49,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
                 LogCrudType.CREATE,
                 List.of(),
                 "agent-123",
+                null,
                 42L);
         verify(emailOutboxService).enqueueClientLifecycleEmail(
                 42L,
@@ -166,6 +167,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
                 LogCrudType.READ,
                 List.of(),
                 "agent-123",
+                null,
                 12L);
     }
 
@@ -185,8 +187,8 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         assertEquals(2, result.size());
         assertEquals(2L, result.get(0).getClientId());
         assertEquals(7L, result.get(1).getClientId());
-        verify(logService).log(LogCrudType.READ, List.of(), "agent-123", 2L);
-        verify(logService).log(LogCrudType.READ, List.of(), "agent-123", 7L);
+        verify(logService).log(LogCrudType.READ, List.of(), "agent-123", null, 2L);
+        verify(logService).log(LogCrudType.READ, List.of(), "agent-123", null, 7L);
     }
 
     @Test
@@ -261,6 +263,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
                 LogCrudType.DELETE,
                 List.of(),
                 "agent-123",
+                null,
                 14L);
         verify(emailOutboxService).enqueueClientLifecycleEmail(
                 14L,
@@ -325,6 +328,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
                 eq(LogCrudType.UPDATE),
                 eq(List.of()),
                 eq("agent-123"),
+                eq(null),
                 eq(15L));
         verifyNoInteractions(emailOutboxService);
     }
@@ -370,6 +374,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
                         new LogMessage.Change(LogField.PHONE, "******4567", "******9999"),
                         new LogMessage.Change(LogField.ADDRESS, "[REDACTED]", "[REDACTED]"))),
                 eq("agent-123"),
+                eq(null),
                 eq(16L));
     }
 }

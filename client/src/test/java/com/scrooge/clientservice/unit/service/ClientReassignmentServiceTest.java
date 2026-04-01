@@ -94,9 +94,8 @@ class ClientReassignmentServiceTest {
         verify(clientRepository).saveAll(List.of(c1, c2, c3));
         verify(assignmentHistoryRepository, times(3)).closeOpenAssignment(anyLong(), any());
         verify(assignmentHistoryRepository, times(3)).save(any(ClientAgentAssignmentHistoryEntity.class));
-        verify(logService, times(3)).log(eq(LogCrudType.UPDATE), any(), eq("admin-1"), anyLong());
         ArgumentCaptor<List<LogMessage.Change>> changesCaptor = ArgumentCaptor.forClass(List.class);
-        verify(logService, times(3)).log(eq(LogCrudType.UPDATE), changesCaptor.capture(), eq("admin-1"), anyLong());
+        verify(logService, times(3)).log(eq(LogCrudType.UPDATE), changesCaptor.capture(), anyString(), eq("admin-1"), anyLong());
         long toAgentACount = changesCaptor.getAllValues().stream()
                 .filter(changes -> changes.equals(List.of(new LogMessage.Change(LogField.AGENT_ID, "agent-disabled", "agent-A"))))
                 .count();
@@ -223,7 +222,7 @@ class ClientReassignmentServiceTest {
         assertEquals(0, reassigned);
         verify(clientRepository).saveAll(List.of());
         verify(assignmentHistoryRepository, never()).save(any());
-        verify(logService, never()).log(any(), any(), any(), anyLong());
+        verify(logService, never()).log(any(), any(), any(), any(), anyLong());
         verify(clientReadCache, never()).evictOwnedClient(any(), anyLong());
     }
 
@@ -260,7 +259,7 @@ class ClientReassignmentServiceTest {
         verify(assignmentHistoryRepository).save(captor.capture());
         assertEquals("user-service", captor.getValue().getChangedBy());
         assertEquals("agent_disabled", captor.getValue().getChangeReason());
-        verify(logService).log(eq(LogCrudType.UPDATE), any(), eq("user-service"), eq(1L));
+        verify(logService).log(eq(LogCrudType.UPDATE), any(), eq("agent-A"), eq("user-service"), eq(1L));
     }
 
     @Test
@@ -298,7 +297,7 @@ class ClientReassignmentServiceTest {
         verify(assignmentHistoryRepository).save(captor.capture());
         assertEquals("admin-9", captor.getValue().getChangedBy());
         assertEquals("manual_transfer", captor.getValue().getChangeReason());
-        verify(logService).log(eq(LogCrudType.UPDATE), any(), eq("admin-9"), eq(1L));
+        verify(logService).log(eq(LogCrudType.UPDATE), any(), eq("agent-A"), eq("admin-9"), eq(1L));
     }
 
     @Test

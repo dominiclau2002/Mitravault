@@ -98,6 +98,7 @@ public class ClientReassignmentService {
             logService.log(
                     LogCrudType.UPDATE,
                     List.of(new LogMessage.Change(LogField.AGENT_ID, fromAgent, targetAgent)),
+                    targetAgent,
                     changedBy,
                     client.getClientId());
 
