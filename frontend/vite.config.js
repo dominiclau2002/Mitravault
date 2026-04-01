@@ -11,7 +11,6 @@ export default defineConfig({
       '/api/users': {
         target: 'http://localhost:8000',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, ''),
       },
       // client-service endpoints
       '/api/transactions': {

@@ -8,9 +8,6 @@
     "start": "node server.js",
     "dev": "node --watch server.js"
   },
-  "overrides": {
-    "path-to-regexp": "0.1.13"
-  },
   "dependencies": {
     "express": "^4.21.0",
     "jose": "^5.9.0"

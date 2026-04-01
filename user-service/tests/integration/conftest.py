@@ -76,12 +76,38 @@ def root_headers(root_token: str) -> dict:
     return auth(root_token)
 
 
+@pytest.fixture(scope="session")
+def admin_user(root_headers: dict):
+    """Creates a shared ADMIN user for the session. ROOT_ADMIN creates ADMINs."""
+    body = {
+        "email": "session.admin@scrooge.bank",
+        "firstName": "Session",
+        "lastName": "Admin",
+        "role": "ADMIN",
+    }
+    resp = req_lib.post(f"{API_BASE}/users", json=body, headers=root_headers, timeout=10)
+    assert resp.status_code == 201, f"Admin setup failed: {resp.text}"
+    user = resp.json()
+    yield user
+    req_lib.delete(f"{API_BASE}/users/{user['userId']}", headers=root_headers, timeout=10)
+
+
+@pytest.fixture(scope="session")
+def admin_token(admin_user: dict) -> str:
+    return get_token(admin_user["userId"], "ADMIN")
+
+
+@pytest.fixture(scope="session")
+def admin_headers(admin_token: str) -> dict:
+    return auth(admin_token)
+
+
 # ── Function-scoped fixtures (per test) ───────────────────────────────────────
 
 @pytest.fixture
-def agent_user(root_headers: dict):
+def agent_user(admin_headers: dict, root_headers: dict):
     """
-    Creates a fresh AGENT via the API before the test and deletes it after.
+    Creates a fresh AGENT via an ADMIN before the test and deletes it after.
     Yields the full JSON response body (includes userId).
     """
     body = {
@@ -90,7 +116,7 @@ def agent_user(root_headers: dict):
         "lastName": "Agent",
         "role": "AGENT",
     }
-    resp = req_lib.post(f"{API_BASE}/users", json=body, headers=root_headers, timeout=10)
+    resp = req_lib.post(f"{API_BASE}/users", json=body, headers=admin_headers, timeout=10)
     assert resp.status_code == 201, f"Setup failed: {resp.text}"
     user = resp.json()
 

@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
-import Select from '../../components/common/Select';
 import Alert from '../../components/feedback/Alert';
-import { ROLES } from '../../config/roles';
+import { ROLE_LABELS, ROLES } from '../../config/roles';
 import useAuth from '../../hooks/useAuth';
 import { isRequired, isValidEmail } from '../../utils/validators';
 
@@ -16,7 +15,8 @@ const defaultForm = {
 
 function CreateUserModal({ isOpen, onClose, onSubmit, loading }) {
   const { role: callerRole } = useAuth();
-  const [form, setForm] = useState(defaultForm);
+  const defaultRole = callerRole === ROLES.ROOT ? ROLES.ADMIN : ROLES.AGENT;
+  const [form, setForm] = useState({ ...defaultForm, role: defaultRole });
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -111,7 +111,7 @@ function CreateUserModal({ isOpen, onClose, onSubmit, loading }) {
         lastName: form.lastName.trim(),
         email: form.email.trim().toLowerCase(),
       });
-      setForm(defaultForm);
+      setForm({ ...defaultForm, role: defaultRole });
       setErrors({});
       setSubmitError('');
       setSubmitted(false);
@@ -125,7 +125,7 @@ function CreateUserModal({ isOpen, onClose, onSubmit, loading }) {
       return;
     }
 
-    setForm(defaultForm);
+    setForm({ ...defaultForm, role: defaultRole });
     setErrors({});
     setSubmitError('');
     setSubmitted(false);
@@ -206,17 +206,13 @@ function CreateUserModal({ isOpen, onClose, onSubmit, loading }) {
             error={errors.email}
             aria-label="Create user email"
           />
-          <Select
+          <Input
             id="create-user-role"
             label="Role"
             name="role"
-            value={form.role}
-            onChange={handleChange}
-            error={errors.role}
-            options={[
-              { label: 'Agent', value: ROLES.AGENT },
-              ...(callerRole === ROLES.ROOT ? [{ label: 'Admin', value: ROLES.ADMIN }] : []),
-            ]}
+            value={ROLE_LABELS[defaultRole]}
+            readOnly
+            className="cursor-not-allowed opacity-60"
             aria-label="Create user role"
           />
           {!isFormValid ? (
