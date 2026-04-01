@@ -148,7 +148,7 @@ public class GdprService {
             log.info("GDPR export: built ZIP for clientId={}", client.getClientId());
             return baos.toByteArray();
         } catch (Exception e) {
-            log.error("GDPR export failed for clientId={}: {}", client.getClientId(), e.getMessage());
+            log.error("GDPR export failed for clientId={}: [{}] {}", client.getClientId(), e.getClass().getSimpleName(), e.getMessage(), e);
             throw new RuntimeException("Export failed for client " + client.getClientId(), e);
         }
     }
@@ -197,21 +197,25 @@ public class GdprService {
         return value;
     }
 
+    private static String str(String value) {
+        return value != null ? value : "";
+    }
+
     private static Map<String, Object> toProfileMap(ClientEntity c) {
         return Map.ofEntries(
                 Map.entry("clientId",           c.getClientId()),
-                Map.entry("firstName",          c.getFirstName()),
-                Map.entry("lastName",           c.getLastName()),
+                Map.entry("firstName",          str(c.getFirstName())),
+                Map.entry("lastName",           str(c.getLastName())),
                 Map.entry("dateOfBirth",        String.valueOf(c.getDateOfBirth())),
-                Map.entry("gender",             c.getGender()),
-                Map.entry("email",              c.getEmail()),
-                Map.entry("phone",              c.getPhone()),
-                Map.entry("address",            c.getAddress()),
-                Map.entry("city",               c.getCity() != null ? c.getCity() : ""),
-                Map.entry("state",              c.getState() != null ? c.getState() : ""),
-                Map.entry("country",            c.getCountry()),
-                Map.entry("postalCode",         c.getPostalCode()),
-                Map.entry("verificationStatus", c.getVerificationStatus().name())
+                Map.entry("gender",             str(c.getGender())),
+                Map.entry("email",              str(c.getEmail())),
+                Map.entry("phone",              str(c.getPhone())),
+                Map.entry("address",            str(c.getAddress())),
+                Map.entry("city",               str(c.getCity())),
+                Map.entry("state",              str(c.getState())),
+                Map.entry("country",            str(c.getCountry())),
+                Map.entry("postalCode",         str(c.getPostalCode())),
+                Map.entry("verificationStatus", c.getVerificationStatus() != null ? c.getVerificationStatus().name() : "")
         );
     }
 
