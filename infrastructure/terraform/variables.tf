@@ -357,10 +357,10 @@ variable "cloudfront_price_class" {
 # Phase 10: Monitoring Variables
 # =============================================================================
 
-variable "alarm_email" {
-  description = "Email address for CloudWatch alarm SNS notifications. Empty string (default) disables email subscription  -  alarms still fire to SNS topic."
-  type        = string
-  default     = ""
+variable "alarm_emails" {
+  description = "List of email addresses to subscribe to the CloudWatch alarm SNS topic. Each address receives an opt-in confirmation email on first apply. Empty list disables email subscriptions."
+  type        = list(string)
+  default     = []
 }
 
 # =============================================================================
