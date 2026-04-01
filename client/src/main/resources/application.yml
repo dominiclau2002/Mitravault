@@ -55,6 +55,7 @@ management:
 client-service:
   cache:
     client-ttl: ${CLIENT_CACHE_TTL:300s}
+    log-operations: ${CLIENT_CACHE_LOG_OPERATIONS:true}
   log:
     outbox:
       batch-size: ${LOG_OUTBOX_BATCH_SIZE:200}

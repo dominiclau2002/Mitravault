@@ -27,7 +27,8 @@ public class CacheConfig {
     @Bean
     public CacheManager cacheManager(
             RedisConnectionFactory redisConnectionFactory,
-            @Value("${client-service.cache.client-ttl:300s}") String clientTtlRaw) {
+            @Value("${client-service.cache.client-ttl:300s}") String clientTtlRaw,
+            @Value("${client-service.cache.log-operations:true}") boolean logOperations) {
         Duration clientTtl = DurationStyle.detectAndParse(clientTtlRaw);
 
         ObjectMapper mapper = new ObjectMapper();
@@ -47,9 +48,10 @@ public class CacheConfig {
 
         RedisCacheConfiguration ownedClientCache = defaults.entryTtl(clientTtl);
 
-        return RedisCacheManager.builder(redisConnectionFactory)
+        CacheManager redisCacheManager = RedisCacheManager.builder(redisConnectionFactory)
                 .cacheDefaults(defaults)
                 .withCacheConfiguration(ClientReadCache.OWNED_CLIENT_CACHE, ownedClientCache)
                 .build();
+        return logOperations ? new LoggingCacheManager(redisCacheManager) : redisCacheManager;
     }
 }

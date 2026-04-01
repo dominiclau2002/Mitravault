@@ -28,6 +28,7 @@ target/
 pom.xml.tag
 pom.releaseBackup
 pom.xml.versionsBackup
+client/.m2/
 
 # Java / JVM
 *.class

@@ -13,3 +13,4 @@ docs
 localstack
 src/test
 *.md
+.m2

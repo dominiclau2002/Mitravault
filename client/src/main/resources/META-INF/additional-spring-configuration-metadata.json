@@ -83,6 +83,11 @@
       "description": "TTL for in-memory JWKS cache used by JWT signature validation."
     },
     {
+      "name": "client-service.cache.log-operations",
+      "type": "java.lang.Boolean",
+      "description": "Whether to emit cache operation logs (GET hit/miss, PUT, EVICT, CLEAR)."
+    },
+    {
       "name": "client-service.reassignment.inbox.queue-url",
       "type": "java.lang.String",
       "description": "Inbox SQS queue URL for disabled-agent reassignment events."
