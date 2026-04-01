@@ -11,17 +11,13 @@ import useToast from '../hooks/useToast';
 import { formatDateTime } from '../utils/formatters';
 import { createUser, getRecentUserActivities, getUserSummary } from '../services/userService';
 
-const mapActivityToRow = (activity) => ({
-  ...activity,
-  operation: activity.id?.includes('created') ? 'CREATE' : 'UPDATE',
-  entityType: 'USER',
-  summary: activity.message || 'N/A',
-  agentId: '-',
-});
-
 const operationBadgeVariant = (operation) => {
   if (operation === 'CREATE') {
     return 'success';
+  }
+
+  if (operation === 'DELETE') {
+    return 'danger';
   }
 
   return 'neutral';
@@ -54,7 +50,7 @@ function AdminDashboardPage() {
 
     try {
       const response = await getRecentUserActivities({ limit: 20 });
-      setActivities(response.items.map(mapActivityToRow));
+      setActivities(response.items);
     } catch (loadError) {
       setError(loadError.message || 'Failed to load recent activities.');
     } finally {

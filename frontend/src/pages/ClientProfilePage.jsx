@@ -83,11 +83,6 @@ function ClientProfilePage() {
   }, [clientId, user]);
 
   const loadLogs = useCallback(async () => {
-    if (USE_REAL_CLIENT_API) {
-      setLogs([]);
-      return;
-    }
-
     setError('');
 
     try {
@@ -109,7 +104,7 @@ function ClientProfilePage() {
   }, [activeTab, client?.id, loadAccounts]);
 
   useEffect(() => {
-    if (activeTab === 'logs' && client?.id && !USE_REAL_CLIENT_API) {
+    if (activeTab === 'logs' && client?.id) {
       loadLogs();
     }
   }, [activeTab, client?.id, loadLogs]);
@@ -130,7 +125,7 @@ function ClientProfilePage() {
         refreshTasks.push(loadAccounts());
       }
 
-      if (reloadLogs && !USE_REAL_CLIENT_API) {
+      if (reloadLogs) {
         refreshTasks.push(loadLogs());
       }
 
@@ -271,17 +266,9 @@ function ClientProfilePage() {
         />
       ) : null}
 
-      {!USE_REAL_CLIENT_API && activeTab === 'logs' ? (
+      {activeTab === 'logs' ? (
         <Card title="Audit Log" subtitle="Audit trail for profile and account actions.">
           <ActivityLogList logs={logs} />
-        </Card>
-      ) : null}
-
-      {USE_REAL_CLIENT_API && activeTab === 'logs' ? (
-        <Card title="Audit Log" subtitle="Audit trail data is currently available in mock mode only.">
-          <p className="text-sm text-crm-textMuted">
-            Set `VITE_USE_MOCK=true` in `frontend/.env` to view demo activity logs from this page.
-          </p>
         </Card>
       ) : null}
 

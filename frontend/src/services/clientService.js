@@ -571,7 +571,14 @@ export const getClientActivity = async (clientId, viewer) => {
     return mockState.logs.filter((item) => String(item.clientId) === String(clientId)).map(clone);
   }
 
-  return [];
+  const response = await apiRequest(`/api/clients/${clientId}/activity?limit=50`);
+  const items = Array.isArray(response?.items) ? response.items : [];
+  return items.map((row) => ({
+    timestamp: row.timestamp,
+    action: row.operation,
+    message: row.summary,
+    actorId: row.agentId,
+  }));
 };
 
 export const getClientSummary = async (viewer) => {
@@ -637,7 +644,11 @@ export const getRecentAgentActivities = async ({ viewer, limit = 12 } = {}) => {
     return { items, total: items.length };
   }
 
-  return { items: [], total: 0 };
+  const response = await apiRequest(`/api/logs/recent?limit=${encodeURIComponent(limit)}`);
+  return {
+    items: Array.isArray(response?.items) ? response.items : [],
+    total: Number.isFinite(response?.total) ? response.total : (Array.isArray(response?.items) ? response.items.length : 0),
+  };
 };
 
 export const gdprDeleteClient = async (clientId, viewer) => {

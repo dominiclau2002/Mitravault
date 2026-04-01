@@ -105,8 +105,11 @@ export const getRecentUserActivities = async ({ limit = 6 } = {}) => {
     return { items: activities, total: activities.length };
   }
 
-  // TODO(admin-api): Replace placeholder with backend activity endpoint once available.
-  return { items: [], total: 0 };
+  const response = await apiRequest(`/api/logs/recent?limit=${encodeURIComponent(limit)}`);
+  return {
+    items: Array.isArray(response?.items) ? response.items : [],
+    total: Number.isFinite(response?.total) ? response.total : (Array.isArray(response?.items) ? response.items.length : 0),
+  };
 };
 
 export const getUserSummary = async () => {
