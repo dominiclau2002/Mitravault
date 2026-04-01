@@ -142,6 +142,9 @@ def _parse_limit(query: dict[str, Any] | None, default: int, max_limit: int) -> 
 
 def _ddb() -> Any:
     table_name = _get_env("DYNAMODB_TABLE_LOGS")
+    endpoint_url = os.environ.get("DYNAMODB_ENDPOINT_URL") or os.environ.get("DYNAMODB_ENDPOINT")
+    if endpoint_url:
+        return boto3.resource("dynamodb", endpoint_url=endpoint_url).Table(table_name)
     return boto3.resource("dynamodb").Table(table_name)
 
 
@@ -251,9 +254,35 @@ def _query_admin_recent(table: Any, limit: int) -> list[dict[str, Any]]:
     return [_map_log_item_to_ui_row(it) for it in items]
 
 
-def _query_agent_recent(table: Any, agent_id: str, bearer_token: str, limit: int) -> list[dict[str, Any]]:
-    # Agent dashboard semantics in your frontend mock: recent logs across visible (assigned) clients.
-    client_ids = _resolve_agent_client_ids(agent_id, bearer_token)
+def _truthy_env(name: str, default: str = "false") -> bool:
+    raw = os.environ.get(name, default)
+    return str(raw).strip().lower() in {"1", "true", "yes", "y", "on"}
+
+
+def _query_admin_recent_scan_fallback(table: Any, limit: int) -> list[dict[str, Any]]:
+    """
+    DEV/LOCAL fallback when AllIndex is empty (e.g. historic rows missing scope_pk=ALL).
+
+    This uses a DynamoDB Scan (expensive) and sorts in-memory by datetime desc.
+    Do NOT rely on this at scale; production path should be AllIndex.
+    """
+    scan_limit = min(max(limit * 10, 200), 2000)
+    resp = table.scan(Limit=scan_limit)
+    items = resp.get("Items") or []
+    rows = [_map_log_item_to_ui_row(it) for it in items]
+
+    def sort_key(row: dict[str, Any]) -> float:
+        ts = row.get("timestamp") or ""
+        try:
+            return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+        except Exception:
+            return 0.0
+
+    rows.sort(key=sort_key, reverse=True)
+    return rows[:limit]
+
+
+def _query_visible_clients_recent(table: Any, client_ids: list[str], limit: int) -> list[dict[str, Any]]:
     if not client_ids:
         return []
 
@@ -301,9 +330,13 @@ def _handle_recent(event: dict[str, Any]) -> dict[str, Any]:
     table = _ddb()
 
     if role in ("ADMIN", "ROOT_ADMIN"):
+        # Preferred: fast global index. (Admins are not allowed to list clients via client-service.)
         items = _query_admin_recent(table, limit=limit)
+        if not items and _truthy_env("ALLOW_ADMIN_SCAN_FALLBACK", default="false"):
+            items = _query_admin_recent_scan_fallback(table, limit=limit)
     else:
-        items = _query_agent_recent(table, agent_id=agent_id, bearer_token=token, limit=limit)
+        client_ids = _resolve_agent_client_ids(agent_id, token)
+        items = _query_visible_clients_recent(table, client_ids=client_ids, limit=limit)
 
     return _json(200, {"items": items, "total": len(items)})
 

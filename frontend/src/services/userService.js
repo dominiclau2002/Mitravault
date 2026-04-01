@@ -126,14 +126,19 @@ export const getUserSummary = async () => {
     };
   }
 
-  const users = await apiRequest('/api/users');
-  const mappedUsers = Array.isArray(users) ? users.map(mapApiUserToUi) : [];
+  try {
+    const users = await apiRequest('/api/users');
+    const mappedUsers = Array.isArray(users) ? users.map(mapApiUserToUi) : [];
 
-  return {
-    totalUsers: mappedUsers.length,
-    activeAgents: mappedUsers.filter((item) => item.role === ROLES.AGENT && item.isActive).length,
-    disabledUsers: mappedUsers.filter((item) => !item.isActive).length,
-  };
+    return {
+      totalUsers: mappedUsers.length,
+      activeAgents: mappedUsers.filter((item) => item.role === ROLES.AGENT && item.isActive).length,
+      disabledUsers: mappedUsers.filter((item) => !item.isActive).length,
+    };
+  } catch {
+    // Local dev often runs without the user-service; keep the dashboard usable.
+    return { totalUsers: 0, activeAgents: 0, disabledUsers: 0 };
+  }
 };
 
 export const createUser = async ({ firstName, lastName, email, role }) => {
