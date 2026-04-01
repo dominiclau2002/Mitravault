@@ -77,9 +77,16 @@ public class FraudDetectionHandler implements RequestHandler<ScheduledEvent, Str
             LOG.info(() -> String.format("FraudDetectionHandler — txId=%s clientId=%s amount=%s",
                     incoming.getTransactionId(), incoming.getClientId(), incoming.getAmount()));
 
-            // 1. Fetch baseline
+            // 1. Fetch baseline — request one extra to account for the incoming
+            // transaction already being in DynamoDB (ingest writes before publishing
+            // the EventBridge event), then exclude it so it does not skew its own
+            // anomaly evaluation.
             List<Transaction> baseline = repository.findRecentByClientId(
-                    incoming.getClientId(), BASELINE_SIZE);
+                    incoming.getClientId(), BASELINE_SIZE + 1)
+                    .stream()
+                    .filter(t -> !t.getTransactionId().equals(incoming.getTransactionId()))
+                    .limit(BASELINE_SIZE)
+                    .collect(java.util.stream.Collectors.toList());
 
             // 2. Run anomaly detection
             FraudAnalysisResult result = AnomalyDetector.analyse(incoming, baseline);
