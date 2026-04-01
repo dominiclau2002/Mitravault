@@ -13,9 +13,10 @@ _bedrock  = boto3.client("bedrock-runtime", region_name="ap-southeast-1")
 _sqs      = boto3.client("sqs")
 _dynamodb = boto3.resource("dynamodb")
 
-_OUTPUT_QUEUE_URL   = os.environ["SQS_QUEUE_EMAIL_NOTIFICATIONS_URL"]
-_TRANSACTIONS_TABLE = os.environ["DYNAMODB_TABLE_TRANSACTIONS"]
-_USERS_TABLE        = os.environ["DYNAMODB_TABLE_USERS"]
+_OUTPUT_QUEUE_URL            = os.environ["SQS_QUEUE_EMAIL_NOTIFICATIONS_URL"]
+_PERMANENT_ERRORS_QUEUE_URL  = os.environ["SQS_QUEUE_FRAUD_PERMANENT_ERRORS_URL"]
+_TRANSACTIONS_TABLE          = os.environ["DYNAMODB_TABLE_TRANSACTIONS"]
+_USERS_TABLE                 = os.environ["DYNAMODB_TABLE_USERS"]
 _MODEL_ID           = "global.anthropic.claude-haiku-4-5-20251001-v1:0"
 
 _SIGNAL_DESCRIPTIONS = {
@@ -23,6 +24,12 @@ _SIGNAL_DESCRIPTIONS = {
     "VELOCITY":  "an abnormally high transaction rate (>5 transactions in the past hour)",
     "GEO_SHIFT": "a transaction country not seen in this client's recent history",
 }
+
+
+class _PermanentError(Exception):
+    """Raised for data errors that will never succeed on retry.
+    The message is logged as PERMANENT_ERROR and consumed — not re-raised to SQS.
+    """
 
 
 def handler(event, context):
@@ -43,8 +50,20 @@ def handler(event, context):
             agent_email, tx_item = _lookup_agent_and_transaction(transaction_id)
             explanation = _generate_explanation(body, tx_item)
             email_msg   = _format_email(body, explanation, agent_email, tx_item)
+        except _PermanentError as exc:
+            # Publish to permanent errors queue for ops visibility, then consume.
+            # Do NOT re-raise — SQS deletes this message after Lambda returns cleanly.
+            logger.error("PERMANENT_ERROR transactionId=%s reason=%s", transaction_id, exc)
+            _sqs.send_message(
+                QueueUrl=_PERMANENT_ERRORS_QUEUE_URL,
+                MessageBody=json.dumps({
+                    "originalPayload": body,
+                    "reason": str(exc),
+                }),
+            )
+            return
         except Exception as exc:
-            logger.error("Processing failed for transactionId=%s: %s", transaction_id, exc)
+            logger.error("TRANSIENT_ERROR transactionId=%s: %s", transaction_id, exc)
             raise  # re-raise → SQS retry; DLQ catches after 3 attempts
 
         _sqs.send_message(QueueUrl=_OUTPUT_QUEUE_URL, MessageBody=json.dumps(email_msg))
@@ -74,19 +93,19 @@ def _lookup_agent_and_transaction(transaction_id: str) -> tuple:
     )
     items = result.get("Items", [])
     if not items:
-        raise ValueError(f"Transaction {transaction_id} not found in DynamoDB")
+        raise _PermanentError(f"Transaction {transaction_id} not found in DynamoDB")
 
     tx_item  = items[0]
     agent_id = tx_item.get("agent_id")
     if not agent_id:
-        raise ValueError(f"Transaction {transaction_id} has no agent_id attribute")
+        raise _PermanentError(f"Transaction {transaction_id} has no agent_id attribute")
 
     users_table = _dynamodb.Table(_USERS_TABLE)
     user_item   = users_table.get_item(Key={"userId": agent_id}).get("Item", {})
 
     email = user_item.get("email")
     if not email:
-        raise ValueError(f"User {agent_id} has no email attribute")
+        raise _PermanentError(f"User {agent_id} has no email attribute")
 
     return email, tx_item
 

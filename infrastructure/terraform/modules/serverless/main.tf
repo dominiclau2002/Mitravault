@@ -41,10 +41,11 @@ locals {
   log_group_lambda_anomaly      = "/aws/lambda/${local.lambda_anomaly_name}"
 
   # SQS queue names
-  sqs_queue_logging_name             = "${var.project_name}-${var.environment}-queue-logging"
-  sqs_queue_fraud_notification_name  = "${var.project_name}-${var.environment}-queue-fraud-notification"
-  sqs_queue_email_notifications_name = "${var.project_name}-${var.environment}-queue-email-notifications"
-  sqs_queue_reassignment_name        = "${var.project_name}-${var.environment}-queue-client-agent-reassignment"
+  sqs_queue_logging_name                  = "${var.project_name}-${var.environment}-queue-logging"
+  sqs_queue_fraud_notification_name       = "${var.project_name}-${var.environment}-queue-fraud-notification"
+  sqs_queue_fraud_permanent_errors_name   = "${var.project_name}-${var.environment}-queue-fraud-notification-permanent-errors"
+  sqs_queue_email_notifications_name      = "${var.project_name}-${var.environment}-queue-email-notifications"
+  sqs_queue_reassignment_name             = "${var.project_name}-${var.environment}-queue-client-agent-reassignment"
 
   # Lambda function names (email)
   lambda_email_name              = "${var.project_name}-${var.environment}-email"
@@ -138,6 +139,22 @@ resource "aws_sqs_queue" "fraud_notification_dlq" {
   }
 }
 
+# Separate resource to break the circular dependency:
+# fraud_notification_dlq.redrive_allow_policy → fraud_notification.arn
+# fraud_notification.redrive_policy           → fraud_notification_dlq.arn
+# Terraform resolves this by creating both queues first, then applying the policy.
+resource "aws_sqs_queue_redrive_allow_policy" "fraud_notification_dlq" {
+  queue_url = aws_sqs_queue.fraud_notification_dlq.url
+
+  # Permit StartMessageMoveTask from the parent fraud_notification queue only.
+  # byQueue: only the explicit source ARN can initiate redrive — no cross-queue leakage.
+  # Enables the AWS Console "Redrive messages" button and StartMessageMoveTask API.
+  redrive_allow_policy = jsonencode({
+    redrivePermission = "byQueue"
+    sourceQueueArns   = [aws_sqs_queue.fraud_notification.arn]
+  })
+}
+
 # Fraud Notification queue  -  receives fraud events from Anomaly Detection Lambda;
 # triggers the Notification Lambda to alert the assigned agent via SES email
 resource "aws_sqs_queue" "fraud_notification" {
@@ -163,6 +180,22 @@ resource "aws_sqs_queue" "fraud_notification" {
   }
 }
 
+# Permanent errors queue — receives fraud alerts that failed with unrecoverable data
+# errors (missing transaction, no agent_id, no agent email). These cannot be retried
+# and are parked here for ops investigation. No redrive policy — this is the terminus.
+resource "aws_sqs_queue" "fraud_permanent_errors" {
+  name = local.sqs_queue_fraud_permanent_errors_name
+
+  # 14-day retention — match fraud DLQ; gives ops time to investigate before purge
+  message_retention_seconds = 1209600
+
+  sqs_managed_sse_enabled = true
+
+  tags = {
+    Name      = local.sqs_queue_fraud_permanent_errors_name
+    Component = "sqs"
+  }
+}
 
 
 # =============================================================================
@@ -661,10 +694,11 @@ resource "aws_lambda_event_source_mapping" "logging_sqs" {
 # batch_size = 1: each alert requires an individual Bedrock call; isolate per-alert failures
 # so a Bedrock error on one message does not block others in the same batch.
 resource "aws_lambda_event_source_mapping" "fraud_ai_explainer_sqs" {
-  event_source_arn = aws_sqs_queue.fraud_notification.arn
-  function_name    = aws_lambda_function.fraud_ai_explainer.arn
-  batch_size       = 1
-  enabled          = true
+  event_source_arn        = aws_sqs_queue.fraud_notification.arn
+  function_name           = aws_lambda_function.fraud_ai_explainer.arn
+  batch_size              = 1
+  enabled                 = true
+  function_response_types = ["ReportBatchItemFailures"]
 }
 
 # Fraud AI Explainer Lambda  -  consumes raw anomaly payloads from fraud_notification queue,
@@ -692,10 +726,11 @@ resource "aws_lambda_function" "fraud_ai_explainer" {
 
   environment {
     variables = {
-      ENVIRONMENT                       = var.environment
-      SQS_QUEUE_EMAIL_NOTIFICATIONS_URL = aws_sqs_queue.email_notifications.url
-      DYNAMODB_TABLE_TRANSACTIONS       = var.dynamodb_table_transactions_name
-      DYNAMODB_TABLE_USERS              = var.dynamodb_table_users_name
+      ENVIRONMENT                          = var.environment
+      SQS_QUEUE_EMAIL_NOTIFICATIONS_URL    = aws_sqs_queue.email_notifications.url
+      SQS_QUEUE_FRAUD_PERMANENT_ERRORS_URL = aws_sqs_queue.fraud_permanent_errors.url
+      DYNAMODB_TABLE_TRANSACTIONS          = var.dynamodb_table_transactions_name
+      DYNAMODB_TABLE_USERS                 = var.dynamodb_table_users_name
     }
   }
 

@@ -111,6 +111,11 @@ variable "sqs_fraud_dlq_name" {
   type        = string
 }
 
+variable "sqs_fraud_permanent_errors_name" {
+  description = "Fraud Permanent Errors queue name  -  CloudWatch alarm QueueName dimension"
+  type        = string
+}
+
 
 # =============================================================================
 # Lambda Alarm Dimensions
