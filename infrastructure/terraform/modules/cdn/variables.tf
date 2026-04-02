@@ -66,3 +66,9 @@ variable "route53_zone_id" {
   type        = string
   default     = ""
 }
+
+variable "alb_origin_domain" {
+  description = "FQDN for the ALB CloudFront origin (e.g. api-origin.crm.example.com). When set, origin uses HTTPS-only with validated ACM cert. Falls back to alb_dns_name with http-only if empty."
+  type        = string
+  default     = ""
+}

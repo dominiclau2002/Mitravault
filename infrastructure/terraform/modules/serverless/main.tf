@@ -41,16 +41,16 @@ locals {
   log_group_lambda_anomaly      = "/aws/lambda/${local.lambda_anomaly_name}"
 
   # SQS queue names
-  sqs_queue_logging_name                  = "${var.project_name}-${var.environment}-queue-logging"
-  sqs_queue_fraud_notification_name       = "${var.project_name}-${var.environment}-queue-fraud-notification"
-  sqs_queue_fraud_permanent_errors_name   = "${var.project_name}-${var.environment}-queue-fraud-notification-permanent-errors"
-  sqs_queue_email_notifications_name      = "${var.project_name}-${var.environment}-queue-email-notifications"
-  sqs_queue_reassignment_name             = "${var.project_name}-${var.environment}-queue-client-agent-reassignment"
+  sqs_queue_logging_name                = "${var.project_name}-${var.environment}-queue-logging"
+  sqs_queue_fraud_notification_name     = "${var.project_name}-${var.environment}-queue-fraud-notification"
+  sqs_queue_fraud_permanent_errors_name = "${var.project_name}-${var.environment}-queue-fraud-notification-permanent-errors"
+  sqs_queue_email_notifications_name    = "${var.project_name}-${var.environment}-queue-email-notifications"
+  sqs_queue_reassignment_name           = "${var.project_name}-${var.environment}-queue-client-agent-reassignment"
 
   # Lambda function names (email)
-  lambda_email_name              = "${var.project_name}-${var.environment}-email"
-  lambda_transaction_query_name  = "${var.project_name}-${var.environment}-transaction-query"
-  lambda_audit_query_name        = "${var.project_name}-${var.environment}-audit-query"
+  lambda_email_name             = "${var.project_name}-${var.environment}-email"
+  lambda_transaction_query_name = "${var.project_name}-${var.environment}-transaction-query"
+  lambda_audit_query_name       = "${var.project_name}-${var.environment}-audit-query"
 
   # CloudWatch log group names (email + transaction-query Lambdas)
   log_group_lambda_email             = "/aws/lambda/${var.project_name}-${var.environment}-email"
@@ -659,7 +659,7 @@ resource "aws_lambda_function" "audit_query" {
       ENVIRONMENT         = var.environment
       DYNAMODB_TABLE_LOGS = var.dynamodb_table_logs_name
       CLIENT_SERVICE_URL  = var.client_service_url
-      USER_SERVICE_URL     = var.user_service_url
+      USER_SERVICE_URL    = var.user_service_url
       COGNITO_AUDIENCE    = var.cognito_app_client_id
       COGNITO_ISSUER_URI  = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}"
       COGNITO_JWKS_URI    = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}/.well-known/jwks.json"

@@ -139,6 +139,39 @@ resource "aws_cloudfront_origin_access_control" "frontend" {
 
 
 # =============================================================================
+# HP-04: Perimeter Firewall Risk Acceptance
+#
+# Accepted by:  Scrooge Global Bank CRM Project (CS301 G1T2)
+# Date:         2026-04-01
+# Review date:  2026-10-01 (before customer-data production go-live)
+#
+# Controls NOT implemented:
+#   • AWS Network Firewall — stateful deep-packet-inspection and east-west flow
+#     controls. Deferred because:
+#       - NACL tier (HP-01) provides stateless subnet boundary enforcement
+#       - SG-to-SG micro-segmentation already enforces least-privilege flows
+#       - ALB SG restricts ingress exclusively to the CloudFront managed prefix
+#         list (pl-31a34658), blocking all direct ALB access that would bypass WAF
+#     Re-evaluate when east-west lateral movement from a compromised Fargate
+#     task is assessed as in-scope threat (i.e., pre-production hardening).
+#
+#   • AWS Shield Advanced — DDoS response team + cost-of-attack financial
+#     protection. Shield Standard (included) covers volumetric L3/L4 DDoS.
+#     Advanced is disproportionate for a staging/educational environment.
+#     Re-evaluate before processing live customer PII in production.
+#
+# Compensating controls in place:
+#   1. CloudFront WAF Web ACL (below): AWSManagedRulesCommonRuleSet,
+#      KnownBadInputsRuleSet, SQLiRuleSet, IP rate-limit (2000 req/5 min).
+#   2. ALB SG restricts ingress to CloudFront prefix list only.
+#   3. NACL tiered controls (HP-01) on all three subnet classes.
+#   4. All services on private subnets; no direct internet exposure.
+#
+# Residual risk: LOW for staging. MEDIUM for production — re-evaluate above.
+# =============================================================================
+
+
+# =============================================================================
 # WAF Web ACL  -  CloudFront Scope
 #
 # Must be created in us-east-1 (provider = aws.us_east_1)  -  CloudFront WAF
@@ -382,21 +415,18 @@ resource "aws_cloudfront_distribution" "main" {
   }
 
   # --- Origin 2: ALB API ---
-  # Custom origin config required for ALB (not S3). Protocol matches listener:
-  # http-only until domain + ACM cert configured, then https-only.
+  # Uses HTTPS origin when alb_origin_domain is set (api-origin.{domain_name} resolves
+  # to ALB via Route53 alias; ALB ACM cert includes this SAN → TLS handshake succeeds).
+  # Falls back to http-only on the raw ALB DNS name when no domain is configured.
   origin {
     origin_id   = "alb-api"
-    domain_name = var.alb_dns_name
+    domain_name = var.alb_origin_domain != "" ? var.alb_origin_domain : var.alb_dns_name
 
     custom_origin_config {
-      http_port  = 80
-      https_port = 443
-      # http-only: TLS terminates at CloudFront; CloudFront→ALB uses HTTP within AWS network.
-      # https-only causes SSL cert mismatch — ACM cert covers crm.itsag1t2.com but CloudFront
-      # verifies against the ALB DNS name (itsa-testing-setup-dev-alb-*.elb.amazonaws.com).
-      origin_protocol_policy = "http-only"
-      # TLS 1.2+ enforced when using HTTPS origin (ALB uses TLS13-1-2-2021-06 policy)
-      origin_ssl_protocols = ["TLSv1.2"]
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = var.alb_origin_domain != "" ? "https-only" : "http-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
     }
   }
 
@@ -450,7 +480,11 @@ resource "aws_cloudfront_distribution" "main" {
     cloudfront_default_certificate = var.domain_name == "" ? true : null
     acm_certificate_arn            = var.domain_name != "" && var.acm_cert_cloudfront_arn != "" ? var.acm_cert_cloudfront_arn : null
     ssl_support_method             = var.domain_name != "" ? "sni-only" : null
-    minimum_protocol_version       = var.domain_name != "" ? "TLSv1.2_2021" : "TLSv1"
+    # TLSv1.2_2021 when a custom domain is configured (acm_certificate_arn is set, SNI-only).
+    # When cloudfront_default_certificate = true (no domain), AWS enforces TLSv1 as the minimum
+    # and rejects stricter values at the API level — this conditional is required, not optional.
+    # Root variables.tf validation blocks prod deployments from using an empty domain_name.
+    minimum_protocol_version = var.domain_name != "" ? "TLSv1.2_2021" : "TLSv1"
   }
 
   restrictions {
