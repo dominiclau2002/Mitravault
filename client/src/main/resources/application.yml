@@ -13,6 +13,8 @@ spring:
       username: ${REDIS_USERNAME:}
       password: ${REDIS_PASSWORD:}
       timeout: ${REDIS_TIMEOUT:2000ms}
+      repositories:
+        enabled: false
       ssl:
         enabled: ${REDIS_SSL:false}
   datasource:
