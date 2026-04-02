@@ -804,13 +804,6 @@ Delivers the React SPA via CloudFront with WAF protection. Manages two origins (
 | `/api/*` | ALB | CachingDisabled + AllViewerExceptHostHeader | No caching; strips Host header to prevent ALB routing issues |
 | `*` (default) | S3 (via OAC) | CachingOptimized | Serve fingerprinted static assets |
 
-**SPA Error Remapping:**
-
-| HTTP Error Code | Response Code | Response Page | Reason |
-|---|---|---|---|
-| 403 | 200 | `/index.html` | Private S3 returns 403 (not 404) for missing keys |
-| 404 | 200 | `/index.html` | React Router handles paths client-side |
-
 #### Inputs
 
 | Name | Type | Required | Default | Description |
@@ -1042,3 +1035,94 @@ sftp_user_ssh_public_key = "ssh-rsa AAAA..."
 2. **SNS alarm subscription:** If `alarm_email` is set, confirm the subscription email from AWS SNS.
 3. **SFTP public key:** Provide the private key counterpart to the external system connecting to the Transfer Family endpoint (`module.sftp_pipeline.transfer_server_endpoint`).
 4. **Container images:** Push real images to the ECR repositories (`module.compute.ecr_repo_account_service_url`, `module.compute.ecr_repo_client_service_url`) and update `container_image_account` / `container_image_client` in `terraform.tfvars`.
+
+---
+
+## Dev Runtime Commands (PowerShell)
+
+These commands match the current `environments/dev/dev.tfvars` values:
+- Region: `ap-southeast-1`
+- Profile: `itsa-g1t2`
+- ECS Cluster: `itsa-testing-setup-dev-ecs-cluster`
+- Aurora Cluster Identifier: `itsa-testing-setup-dev-aurora`
+
+### Start Aurora (RDS Cluster)
+
+```powershell
+aws rds start-db-cluster `
+  --db-cluster-identifier itsa-testing-setup-dev-aurora `
+  --region ap-southeast-1 --profile itsa-g1t2 --no-cli-pager
+```
+
+### Wait Until Aurora Is Available (Optional)
+
+Use this after `start-db-cluster` if you want to block until DB is ready.
+
+```powershell
+aws rds wait db-cluster-available `
+  --db-cluster-identifier itsa-testing-setup-dev-aurora `
+  --region ap-southeast-1 --profile itsa-g1t2
+```
+
+### Stop Aurora (RDS Cluster)
+
+```powershell
+aws rds stop-db-cluster `
+  --db-cluster-identifier itsa-testing-setup-dev-aurora `
+  --region ap-southeast-1 --profile itsa-g1t2 --no-cli-pager
+```
+
+### Start All Non-Lambda ECS Services (Scale to 1)
+
+```powershell
+$services = @("account-primary","account-secondary","client-primary","client-secondary")
+foreach ($svc in $services) {
+  aws ecs update-service `
+    --cluster itsa-testing-setup-dev-ecs-cluster `
+    --service "itsa-testing-setup-dev-$svc" `
+    --desired-count 1 `
+    --region ap-southeast-1 --profile itsa-g1t2 --no-cli-pager
+}
+```
+
+### Stop All Non-Lambda ECS Services (Scale to 0)
+
+```powershell
+$services = @("account-primary","account-secondary","client-primary","client-secondary")
+foreach ($svc in $services) {
+  aws ecs update-service `
+    --cluster itsa-testing-setup-dev-ecs-cluster `
+    --service "itsa-testing-setup-dev-$svc" `
+    --desired-count 0 `
+    --region ap-southeast-1 --profile itsa-g1t2 --no-cli-pager
+}
+```
+
+### Start/Stop a Single ECS Service Example (`account-primary`)
+
+```powershell
+# Start
+aws ecs update-service `
+  --cluster itsa-testing-setup-dev-ecs-cluster `
+  --service itsa-testing-setup-dev-account-primary `
+  --desired-count 1 `
+  --region ap-southeast-1 --profile itsa-g1t2 --no-cli-pager
+
+# Stop
+aws ecs update-service `
+  --cluster itsa-testing-setup-dev-ecs-cluster `
+  --service itsa-testing-setup-dev-account-primary `
+  --desired-count 0 `
+  --region ap-southeast-1 --profile itsa-g1t2 --no-cli-pager
+```
+
+### Check ECS Desired vs Running Counts
+
+```powershell
+aws ecs describe-services `
+  --cluster itsa-testing-setup-dev-ecs-cluster `
+  --services "itsa-testing-setup-dev-account-primary" "itsa-testing-setup-dev-account-secondary" "itsa-testing-setup-dev-client-primary" "itsa-testing-setup-dev-client-secondary" `
+  --query "services[].{service:serviceName,desired:desiredCount,running:runningCount,status:status}" `
+  --output table `
+  --region ap-southeast-1 --profile itsa-g1t2
+```
