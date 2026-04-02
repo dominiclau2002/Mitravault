@@ -36,14 +36,20 @@ jobs:
           echo "$CHANGED" >> "$GITHUB_OUTPUT"
           echo "EOF" >> "$GITHUB_OUTPUT"
 
-          if echo "$CHANGED" | grep -qE '^(client/|account_service/)'; then
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          if echo "$CHANGED" | grep -qE '^client/'; then
+            echo "deploy_client=true" >> "$GITHUB_OUTPUT"
           else
-            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "deploy_client=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if echo "$CHANGED" | grep -qE '^account_service/'; then
+            echo "deploy_account=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy_account=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Skip ECS deploy (no client/account changes)
-        if: ${{ steps.changes.outputs.deploy != 'true' }}
+        if: ${{ steps.changes.outputs.deploy_client != 'true' && steps.changes.outputs.deploy_account != 'true' }}
         shell: bash
         run: |
           echo "No client/** or account_service/** changes in this commit; skipping ECS deploy."
@@ -63,6 +69,7 @@ jobs:
 
       - name: Prepare account task definition revision
         id: account-taskdef
+        if: ${{ steps.changes.outputs.deploy_account == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -90,6 +97,7 @@ jobs:
 
       - name: Prepare client task definition revision
         id: client-taskdef
+        if: ${{ steps.changes.outputs.deploy_client == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -116,6 +124,7 @@ jobs:
           echo "arn=${CLIENT_TASKDEF_ARN}" >> "$GITHUB_OUTPUT"
 
       - name: Deploy account services (primary + secondary)
+        if: ${{ steps.changes.outputs.deploy_account == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -130,6 +139,7 @@ jobs:
             --task-definition "${{ steps.account-taskdef.outputs.arn }}"
 
       - name: Deploy client services (primary + secondary)
+        if: ${{ steps.changes.outputs.deploy_client == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -144,6 +154,7 @@ jobs:
             --task-definition "${{ steps.client-taskdef.outputs.arn }}"
 
       - name: Wait for ECS services to become stable
+        if: ${{ steps.changes.outputs.deploy_client == 'true' || steps.changes.outputs.deploy_account == 'true' }}
         shell: bash
         # aws ecs wait services-stable has a hardcoded 10m limit (40x15s).
         # Client service takes ~130s to start so rolling deploy needs more time.
@@ -151,12 +162,19 @@ jobs:
         run: |
           set -euo pipefail
           CLUSTER="${{ vars.ECS_CLUSTER_NAME }}"
-          SERVICES=(
-            "${{ vars.ECS_SERVICE_ACCOUNT_PRIMARY }}"
-            "${{ vars.ECS_SERVICE_ACCOUNT_SECONDARY }}"
-            "${{ vars.ECS_SERVICE_CLIENT_PRIMARY }}"
-            "${{ vars.ECS_SERVICE_CLIENT_SECONDARY }}"
-          )
+          SERVICES=()
+          if [[ "${{ steps.changes.outputs.deploy_account }}" == "true" ]]; then
+            SERVICES+=(
+              "${{ vars.ECS_SERVICE_ACCOUNT_PRIMARY }}"
+              "${{ vars.ECS_SERVICE_ACCOUNT_SECONDARY }}"
+            )
+          fi
+          if [[ "${{ steps.changes.outputs.deploy_client }}" == "true" ]]; then
+            SERVICES+=(
+              "${{ vars.ECS_SERVICE_CLIENT_PRIMARY }}"
+              "${{ vars.ECS_SERVICE_CLIENT_SECONDARY }}"
+            )
+          fi
           DEADLINE=$(( $(date +%s) + 1200 ))
           while true; do
             ALL_STABLE=true
