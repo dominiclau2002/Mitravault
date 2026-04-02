@@ -40,7 +40,7 @@ resource "aws_acm_certificate" "cloudfront" {
 resource "aws_acm_certificate" "alb" {
   count                     = var.domain_name != "" ? 1 : 0
   domain_name               = var.domain_name
-  subject_alternative_names = ["www.${var.domain_name}"]
+  subject_alternative_names = ["www.${var.domain_name}", "api-origin.${var.domain_name}"]
   validation_method         = "DNS"
 
   lifecycle {
@@ -62,22 +62,38 @@ resource "aws_acm_certificate" "alb" {
 # must be statically resolvable.
 locals {
   # Static set of domains that need validation records — derived from input variables only.
-  validation_domains = var.domain_name != "" ? toset([var.domain_name, "www.${var.domain_name}"]) : toset([])
+  # api-origin.* added for HP-02: CloudFront→ALB HTTPS origin SAN.
+  validation_domains = var.domain_name != "" ? toset([
+    var.domain_name,
+    "www.${var.domain_name}",
+    "api-origin.${var.domain_name}",
+  ]) : toset([])
 
   # Map of domain -> cert DVO object, used to look up record details inside the resource block.
   cloudfront_cert_dvo = var.domain_name != "" ? {
     for dvo in aws_acm_certificate.cloudfront[0].domain_validation_options :
     dvo.domain_name => dvo
   } : {}
+
+  alb_cert_dvo = var.domain_name != "" ? {
+    for dvo in aws_acm_certificate.alb[0].domain_validation_options :
+    dvo.domain_name => dvo
+  } : {}
+
+  # Merged DVO map: CloudFront cert covers apex + www (same CNAME as ALB cert).
+  # ALB cert additionally covers api-origin.* — its DVO entry provides the
+  # validation record for that SAN. The merge uses ALB entries for duplicates,
+  # which is safe because both certs produce the same CNAME value for shared domains.
+  merged_cert_dvo = merge(local.cloudfront_cert_dvo, local.alb_cert_dvo)
 }
 
 resource "aws_route53_record" "acm_validation" {
   for_each        = local.validation_domains
   zone_id         = data.aws_route53_zone.main[0].zone_id
-  name            = local.cloudfront_cert_dvo[each.value].resource_record_name
-  type            = local.cloudfront_cert_dvo[each.value].resource_record_type
+  name            = local.merged_cert_dvo[each.value].resource_record_name
+  type            = local.merged_cert_dvo[each.value].resource_record_type
   ttl             = 60
-  records         = [local.cloudfront_cert_dvo[each.value].resource_record_value]
+  records         = [local.merged_cert_dvo[each.value].resource_record_value]
   allow_overwrite = true
 }
 
@@ -94,6 +110,22 @@ resource "aws_acm_certificate_validation" "alb" {
   count                   = var.domain_name != "" ? 1 : 0
   certificate_arn         = aws_acm_certificate.alb[0].arn
   validation_record_fqdns = [for record in aws_route53_record.acm_validation : record.fqdn]
+}
+
+# Route 53 alias for CloudFront→ALB HTTPS origin.
+# api-origin.{domain_name} → ALB (not CloudFront), so CloudFront can use HTTPS
+# with a cert that validates against this hostname. ALB cert includes this SAN.
+resource "aws_route53_record" "alb_origin" {
+  count   = var.domain_name != "" ? 1 : 0
+  zone_id = data.aws_route53_zone.main[0].zone_id
+  name    = "api-origin.${var.domain_name}"
+  type    = "A"
+
+  alias {
+    name                   = module.compute.alb_dns_name
+    zone_id                = module.compute.alb_zone_id
+    evaluate_target_health = false
+  }
 }
 
 
@@ -341,8 +373,8 @@ module "compute" {
   cors_allowed_origins = var.cors_allowed_origins
 
   # Phase 9  -  HTTPS listener + Lambda routing
-  domain_name             = var.domain_name
-  acm_cert_alb_arn        = var.domain_name != "" ? aws_acm_certificate_validation.alb[0].certificate_arn : ""
+  domain_name                  = var.domain_name
+  acm_cert_alb_arn             = var.domain_name != "" ? aws_acm_certificate_validation.alb[0].certificate_arn : ""
   lambda_verification_arn      = module.serverless.lambda_verification_arn
   lambda_user_arn              = module.serverless.lambda_user_arn
   lambda_transaction_query_arn = module.serverless.lambda_transaction_query_arn
@@ -373,6 +405,7 @@ module "cdn" {
   s3_frontend_bucket_domain_name = module.storage.s3_frontend_bucket_domain_name
   alb_dns_name                   = module.compute.alb_dns_name
   alb_zone_id                    = module.compute.alb_zone_id
+  alb_origin_domain              = var.domain_name != "" ? "api-origin.${var.domain_name}" : ""
   domain_name                    = var.domain_name
   cloudfront_price_class         = var.cloudfront_price_class
   acm_cert_cloudfront_arn        = var.domain_name != "" ? aws_acm_certificate_validation.cloudfront[0].certificate_arn : ""
@@ -425,8 +458,8 @@ module "monitoring" {
   lambda_anomaly_detection_name  = module.serverless.lambda_anomaly_detection_function_name
   lambda_logging_name            = module.serverless.lambda_logging_function_name
   lambda_fraud_ai_explainer_name = module.serverless.lambda_fraud_ai_explainer_function_name
-  lambda_user_name  = module.serverless.lambda_user_function_name
-  lambda_email_name = module.serverless.lambda_email_function_name
+  lambda_user_name               = module.serverless.lambda_user_function_name
+  lambda_email_name              = module.serverless.lambda_email_function_name
 
   # SQS DLQ alarm dimension (from serverless module)
   sqs_logging_dlq_name = module.serverless.sqs_queue_logging_dlq_name

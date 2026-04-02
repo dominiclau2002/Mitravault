@@ -321,6 +321,11 @@ variable "domain_name" {
   description = "Custom domain name for CloudFront and ALB (e.g. crm.example.com). Empty string (default) skips HTTPS listeners, ACM certs, and Route 53 records  -  CDN uses CloudFront default certificate."
   type        = string
   default     = ""
+
+  validation {
+    condition     = var.environment != "prod" || var.domain_name != ""
+    error_message = "domain_name must be set for prod. An empty domain_name in prod falls back to TLSv1 on CloudFront and disables HTTPS enforcement."
+  }
 }
 
 variable "cors_allowed_origins" {

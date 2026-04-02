@@ -300,3 +300,471 @@ resource "aws_vpc_endpoint" "s3" {
     Component = "vpce-s3"
   }
 }
+
+
+# =============================================================================
+# HP-01: Subnet-Level Network ACLs
+#
+# Three-tier NACL model replacing the default AWS allow-all NACL:
+#   public       — ALB + NAT Gateway subnets (internet-facing)
+#   private_app  — ECS Fargate task subnets
+#   private_db   — Aurora RDS + ElastiCache Redis subnets (no internet path)
+#
+# NACLs are stateless: both inbound and outbound rules must explicitly allow
+# the return-path ephemeral ports (1024-65535) for each flow.
+# Security groups remain the primary enforcement layer; NACLs add defence-in-depth
+# at the subnet boundary. Default deny (rule 32000) at the end of every NACL.
+# =============================================================================
+
+# Public tier NACL — ALB (ports 80/443 from internet) + NAT Gateway egress.
+# Stateless: inbound allows user→ALB and NAT return from internet;
+# outbound allows ALB→ECS forwarding (8080) and return traffic to users/internet.
+resource "aws_network_acl" "public" {
+  vpc_id = aws_vpc.main.id
+
+  # ── Inbound ────────────────────────────────────────────────────────
+  ingress {
+    rule_no    = 100
+    protocol   = "tcp"
+    from_port  = 443
+    to_port    = 443
+    cidr_block = "0.0.0.0/0"
+    action     = "allow"
+  }
+  ingress {
+    rule_no    = 110
+    protocol   = "tcp"
+    from_port  = 80
+    to_port    = 80
+    cidr_block = "0.0.0.0/0"
+    action     = "allow"
+  }
+  # Ephemeral return from internet (NAT GW response traffic)
+  ingress {
+    rule_no    = 120
+    protocol   = "tcp"
+    from_port  = 1024
+    to_port    = 65535
+    cidr_block = "0.0.0.0/0"
+    action     = "allow"
+  }
+  # Ephemeral return from ECS tasks in private-app-1 to ALB
+  ingress {
+    rule_no    = 200
+    protocol   = "tcp"
+    from_port  = 1024
+    to_port    = 65535
+    cidr_block = var.private_app_subnet_cidrs[0]
+    action     = "allow"
+  }
+  # Ephemeral return from ECS tasks in private-app-2 to ALB
+  ingress {
+    rule_no    = 210
+    protocol   = "tcp"
+    from_port  = 1024
+    to_port    = 65535
+    cidr_block = var.private_app_subnet_cidrs[1]
+    action     = "allow"
+  }
+  ingress {
+    rule_no    = 32000
+    protocol   = "-1"
+    from_port  = 0
+    to_port    = 0
+    cidr_block = "0.0.0.0/0"
+    action     = "deny"
+  }
+
+  # ── Outbound ───────────────────────────────────────────────────────
+  # HTTPS return to internet (CloudFront) + NAT GW outbound
+  egress {
+    rule_no    = 100
+    protocol   = "tcp"
+    from_port  = 443
+    to_port    = 443
+    cidr_block = "0.0.0.0/0"
+    action     = "allow"
+  }
+  # HTTP return to internet (redirect responses)
+  egress {
+    rule_no    = 110
+    protocol   = "tcp"
+    from_port  = 80
+    to_port    = 80
+    cidr_block = "0.0.0.0/0"
+    action     = "allow"
+  }
+  # Ephemeral return to internet (ALB→user response traffic)
+  egress {
+    rule_no    = 120
+    protocol   = "tcp"
+    from_port  = 1024
+    to_port    = 65535
+    cidr_block = "0.0.0.0/0"
+    action     = "allow"
+  }
+  # ALB forwards requests to ECS in private-app-1
+  egress {
+    rule_no    = 200
+    protocol   = "tcp"
+    from_port  = 8080
+    to_port    = 8080
+    cidr_block = var.private_app_subnet_cidrs[0]
+    action     = "allow"
+  }
+  # ALB forwards requests to ECS in private-app-2
+  egress {
+    rule_no    = 210
+    protocol   = "tcp"
+    from_port  = 8080
+    to_port    = 8080
+    cidr_block = var.private_app_subnet_cidrs[1]
+    action     = "allow"
+  }
+  # NAT GW returns responses to ECS in private-app-1 (ephemeral)
+  egress {
+    rule_no    = 300
+    protocol   = "tcp"
+    from_port  = 1024
+    to_port    = 65535
+    cidr_block = var.private_app_subnet_cidrs[0]
+    action     = "allow"
+  }
+  # NAT GW returns responses to ECS in private-app-2 (ephemeral)
+  egress {
+    rule_no    = 310
+    protocol   = "tcp"
+    from_port  = 1024
+    to_port    = 65535
+    cidr_block = var.private_app_subnet_cidrs[1]
+    action     = "allow"
+  }
+  egress {
+    rule_no    = 32000
+    protocol   = "-1"
+    from_port  = 0
+    to_port    = 0
+    cidr_block = "0.0.0.0/0"
+    action     = "deny"
+  }
+
+  tags = {
+    Name = "${var.project_name}-${var.environment}-nacl-public"
+  }
+}
+
+# Private-app tier NACL — ECS Fargate tasks.
+# Inbound: ALB→ECS (8080), NAT return (internet), DB responses.
+# Outbound: NAT egress (443), RDS (5432), Redis (6379), ephemeral return to ALB.
+resource "aws_network_acl" "private_app" {
+  vpc_id = aws_vpc.main.id
+
+  # ── Inbound ────────────────────────────────────────────────────────
+  # ALB in public-1 forwards requests to ECS
+  ingress {
+    rule_no    = 100
+    protocol   = "tcp"
+    from_port  = 8080
+    to_port    = 8080
+    cidr_block = var.public_subnet_cidrs[0]
+    action     = "allow"
+  }
+  # ALB in public-2 forwards requests to ECS
+  ingress {
+    rule_no    = 110
+    protocol   = "tcp"
+    from_port  = 8080
+    to_port    = 8080
+    cidr_block = var.public_subnet_cidrs[1]
+    action     = "allow"
+  }
+  # NAT return traffic from internet (DynamoDB, SQS, Cognito, ECR, CloudWatch)
+  ingress {
+    rule_no    = 200
+    protocol   = "tcp"
+    from_port  = 1024
+    to_port    = 65535
+    cidr_block = "0.0.0.0/0"
+    action     = "allow"
+  }
+  # Ephemeral returns from RDS/ElastiCache in private-db-1
+  ingress {
+    rule_no    = 300
+    protocol   = "tcp"
+    from_port  = 1024
+    to_port    = 65535
+    cidr_block = var.private_db_subnet_cidrs[0]
+    action     = "allow"
+  }
+  # Ephemeral returns from RDS/ElastiCache in private-db-2
+  ingress {
+    rule_no    = 310
+    protocol   = "tcp"
+    from_port  = 1024
+    to_port    = 65535
+    cidr_block = var.private_db_subnet_cidrs[1]
+    action     = "allow"
+  }
+  ingress {
+    rule_no    = 32000
+    protocol   = "-1"
+    from_port  = 0
+    to_port    = 0
+    cidr_block = "0.0.0.0/0"
+    action     = "deny"
+  }
+
+  # ── Outbound ───────────────────────────────────────────────────────
+  # NAT egress: DynamoDB, SQS, Cognito, CloudWatch, ECR public, VPC endpoints
+  egress {
+    rule_no    = 100
+    protocol   = "tcp"
+    from_port  = 443
+    to_port    = 443
+    cidr_block = "0.0.0.0/0"
+    action     = "allow"
+  }
+  # RDS PostgreSQL in private-db-1
+  egress {
+    rule_no    = 200
+    protocol   = "tcp"
+    from_port  = 5432
+    to_port    = 5432
+    cidr_block = var.private_db_subnet_cidrs[0]
+    action     = "allow"
+  }
+  # RDS PostgreSQL in private-db-2
+  egress {
+    rule_no    = 210
+    protocol   = "tcp"
+    from_port  = 5432
+    to_port    = 5432
+    cidr_block = var.private_db_subnet_cidrs[1]
+    action     = "allow"
+  }
+  # ElastiCache Redis in private-db-1
+  egress {
+    rule_no    = 300
+    protocol   = "tcp"
+    from_port  = 6379
+    to_port    = 6379
+    cidr_block = var.private_db_subnet_cidrs[0]
+    action     = "allow"
+  }
+  # ElastiCache Redis in private-db-2
+  egress {
+    rule_no    = 310
+    protocol   = "tcp"
+    from_port  = 6379
+    to_port    = 6379
+    cidr_block = var.private_db_subnet_cidrs[1]
+    action     = "allow"
+  }
+  # Ephemeral return to ALB in public-1
+  egress {
+    rule_no    = 400
+    protocol   = "tcp"
+    from_port  = 1024
+    to_port    = 65535
+    cidr_block = var.public_subnet_cidrs[0]
+    action     = "allow"
+  }
+  # Ephemeral return to ALB in public-2
+  egress {
+    rule_no    = 410
+    protocol   = "tcp"
+    from_port  = 1024
+    to_port    = 65535
+    cidr_block = var.public_subnet_cidrs[1]
+    action     = "allow"
+  }
+  egress {
+    rule_no    = 32000
+    protocol   = "-1"
+    from_port  = 0
+    to_port    = 0
+    cidr_block = "0.0.0.0/0"
+    action     = "deny"
+  }
+
+  tags = {
+    Name = "${var.project_name}-${var.environment}-nacl-private-app"
+  }
+}
+
+# Private-db tier NACL — Aurora RDS + ElastiCache Redis.
+# No internet path. Only traffic: ECS→RDS (5432), ECS→Redis (6379),
+# Aurora intra-cluster replication (5432 between db subnets).
+resource "aws_network_acl" "private_db" {
+  vpc_id = aws_vpc.main.id
+
+  # ── Inbound ────────────────────────────────────────────────────────
+  ingress {
+    rule_no    = 100
+    protocol   = "tcp"
+    from_port  = 5432
+    to_port    = 5432
+    cidr_block = var.private_app_subnet_cidrs[0]
+    action     = "allow"
+  }
+  ingress {
+    rule_no    = 110
+    protocol   = "tcp"
+    from_port  = 5432
+    to_port    = 5432
+    cidr_block = var.private_app_subnet_cidrs[1]
+    action     = "allow"
+  }
+  # Aurora inter-node replication: db-1 ↔ db-2
+  ingress {
+    rule_no    = 120
+    protocol   = "tcp"
+    from_port  = 5432
+    to_port    = 5432
+    cidr_block = var.private_db_subnet_cidrs[0]
+    action     = "allow"
+  }
+  ingress {
+    rule_no    = 130
+    protocol   = "tcp"
+    from_port  = 5432
+    to_port    = 5432
+    cidr_block = var.private_db_subnet_cidrs[1]
+    action     = "allow"
+  }
+  ingress {
+    rule_no    = 200
+    protocol   = "tcp"
+    from_port  = 6379
+    to_port    = 6379
+    cidr_block = var.private_app_subnet_cidrs[0]
+    action     = "allow"
+  }
+  ingress {
+    rule_no    = 210
+    protocol   = "tcp"
+    from_port  = 6379
+    to_port    = 6379
+    cidr_block = var.private_app_subnet_cidrs[1]
+    action     = "allow"
+  }
+  # Ephemeral returns for Aurora intra-cluster replication acks
+  ingress {
+    rule_no    = 300
+    protocol   = "tcp"
+    from_port  = 1024
+    to_port    = 65535
+    cidr_block = var.private_db_subnet_cidrs[0]
+    action     = "allow"
+  }
+  ingress {
+    rule_no    = 310
+    protocol   = "tcp"
+    from_port  = 1024
+    to_port    = 65535
+    cidr_block = var.private_db_subnet_cidrs[1]
+    action     = "allow"
+  }
+  ingress {
+    rule_no    = 32000
+    protocol   = "-1"
+    from_port  = 0
+    to_port    = 0
+    cidr_block = "0.0.0.0/0"
+    action     = "deny"
+  }
+
+  # ── Outbound ───────────────────────────────────────────────────────
+  # Ephemeral returns to ECS in private-app-1 (RDS/Redis responses)
+  egress {
+    rule_no    = 100
+    protocol   = "tcp"
+    from_port  = 1024
+    to_port    = 65535
+    cidr_block = var.private_app_subnet_cidrs[0]
+    action     = "allow"
+  }
+  # Ephemeral returns to ECS in private-app-2
+  egress {
+    rule_no    = 110
+    protocol   = "tcp"
+    from_port  = 1024
+    to_port    = 65535
+    cidr_block = var.private_app_subnet_cidrs[1]
+    action     = "allow"
+  }
+  # Aurora intra-cluster replication outbound db-1→db-2 and db-2→db-1
+  egress {
+    rule_no    = 200
+    protocol   = "tcp"
+    from_port  = 5432
+    to_port    = 5432
+    cidr_block = var.private_db_subnet_cidrs[0]
+    action     = "allow"
+  }
+  egress {
+    rule_no    = 210
+    protocol   = "tcp"
+    from_port  = 5432
+    to_port    = 5432
+    cidr_block = var.private_db_subnet_cidrs[1]
+    action     = "allow"
+  }
+  # Ephemeral returns for Aurora replication acks outbound
+  egress {
+    rule_no    = 300
+    protocol   = "tcp"
+    from_port  = 1024
+    to_port    = 65535
+    cidr_block = var.private_db_subnet_cidrs[0]
+    action     = "allow"
+  }
+  egress {
+    rule_no    = 310
+    protocol   = "tcp"
+    from_port  = 1024
+    to_port    = 65535
+    cidr_block = var.private_db_subnet_cidrs[1]
+    action     = "allow"
+  }
+  egress {
+    rule_no    = 32000
+    protocol   = "-1"
+    from_port  = 0
+    to_port    = 0
+    cidr_block = "0.0.0.0/0"
+    action     = "deny"
+  }
+
+  tags = {
+    Name = "${var.project_name}-${var.environment}-nacl-private-db"
+  }
+}
+
+# Subnet associations — replace the default AWS allow-all NACL on each subnet.
+# During the ~1s replacement window, the subnet falls back to the VPC default NACL
+# (allow-all); security groups remain active throughout with no real exposure gap.
+resource "aws_network_acl_association" "public_1" {
+  subnet_id      = aws_subnet.public_1.id
+  network_acl_id = aws_network_acl.public.id
+}
+resource "aws_network_acl_association" "public_2" {
+  subnet_id      = aws_subnet.public_2.id
+  network_acl_id = aws_network_acl.public.id
+}
+resource "aws_network_acl_association" "private_app_1" {
+  subnet_id      = aws_subnet.private_app_1.id
+  network_acl_id = aws_network_acl.private_app.id
+}
+resource "aws_network_acl_association" "private_app_2" {
+  subnet_id      = aws_subnet.private_app_2.id
+  network_acl_id = aws_network_acl.private_app.id
+}
+resource "aws_network_acl_association" "private_db_1" {
+  subnet_id      = aws_subnet.private_db_1.id
+  network_acl_id = aws_network_acl.private_db.id
+}
+resource "aws_network_acl_association" "private_db_2" {
+  subnet_id      = aws_subnet.private_db_2.id
+  network_acl_id = aws_network_acl.private_db.id
+}
