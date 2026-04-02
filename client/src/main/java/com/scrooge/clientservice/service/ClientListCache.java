@@ -5,6 +5,7 @@ import com.scrooge.clientservice.repository.ClientRepository;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
@@ -21,17 +22,18 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ClientListCache {
     public static final String AGENT_CLIENT_LIST_CACHE = "clients-by-agent";
+    private static final String KEY_PREFIX = "v2:";
     private static final Comparator<ClientEntity> BY_CLIENT_ID =
             Comparator.comparing(ClientEntity::getClientId, Comparator.nullsLast(Long::compareTo));
 
     private final ClientRepository clientRepository;
     private final CacheManager cacheManager;
 
-    @Cacheable(cacheNames = AGENT_CLIENT_LIST_CACHE, key = "'v1:' + #agentId")
+    @Cacheable(cacheNames = AGENT_CLIENT_LIST_CACHE, key = "T(com.scrooge.clientservice.service.ClientListCache).keyForAgent(#agentId)")
     public List<ClientEntity> getClientsByAgent(String agentId) {
         return clientRepository.findByAgentIdOrderByClientIdAsc(agentId).stream()
                 .map(ClientListCache::copyOf)
-                .toList();
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
     public void upsertClient(String agentId, ClientEntity client) {
@@ -73,7 +75,7 @@ public class ClientListCache {
         List<ClientEntity> updated = cached.stream()
                 .filter(client -> !equalsClientId(client, clientId))
                 .map(ClientListCache::copyOf)
-                .toList();
+                .collect(Collectors.toCollection(ArrayList::new));
         cache.put(key, updated);
     }
 
@@ -81,8 +83,8 @@ public class ClientListCache {
         return cacheManager.getCache(AGENT_CLIENT_LIST_CACHE);
     }
 
-    private static String keyForAgent(String agentId) {
-        return "v1:" + agentId;
+    public static String keyForAgent(String agentId) {
+        return KEY_PREFIX + agentId;
     }
 
     private static boolean equalsClientId(ClientEntity client, Long clientId) {
