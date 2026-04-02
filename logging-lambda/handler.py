@@ -71,7 +71,12 @@ def _write_log(table: Any, body: dict[str, Any]) -> None:
         (datetime.now(timezone.utc) + timedelta(days=_TTL_DAYS)).timestamp()
     )
 
-    item = {
+    # Allow both camelCase and snake_case for extended fields so
+    # new publishers (e.g. user-service) can send either style.
+    entity_type = body.get("entityType") or body.get("entity_type") or "CLIENT"
+    user_id = body.get("userId") or body.get("user_id")
+
+    item: dict[str, Any] = {
         "log_id": log_id,
         "datetime": event_timestamp,
         "client_id": client_id,
@@ -81,7 +86,11 @@ def _write_log(table: Any, body: dict[str, Any]) -> None:
         "scope_pk": "ALL",
         "changes": json.dumps(body.get("changes", [])),
         "expires_at": expires_at,
+        "entity_type": entity_type,
     }
+
+    if user_id:
+        item["user_id"] = str(user_id)
 
     try:
         table.put_item(Item=item)

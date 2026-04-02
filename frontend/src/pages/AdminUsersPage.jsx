@@ -126,6 +126,7 @@ function CredentialToast({ info, onDismiss }) {
                 </button>
               </div>
             </div>
+          </div>
         </div>
       </div>
     </div>

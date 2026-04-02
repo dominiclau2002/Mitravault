@@ -93,6 +93,65 @@ def _get_sqs() -> Any:
     return boto3.client("sqs", **kwargs)
 
 
+def _get_logging_sqs() -> Any:
+    """
+    SQS client for the shared logging queue consumed by logging-lambda.
+    Reuses the same endpoint/region strategy as _get_sqs.
+    """
+    endpoint = os.environ.get("SQS_ENDPOINT", config.SQS_ENDPOINT)
+    sqs_region = os.environ.get("SQS_REGION") or os.environ.get("AWS_REGION", config.AWS_REGION)
+    kwargs: dict = {"region_name": sqs_region}
+    if endpoint:
+        kwargs["endpoint_url"] = endpoint
+        kwargs["aws_access_key_id"] = "test"
+        kwargs["aws_secret_access_key"] = "test"
+    return boto3.client("sqs", **kwargs)
+
+
+def _publish_user_audit_log(
+    *,
+    actor_user_id: str,
+    actor_role: UserRole,
+    target_user: User,
+    crud_type: str,
+) -> None:
+    """
+    Best-effort audit log for ROOT_ADMIN / ADMIN actions on users.
+    Publishes to the shared logging SQS queue consumed by logging-lambda.
+    """
+    queue_url = os.environ.get("LOG_SQS_QUEUE_URL", "")
+    if not queue_url:
+        _log.warning("LOG_SQS_QUEUE_URL not configured — skipping user audit log")
+        return
+
+    now = _now_iso()
+
+    try:
+        sqs = _get_logging_sqs()
+        sqs.send_message(
+            QueueUrl=queue_url,
+            MessageBody=json.dumps(
+                {
+                    "id": str(uuid.uuid4()),
+                    "crudType": crud_type,
+                    "changes": [
+                        {"field": "email", "before": None, "after": target_user.email},
+                        {"field": "role", "before": None, "after": target_user.role.value},
+                    ],
+                    "agentId": actor_user_id,
+                    "clientId": target_user.userId,
+                    "eventTimestamp": now,
+                    "entityType": "ADMIN" if target_user.role == UserRole.ADMIN else "AGENT",
+                    "userId": target_user.userId,
+                    "adminId": actor_user_id,
+                }
+            ),
+        )
+        _log.info("Published user audit log for user_id=%s actor=%s", target_user.userId, actor_user_id)
+    except Exception as exc:
+        _log.warning("Failed to publish user audit log for user %s: %s", target_user.userId, exc)
+
+
 def _publish_reassignment_event(disabled_agent_id: str, caller_id: str) -> None:
     """
     Publishes an AgentDisabledReassignmentEvent to SQS so the client service
@@ -222,6 +281,12 @@ def create_user(body: CreateUserRequest, caller: TokenClaims) -> UserResponse:
         createdByUserId=caller.userId,
     )
     user_repo.create(user)
+    _publish_user_audit_log(
+        actor_user_id=caller.userId,
+        actor_role=caller.role,
+        target_user=user,
+        crud_type="CREATE",
+    )
     response = UserResponse.from_user(user)
     response.tempPassword = temp_password
     return response

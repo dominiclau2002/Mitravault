@@ -252,11 +252,13 @@ def _map_log_item_to_ui_row(item: dict[str, Any], *, entity_type: str = "CLIENT"
         else:
             summary = f"{len(changes)} attributes changed"
 
+    effective_entity_type = item.get("entity_type") or entity_type or "CLIENT"
+
     return {
         "id": item.get("log_id") or f"{client_id}-{dt}",
         "timestamp": dt,
         "operation": crud_type,
-        "entityType": entity_type,
+        "entityType": effective_entity_type,
         "summary": summary,
         "agentId": agent_id,
         "details": {
@@ -291,7 +293,7 @@ def _query_agent_activity(table: Any, agent_id: str, limit: int) -> list[dict[st
         Limit=limit,
     )
     items = resp.get("Items") or []
-    return [_map_log_item_to_ui_row(it, entity_type="AGENT") for it in items]
+    return [_map_log_item_to_ui_row(it) for it in items]
 
 
 def _query_admin_recent(table: Any, limit: int) -> list[dict[str, Any]]:
@@ -304,7 +306,7 @@ def _query_admin_recent(table: Any, limit: int) -> list[dict[str, Any]]:
         Limit=limit,
     )
     items = resp.get("Items") or []
-    return [_map_log_item_to_ui_row(it, entity_type="AGENT") for it in items]
+    return [_map_log_item_to_ui_row(it) for it in items]
 
 
 def _truthy_env(name: str, default: str = "false") -> bool:
@@ -322,7 +324,7 @@ def _query_admin_recent_scan_fallback(table: Any, limit: int) -> list[dict[str, 
     scan_limit = min(max(limit * 10, 200), 2000)
     resp = table.scan(Limit=scan_limit)
     items = resp.get("Items") or []
-    rows = [_map_log_item_to_ui_row(it, entity_type="AGENT") for it in items]
+    rows = [_map_log_item_to_ui_row(it) for it in items]
 
     def sort_key(row: dict[str, Any]) -> float:
         ts = row.get("timestamp") or ""
