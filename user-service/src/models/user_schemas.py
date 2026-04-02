@@ -104,3 +104,8 @@ class TokenClaims(BaseModel):
     role: UserRole
 
 
+class ErrorResponse(BaseModel):
+    """Standard error shape returned by the API on 4xx/5xx responses."""
+    detail: str
+
+

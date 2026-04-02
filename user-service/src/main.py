@@ -13,6 +13,7 @@ from src.models.user_schemas import (
     UserResponse,
     ManagedAgentIdsResponse,
     TokenClaims,
+    ErrorResponse,
 )
 from src.security.jwt_validator import validate_token
 from src.business import user_service
@@ -22,7 +23,32 @@ from src import config
 acts as entry point where the app is created as well as the controller and takes care of security logic here
 """
 
-app = FastAPI(title="User Service", version="1.0.0")
+_ERR = {
+    401: {"model": ErrorResponse, "description": "Invalid or missing JWT"},
+    403: {"model": ErrorResponse, "description": "Insufficient permissions"},
+}
+_ERR_404 = {**_ERR, 404: {"model": ErrorResponse, "description": "User not found"}}
+
+app = FastAPI(
+    title="User Service",
+    version="1.0.0",
+    description=(
+        "Scrooge Global Bank — CRM staff management API. "
+        "Manages admin and agent accounts: creation, update, role assignment, "
+        "enable/disable, and password reset. All endpoints require a Bearer JWT "
+        "issued by AWS Cognito."
+    ),
+    openapi_tags=[
+        {
+            "name": "users",
+            "description": "Create, read, update, and delete CRM staff accounts (admins and agents).",
+        },
+        {
+            "name": "health",
+            "description": "Service liveness check — no authentication required.",
+        },
+    ],
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -41,12 +67,33 @@ app.add_middleware(
   TokenClaims object. That object is then injected as caller.
 """
 
-@app.get("/api/users/health")
+@app.get(
+    "/api/users/health",
+    tags=["health"],
+    summary="Health check",
+    response_model=dict,
+)
 def health_check():
     return {"status": "ok"}
 
 
-@app.post("/api/users", status_code=201, response_model=UserResponse)
+@app.post(
+    "/api/users",
+    status_code=201,
+    response_model=UserResponse,
+    tags=["users"],
+    summary="Create a new user",
+    description=(
+        "Creates a CRM staff account in DynamoDB and Cognito. "
+        "ROOT_ADMIN callers may create ADMINs only; ADMIN callers may create AGENTs only. "
+        "Returns the created user including a one-time temporary password that must be "
+        "shared with the new user out-of-band."
+    ),
+    responses={
+        **_ERR,
+        409: {"model": ErrorResponse, "description": "Email already in use"},
+    },
+)
 def create_user(
     body: CreateUserRequest,
     caller: TokenClaims = Depends(validate_token),
@@ -54,21 +101,50 @@ def create_user(
     return user_service.create_user(body, caller)
 
 
-@app.get("/api/users", response_model=list[UserResponse])
+@app.get(
+    "/api/users",
+    response_model=list[UserResponse],
+    tags=["users"],
+    summary="List users",
+    description=(
+        "Returns the users visible to the caller. "
+        "ROOT_ADMIN sees ADMINs only; ADMIN sees AGENTs only. "
+        "AGENTs cannot call this endpoint."
+    ),
+    responses=_ERR,
+)
 def list_users(
     caller: TokenClaims = Depends(validate_token),
 ) -> list[UserResponse]:
     return user_service.list_users(caller)
 
 
-@app.get("/api/users/managed-agent-ids", response_model=ManagedAgentIdsResponse)
+@app.get(
+    "/api/users/managed-agent-ids",
+    response_model=ManagedAgentIdsResponse,
+    tags=["users"],
+    summary="List agent IDs managed by the calling admin",
+    description="Returns the IDs of all agents created by the authenticated ADMIN. ADMIN role required.",
+    responses=_ERR,
+)
 def list_managed_agent_ids(
     caller: TokenClaims = Depends(validate_token),
 ) -> ManagedAgentIdsResponse:
     return user_service.list_managed_agent_ids(caller)
 
 
-@app.get("/api/users/{user_id}", response_model=UserResponse)
+@app.get(
+    "/api/users/{user_id}",
+    response_model=UserResponse,
+    tags=["users"],
+    summary="Get a user by ID",
+    description=(
+        "Fetches a single user profile. "
+        "AGENTs may only retrieve their own profile. "
+        "ADMINs may not view ROOT_ADMIN."
+    ),
+    responses=_ERR_404,
+)
 def get_user(
     user_id: str,
     caller: TokenClaims = Depends(validate_token),
@@ -76,7 +152,14 @@ def get_user(
     return user_service.get_user(user_id, caller)
 
 
-@app.put("/api/users/{user_id}", response_model=UserResponse)
+@app.put(
+    "/api/users/{user_id}",
+    response_model=UserResponse,
+    tags=["users"],
+    summary="Update a user's name",
+    description="Updates firstName and/or lastName. Role and status changes have dedicated endpoints. ADMIN or ROOT_ADMIN required.",
+    responses=_ERR_404,
+)
 def update_user(
     user_id: str,
     body: UpdateUserRequest,
@@ -85,7 +168,14 @@ def update_user(
     return user_service.update_user(user_id, body, caller)
 
 
-@app.put("/api/users/{user_id}/role", response_model=UserResponse)
+@app.put(
+    "/api/users/{user_id}/role",
+    response_model=UserResponse,
+    tags=["users"],
+    summary="Change a user's role",
+    description="Moves the user between Cognito groups and updates DynamoDB. ROOT_ADMIN only. Cannot assign ROOT_ADMIN role.",
+    responses=_ERR_404,
+)
 def change_role(
     user_id: str,
     body: ChangeRoleRequest,
@@ -94,7 +184,18 @@ def change_role(
     return user_service.change_role(user_id, body, caller)
 
 
-@app.put("/api/users/{user_id}/disable", response_model=UserResponse)
+@app.put(
+    "/api/users/{user_id}/disable",
+    response_model=UserResponse,
+    tags=["users"],
+    summary="Disable a user",
+    description=(
+        "Disables the user in Cognito (blocks new logins) and marks them DISABLED in DynamoDB. "
+        "If the target is an AGENT, publishes a reassignment event so the client service "
+        "redistributes their clients. ROOT_ADMIN cannot be disabled."
+    ),
+    responses=_ERR_404,
+)
 def disable_user(
     user_id: str,
     caller: TokenClaims = Depends(validate_token),
@@ -102,7 +203,14 @@ def disable_user(
     return user_service.disable_user(user_id, caller)
 
 
-@app.put("/api/users/{user_id}/enable", response_model=UserResponse)
+@app.put(
+    "/api/users/{user_id}/enable",
+    response_model=UserResponse,
+    tags=["users"],
+    summary="Re-enable a disabled user",
+    description="Re-allows Cognito logins and marks the user ACTIVE in DynamoDB. ADMIN or ROOT_ADMIN required.",
+    responses=_ERR_404,
+)
 def enable_user(
     user_id: str,
     caller: TokenClaims = Depends(validate_token),
@@ -110,7 +218,14 @@ def enable_user(
     return user_service.enable_user(user_id, caller)
 
 
-@app.delete("/api/users/{user_id}", status_code=204)
+@app.delete(
+    "/api/users/{user_id}",
+    status_code=204,
+    tags=["users"],
+    summary="Delete a user",
+    description="Permanently removes the user from Cognito and DynamoDB. ROOT_ADMIN cannot be deleted. ADMIN or ROOT_ADMIN required.",
+    responses=_ERR_404,
+)
 def delete_user(
     user_id: str,
     caller: TokenClaims = Depends(validate_token),
@@ -118,7 +233,17 @@ def delete_user(
     user_service.delete_user(user_id, caller)
 
 
-@app.post("/api/users/{user_id}/reset-password", status_code=204)
+@app.post(
+    "/api/users/{user_id}/reset-password",
+    status_code=204,
+    tags=["users"],
+    summary="Reset a user's password",
+    description=(
+        "Triggers a Cognito password reset. In production, sends a reset email via Cognito. "
+        "In local dev, sets a new temporary password directly. ADMIN or ROOT_ADMIN required."
+    ),
+    responses=_ERR_404,
+)
 def reset_password(
     user_id: str,
     caller: TokenClaims = Depends(validate_token),
