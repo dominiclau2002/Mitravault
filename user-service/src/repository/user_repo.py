@@ -20,7 +20,7 @@ def _get_table():  # type: ignore[return]
 
 # convert python object to dynamodb dict format
 def _to_item(user: User) -> dict:
-    return {
+    item = {
         "userId": user.userId,
         "email": user.email,
         "firstName": user.firstName,
@@ -31,6 +31,9 @@ def _to_item(user: User) -> dict:
         "updatedAt": user.updatedAt,
         "ttl": user.ttl,
     }
+    if user.createdByUserId:
+        item["createdByUserId"] = user.createdByUserId
+    return item
 
 
 def _from_item(item: dict) -> User:
@@ -44,6 +47,7 @@ def _from_item(item: dict) -> User:
         createdAt=item["createdAt"],
         updatedAt=item["updatedAt"],
         ttl=int(item["ttl"]),
+        createdByUserId=item.get("createdByUserId"),
     )
 
 
@@ -115,6 +119,27 @@ def get_active_agents() -> list[User]:
         FilterExpression=Attr("role").eq(UserRole.AGENT.value) & Attr("status").eq(UserStatus.ACTIVE.value)
     )
     return [_from_item(item) for item in result.get("Items", [])]
+
+
+def list_agent_ids_created_by(admin_user_id: str) -> list[str]:
+    """Returns userIds of AGENT users created by the given admin (createdByUserId)."""
+    table = _get_table()
+    client = table.meta.client
+    paginator = client.get_paginator("scan")
+    fe = Attr("role").eq(UserRole.AGENT.value) & Attr("createdByUserId").eq(admin_user_id)
+    out: list[str] = []
+    seen: set[str] = set()
+    for page in paginator.paginate(
+        TableName=table.name,
+        FilterExpression=fe,
+        ProjectionExpression="userId",
+    ):
+        for item in page.get("Items", []):
+            uid = item.get("userId")
+            if uid and uid not in seen:
+                seen.add(str(uid))
+                out.append(str(uid))
+    return out
 
 
 def delete(user_id: str) -> bool:

@@ -11,6 +11,7 @@ from src.models.user_schemas import (
     UpdateUserRequest,
     ChangeRoleRequest,
     UserResponse,
+    ManagedAgentIdsResponse,
     TokenClaims,
 )
 from src.security.jwt_validator import validate_token
@@ -58,6 +59,13 @@ def list_users(
     caller: TokenClaims = Depends(validate_token),
 ) -> list[UserResponse]:
     return user_service.list_users(caller)
+
+
+@app.get("/api/users/managed-agent-ids", response_model=ManagedAgentIdsResponse)
+def list_managed_agent_ids(
+    caller: TokenClaims = Depends(validate_token),
+) -> ManagedAgentIdsResponse:
+    return user_service.list_managed_agent_ids(caller)
 
 
 @app.get("/api/users/{user_id}", response_model=UserResponse)

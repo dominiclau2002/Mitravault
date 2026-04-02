@@ -335,6 +335,12 @@ variable "client_service_url" {
   default     = ""
 }
 
+variable "user_service_url" {
+  description = "HTTPS origin for user-service (no path), used by Audit Query Lambda to call GET /api/users/managed-agent-ids, e.g. https://crm.example.com. Same host as the ALB as client_service_url but without the /api/v1/clients path."
+  type        = string
+  default     = ""
+}
+
 variable "route53_zone_name" {
   description = "Root Route 53 hosted zone name (e.g. itsag1t2.com). Must be one level up from domain_name. Used to look up the zone ID for ACM DNS validation and CloudFront alias records. Leave empty to use domain_name as zone lookup (only valid when domain_name is itself a root domain)."
   type        = string

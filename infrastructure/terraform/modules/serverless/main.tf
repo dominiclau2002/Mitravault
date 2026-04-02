@@ -659,6 +659,7 @@ resource "aws_lambda_function" "audit_query" {
       ENVIRONMENT         = var.environment
       DYNAMODB_TABLE_LOGS = var.dynamodb_table_logs_name
       CLIENT_SERVICE_URL  = var.client_service_url
+      USER_SERVICE_URL     = var.user_service_url
       COGNITO_AUDIENCE    = var.cognito_app_client_id
       COGNITO_ISSUER_URI  = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}"
       COGNITO_JWKS_URI    = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}/.well-known/jwks.json"

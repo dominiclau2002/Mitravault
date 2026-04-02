@@ -257,6 +257,7 @@ module "serverless" {
 
   # Transaction Query Lambda  -  client service URL for the /agent route
   client_service_url = var.client_service_url
+  user_service_url   = var.user_service_url
 }
 
 

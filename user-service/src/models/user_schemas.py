@@ -71,6 +71,7 @@ class UserResponse(BaseModel):
     createdAt: str
     updatedAt: str
     tempPassword: Optional[str] = None
+    createdByUserId: Optional[str] = None
 
     @classmethod
     def from_user(cls, user: User) -> "UserResponse":
@@ -84,7 +85,13 @@ class UserResponse(BaseModel):
             status=user.status,
             createdAt=user.createdAt,
             updatedAt=user.updatedAt,
+            createdByUserId=user.createdByUserId,
         )
+
+
+class ManagedAgentIdsResponse(BaseModel):
+    """GET /api/users/managed-agent-ids — agents created by the calling ADMIN."""
+    agentIds: list[str]
 
 
 class TokenClaims(BaseModel):

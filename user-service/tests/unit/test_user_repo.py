@@ -67,3 +67,52 @@ def test_delete_existing(dynamodb_table: None) -> None:
 def test_delete_nonexistent(dynamodb_table: None) -> None:
     result = user_repo.delete("ghost")
     assert result is False
+
+
+def test_list_agent_ids_created_by(dynamodb_table: None) -> None:
+    now = datetime.now(timezone.utc).isoformat()
+    ttl = int((datetime.now(timezone.utc) + timedelta(days=730)).timestamp())
+    admin_id = "admin-1"
+    user_repo.create(
+        User(
+            userId=admin_id,
+            email="adm@example.com",
+            firstName="A",
+            lastName="D",
+            role=UserRole.ADMIN,
+            status=UserStatus.ACTIVE,
+            createdAt=now,
+            updatedAt=now,
+            ttl=ttl,
+        )
+    )
+    user_repo.create(
+        User(
+            userId="ag1",
+            email="a1@example.com",
+            firstName="A",
+            lastName="G",
+            role=UserRole.AGENT,
+            status=UserStatus.ACTIVE,
+            createdAt=now,
+            updatedAt=now,
+            ttl=ttl,
+            createdByUserId=admin_id,
+        )
+    )
+    user_repo.create(
+        User(
+            userId="ag2",
+            email="a2@example.com",
+            firstName="B",
+            lastName="G",
+            role=UserRole.AGENT,
+            status=UserStatus.ACTIVE,
+            createdAt=now,
+            updatedAt=now,
+            ttl=ttl,
+            createdByUserId="other-admin",
+        )
+    )
+    ids = user_repo.list_agent_ids_created_by(admin_id)
+    assert set(ids) == {"ag1"}

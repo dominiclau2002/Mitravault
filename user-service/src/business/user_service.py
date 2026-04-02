@@ -17,6 +17,7 @@ from src.models.user_schemas import (
     UpdateUserRequest,
     ChangeRoleRequest,
     UserResponse,
+    ManagedAgentIdsResponse,
     TokenClaims,
 )
 from src.repository import user_repo
@@ -218,6 +219,7 @@ def create_user(body: CreateUserRequest, caller: TokenClaims) -> UserResponse:
         createdAt=now,
         updatedAt=now,
         ttl=_ttl(),
+        createdByUserId=caller.userId,
     )
     user_repo.create(user)
     response = UserResponse.from_user(user)
@@ -235,6 +237,13 @@ def get_user(user_id: str, caller: TokenClaims) -> UserResponse:
         raise HTTPException(status_code=403, detail="Insufficient permissions")
 
     return UserResponse.from_user(user)
+
+
+def list_managed_agent_ids(caller: TokenClaims) -> ManagedAgentIdsResponse:
+    _log.info("list_managed_agent_ids caller=%s", caller.userId)
+    _require_roles(caller, UserRole.ADMIN)
+    ids = user_repo.list_agent_ids_created_by(caller.userId)
+    return ManagedAgentIdsResponse(agentIds=ids)
 
 
 def list_users(caller: TokenClaims) -> list[UserResponse]:

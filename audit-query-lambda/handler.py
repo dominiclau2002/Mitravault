@@ -9,7 +9,9 @@ Endpoints:
 Auth:
   - Requires Authorization: Bearer <Cognito access token>
   - RBAC by Cognito groups: ROOT_ADMIN / ADMIN / AGENT
-  - AGENT scope is restricted to their assigned clients (resolved via client-service)
+  - ROOT_ADMIN: global recent (AllIndex).
+  - ADMIN: recent logs merged from AgentIndex for agents created by that admin (user-service).
+  - AGENT: scope restricted to assigned clients (resolved via client-service).
 """
 
 from __future__ import annotations
@@ -152,6 +154,44 @@ def _client_service_url() -> str:
     return _get_env("CLIENT_SERVICE_URL")
 
 
+def _user_service_base_url() -> str:
+    """Base URL for user-service (scheme + host, no path), e.g. https://crm.example.com"""
+    raw = os.environ.get("USER_SERVICE_URL", "").strip()
+    if not raw:
+        raise KeyError("USER_SERVICE_URL")
+    return raw.rstrip("/")
+
+
+def _fetch_managed_agent_ids(bearer_token: str) -> list[str]:
+    """ADMIN-only: Cognito subs of agents created by this admin (user-service)."""
+    base = _user_service_base_url()
+    url = f"{base}/api/users/managed-agent-ids"
+    resp = requests.get(
+        url,
+        headers={"Accept": "application/json", "Authorization": f"Bearer {bearer_token}"},
+        timeout=5,
+    )
+    if resp.status_code == 401:
+        raise PermissionError("Invalid authentication token")
+    if resp.status_code == 403:
+        raise PermissionError("Role not permitted")
+    if resp.status_code != 200:
+        logger.warning(
+            "user-service managed-agent-ids failed status=%s body=%s",
+            resp.status_code,
+            resp.text[:200],
+        )
+        raise RuntimeError("Failed to resolve managed agents")
+
+    payload = resp.json()
+    if not isinstance(payload, dict):
+        return []
+    raw_ids = payload.get("agentIds")
+    if not isinstance(raw_ids, list):
+        return []
+    return [str(x).strip() for x in raw_ids if str(x).strip()]
+
+
 def _resolve_agent_client_ids(agent_id: str, bearer_token: str) -> list[str]:
     # Mirrors transaction-service AgentClientLookupService strategy: call client-service GET /api/v1/clients
     # and parse clientId list from response; client-service already enforces AGENT ownership.
@@ -241,12 +281,12 @@ def _query_client_activity(table: Any, client_id: str, limit: int) -> list[dict[
     return [_map_log_item_to_ui_row(it, entity_type="CLIENT") for it in items]
 
 
-def _query_admin_recent(table: Any, limit: int) -> list[dict[str, Any]]:
+def _query_agent_activity(table: Any, agent_id: str, limit: int) -> list[dict[str, Any]]:
     from boto3.dynamodb.conditions import Key
 
     resp = table.query(
-        IndexName="AllIndex",
-        KeyConditionExpression=Key("scope_pk").eq("ALL"),
+        IndexName="AgentIndex",
+        KeyConditionExpression=Key("agent_id").eq(str(agent_id)),
         ScanIndexForward=False,
         Limit=limit,
     )
@@ -254,12 +294,12 @@ def _query_admin_recent(table: Any, limit: int) -> list[dict[str, Any]]:
     return [_map_log_item_to_ui_row(it, entity_type="AGENT") for it in items]
 
 
-def _query_admin_scoped_recent(table: Any, admin_id: str, limit: int) -> list[dict[str, Any]]:
+def _query_admin_recent(table: Any, limit: int) -> list[dict[str, Any]]:
     from boto3.dynamodb.conditions import Key
 
     resp = table.query(
-        IndexName="AdminIndex",
-        KeyConditionExpression=Key("admin_id").eq(str(admin_id)),
+        IndexName="AllIndex",
+        KeyConditionExpression=Key("scope_pk").eq("ALL"),
         ScanIndexForward=False,
         Limit=limit,
     )
@@ -295,25 +335,17 @@ def _query_admin_recent_scan_fallback(table: Any, limit: int) -> list[dict[str, 
     return rows[:limit]
 
 
-def _query_visible_clients_recent(table: Any, client_ids: list[str], limit: int) -> list[dict[str, Any]]:
-    if not client_ids:
-        return []
+def _row_timestamp_sort_key(row: dict[str, Any]) -> float:
+    ts = row.get("timestamp") or ""
+    try:
+        return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return 0.0
 
-    # Query top N per client then k-way merge by datetime desc.
-    per_client_fetch = min(max(limit, 20), 50)
-    buckets: list[list[dict[str, Any]]] = [_query_client_activity(table, cid, per_client_fetch) for cid in client_ids]
 
-    # Parse timestamps to comparable values; Dynamo uses ISO8601 strings.
-    def sort_key(row: dict[str, Any]) -> float:
-        ts = row.get("timestamp") or ""
-        try:
-            return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
-        except Exception:
-            return 0.0
-
+def _merge_recent_row_buckets(buckets: list[list[dict[str, Any]]], limit: int) -> list[dict[str, Any]]:
     idx = [0] * len(buckets)
     merged: list[dict[str, Any]] = []
-
     while len(merged) < limit:
         best_i = -1
         best_t = -1.0
@@ -321,7 +353,7 @@ def _query_visible_clients_recent(table: Any, client_ids: list[str], limit: int)
             j = idx[i]
             if j >= len(bucket):
                 continue
-            t = sort_key(bucket[j])
+            t = _row_timestamp_sort_key(bucket[j])
             if t > best_t:
                 best_t = t
                 best_i = i
@@ -329,8 +361,28 @@ def _query_visible_clients_recent(table: Any, client_ids: list[str], limit: int)
             break
         merged.append(buckets[best_i][idx[best_i]])
         idx[best_i] += 1
-
     return merged
+
+
+def _query_visible_clients_recent(table: Any, client_ids: list[str], limit: int) -> list[dict[str, Any]]:
+    if not client_ids:
+        return []
+
+    per_client_fetch = min(max(limit, 20), 50)
+    buckets: list[list[dict[str, Any]]] = [
+        _query_client_activity(table, cid, per_client_fetch) for cid in client_ids
+    ]
+    return _merge_recent_row_buckets(buckets, limit)
+
+
+def _query_managed_agents_recent(table: Any, agent_ids: list[str], limit: int) -> list[dict[str, Any]]:
+    if not agent_ids:
+        return []
+    per_agent_fetch = min(max(limit, 20), 50)
+    buckets: list[list[dict[str, Any]]] = [
+        _query_agent_activity(table, aid, per_agent_fetch) for aid in agent_ids
+    ]
+    return _merge_recent_row_buckets(buckets, limit)
 
 
 def _handle_recent(event: dict[str, Any]) -> dict[str, Any]:
@@ -348,16 +400,16 @@ def _handle_recent(event: dict[str, Any]) -> dict[str, Any]:
         if not items and _truthy_env("ALLOW_ADMIN_SCAN_FALLBACK", default="true"):
             items = _query_admin_recent_scan_fallback(table, limit=limit)
     elif role == "ADMIN":
-        # Admin dashboard: show recent activity across agents/clients.
-        #
-        # Note: the DynamoDB table schema in this project provides GSIs:
-        # - AllIndex (scope_pk, datetime)
-        # - ClientIndex (client_id, datetime)
-        # - AgentIndex (agent_id, datetime)
-        # There is no AdminIndex/admin_id attribute to query.
-        items = _query_admin_recent(table, limit=limit)
-        if not items and _truthy_env("ALLOW_ADMIN_SCAN_FALLBACK", default="true"):
-            items = _query_admin_recent_scan_fallback(table, limit=limit)
+        # Scoped to agents this admin created (user-service); merge AgentIndex per agent.
+        try:
+            agent_ids = _fetch_managed_agent_ids(token)
+        except KeyError:
+            logger.error("USER_SERVICE_URL is not set — cannot scope ADMIN recent logs")
+            return _json(503, {"message": "USER_SERVICE_URL not configured"})
+        except RuntimeError as exc:
+            logger.warning("managed-agent-ids resolution failed: %s", exc)
+            return _json(502, {"message": str(exc) or "Upstream user-service error"})
+        items = _query_managed_agents_recent(table, agent_ids=agent_ids, limit=limit)
     else:
         client_ids = _resolve_agent_client_ids(agent_id, token)
         items = _query_visible_clients_recent(table, client_ids=client_ids, limit=limit)

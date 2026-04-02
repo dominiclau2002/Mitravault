@@ -44,6 +44,31 @@ def test_create_admin_as_root_admin(dynamodb_table: None) -> None:
     body = CreateUserRequest(email="admin@example.com", firstName="A", lastName="B", role=UserRole.ADMIN)
     resp = user_service.create_user(body, caller)
     assert resp.role == UserRole.ADMIN
+    stored = user_repo.get_by_id(resp.userId)
+    assert stored is not None
+    assert stored.createdByUserId == caller.userId
+
+
+def test_list_managed_agent_ids_scoped_to_creator(dynamodb_table: None) -> None:
+    admin_a = _caller(UserRole.ADMIN, user_id="admin-a")
+    admin_b = _caller(UserRole.ADMIN, user_id="admin-b")
+    r1 = user_service.create_user(
+        CreateUserRequest(email="a1@example.com", firstName="A", lastName="One", role=UserRole.AGENT),
+        admin_a,
+    )
+    r2 = user_service.create_user(
+        CreateUserRequest(email="b1@example.com", firstName="B", lastName="Two", role=UserRole.AGENT),
+        admin_b,
+    )
+    out_a = user_service.list_managed_agent_ids(admin_a)
+    assert r1.userId in out_a.agentIds
+    assert r2.userId not in out_a.agentIds
+
+
+def test_list_managed_agent_ids_forbidden_for_root(dynamodb_table: None) -> None:
+    with pytest.raises(HTTPException) as exc:
+        user_service.list_managed_agent_ids(_caller(UserRole.ROOT_ADMIN))
+    assert exc.value.status_code == 403
 
 
 def test_create_agent_as_admin(dynamodb_table: None) -> None:
@@ -51,6 +76,9 @@ def test_create_agent_as_admin(dynamodb_table: None) -> None:
     body = CreateUserRequest(email="agent@example.com", firstName="X", lastName="Y", role=UserRole.AGENT)
     resp = user_service.create_user(body, caller)
     assert resp.role == UserRole.AGENT
+    stored = user_repo.get_by_id(resp.userId)
+    assert stored is not None
+    assert stored.createdByUserId == caller.userId
 
 
 def test_create_admin_as_admin_forbidden(dynamodb_table: None) -> None:

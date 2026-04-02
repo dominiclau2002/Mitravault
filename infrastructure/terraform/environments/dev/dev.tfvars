@@ -85,3 +85,4 @@ enable_autoscaling           = false
 cloudfront_distribution_id   = "E2CWYBEKUPESMA"
 cors_allowed_origins         = "https://crm.itsag1t2.com"
 client_service_url           = "https://crm.itsag1t2.com/api/v1/clients"
+user_service_url             = "https://crm.itsag1t2.com"

@@ -272,3 +272,9 @@ variable "client_service_url" {
   type        = string
   default     = ""
 }
+
+variable "user_service_url" {
+  description = "Origin URL for user-service (scheme + host), e.g. https://crm.example.com. Audit Query Lambda appends /api/users/managed-agent-ids. Leave empty if not using scoped ADMIN logs yet."
+  type        = string
+  default     = ""
+}
