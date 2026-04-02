@@ -19,6 +19,12 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/scrooge_bank}
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:}
+    hikari:
+      connection-test-query: SELECT 1
+      keepalive-time: 30000
+      max-lifetime: 60000
+      connection-timeout: 10000
+      validation-timeout: 5000
   jpa:
     open-in-view: false
     hibernate:
