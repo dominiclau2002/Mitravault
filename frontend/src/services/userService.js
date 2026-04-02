@@ -73,7 +73,7 @@ export const listUsers = async ({ search = '', status = 'all', role = 'all' } = 
     return { items: filtered, total: filtered.length };
   }
 
-  const data = await apiRequest('/api/users');
+  const data = await apiRequest('/api/v1/users');
   const normalizedUsers = Array.isArray(data) ? data.map(mapApiUserToUi) : [];
   const filtered = filterUsers(normalizedUsers, { search, status, role });
   return { items: filtered, total: filtered.length };
@@ -105,7 +105,7 @@ export const getRecentUserActivities = async ({ limit = 100 } = {}) => {
     return { items: activities, total: activities.length };
   }
 
-  const response = await apiRequest(`/api/logs/recent?limit=${encodeURIComponent(limit)}`);
+  const response = await apiRequest(`/api/v1/logs/recent?limit=${encodeURIComponent(limit)}`);
   return {
     items: Array.isArray(response?.items) ? response.items : [],
     total: Number.isFinite(response?.total) ? response.total : (Array.isArray(response?.items) ? response.items.length : 0),
@@ -127,7 +127,7 @@ export const getUserSummary = async () => {
   }
 
   try {
-    const users = await apiRequest('/api/users');
+    const users = await apiRequest('/api/v1/users');
     const mappedUsers = Array.isArray(users) ? users.map(mapApiUserToUi) : [];
 
     return {
@@ -200,7 +200,7 @@ export const createUser = async ({ firstName, lastName, email, role }) => {
     return sanitizeUser(user);
   }
 
-  const data = await apiRequest('/api/users', {
+  const data = await apiRequest('/api/v1/users', {
     method: 'POST',
     body: {
       firstName,
@@ -268,20 +268,20 @@ export const updateUser = async (id, payload, callerRole) => {
   }
 
   if (Object.keys(updates).length > 0) {
-    await apiRequest(`/api/users/${id}`, {
+    await apiRequest(`/api/v1/users/${id}`, {
       method: 'PUT',
       body: updates,
     });
   }
 
   if (payload.role && callerRole === ROLES.ROOT) {
-    await apiRequest(`/api/users/${id}/role`, {
+    await apiRequest(`/api/v1/users/${id}/role`, {
       method: 'PUT',
       body: { role: UI_TO_API_ROLE[payload.role] },
     });
   }
 
-  const updated = await apiRequest(`/api/users/${id}`);
+  const updated = await apiRequest(`/api/v1/users/${id}`);
   return mapApiUserToUi(updated);
 };
 
@@ -304,7 +304,7 @@ export const disableUser = async (id) => {
     return sanitizeUser(user);
   }
 
-  const data = await apiRequest(`/api/users/${id}/disable`, {
+  const data = await apiRequest(`/api/v1/users/${id}/disable`, {
     method: 'PUT',
   });
 
@@ -326,7 +326,7 @@ export const enableUser = async (id) => {
     return sanitizeUser(user);
   }
 
-  const data = await apiRequest(`/api/users/${id}/enable`, {
+  const data = await apiRequest(`/api/v1/users/${id}/enable`, {
     method: 'PUT',
   });
 
@@ -351,7 +351,7 @@ export const deleteUser = async (id) => {
     return;
   }
 
-  await apiRequest(`/api/users/${id}`, { method: 'DELETE' });
+  await apiRequest(`/api/v1/users/${id}`, { method: 'DELETE' });
 };
 
 export const resetPassword = async (id, newPassword) => {
@@ -375,6 +375,6 @@ export const resetPassword = async (id, newPassword) => {
   }
 
   // Cognito mode: triggers AdminResetUserPassword — Cognito sends a reset email to the user.
-  await apiRequest(`/api/users/${id}/reset-password`, { method: 'POST' });
+  await apiRequest(`/api/v1/users/${id}/reset-password`, { method: 'POST' });
   return { message: 'Password reset email sent.' };
 };

@@ -3,8 +3,8 @@
 ALB-facing Lambda that exposes read APIs for the audit log stored in DynamoDB.
 
 Endpoints:
-  GET /api/logs/recent?limit=20
-  GET /api/clients/{clientId}/activity?limit=50
+  GET /api/v1/logs/recent?limit=20
+  GET /api/v1/clients/{clientId}/activity?limit=50
 
 Auth:
   - Requires Authorization: Bearer <Cognito access token>
@@ -165,7 +165,7 @@ def _user_service_base_url() -> str:
 def _fetch_managed_agent_ids(bearer_token: str) -> list[str]:
     """ADMIN-only: Cognito subs of agents created by this admin (user-service)."""
     base = _user_service_base_url()
-    url = f"{base}/api/users/managed-agent-ids"
+    url = f"{base}/api/v1/users/managed-agent-ids"
     resp = requests.get(
         url,
         headers={"Accept": "application/json", "Authorization": f"Bearer {bearer_token}"},
@@ -429,10 +429,10 @@ def _handle_client_activity(event: dict[str, Any]) -> dict[str, Any]:
 
     # ALB event provides pathParameters only if configured; for wildcard we parse from path.
     path = (event.get("path") or "").strip()
-    # /api/clients/{clientId}/activity
+    # /api/v1/clients/{clientId}/activity
     parts = [p for p in path.split("/") if p]
     try:
-        client_id = parts[2]  # ["api","clients","{id}","activity"]
+        client_id = parts[3]  # ["api","v1","clients","{id}","activity"]
     except Exception:
         return _json(400, {"message": "Invalid client activity path"})
 
@@ -455,10 +455,10 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         if method != "GET":
             return _json(405, {"message": "Method not allowed"})
 
-        if path in ("/api/logs/recent", "/api/logs/recent/"):
+        if path in ("/api/v1/logs/recent", "/api/v1/logs/recent/"):
             return _handle_recent(event)
 
-        if path.endswith("/activity") and path.startswith("/api/clients/"):
+        if path.endswith("/activity") and path.startswith("/api/v1/clients/"):
             return _handle_client_activity(event)
 
         return _json(404, {"message": "Not found"})

@@ -59,7 +59,7 @@ public class GdprService {
     }
 
     private void deleteAccounts(String clientId, String jwtToken) {
-        String url = gdprProperties.getAccountServiceUrl() + "/api/accounts/client/" + clientId;
+        String url = gdprProperties.getAccountServiceUrl() + "/api/v1/accounts/client/" + clientId;
         try {
             restTemplate.exchange(url, HttpMethod.DELETE, bearerEntity(jwtToken), Void.class);
             log.info("GDPR: deleted accounts for clientId={}", clientId);
@@ -77,7 +77,7 @@ public class GdprService {
     }
 
     private void deleteTransactions(String clientId, String jwtToken) {
-        String url = gdprProperties.getTransactionServiceUrl() + "/api/transactions/client/" + clientId;
+        String url = gdprProperties.getTransactionServiceUrl() + "/api/v1/transactions/client/" + clientId;
         try {
             restTemplate.exchange(url, HttpMethod.DELETE, bearerEntity(jwtToken), Void.class);
             log.info("GDPR: deleted transactions for clientId={}", clientId);
@@ -134,9 +134,9 @@ public class GdprService {
 
             String profileJson  = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(toProfileMap(client));
             String accountsJson = fetchJson(gdprProperties.getAccountServiceUrl()
-                    + "/api/accounts/" + clientIdStr, jwtToken);
+                    + "/api/v1/accounts/" + clientIdStr, jwtToken);
             String transactionsJson = fetchJson(gdprProperties.getTransactionServiceUrl()
-                    + "/api/transactions?clientId=" + clientIdStr, jwtToken);
+                    + "/api/v1/transactions?clientId=" + clientIdStr, jwtToken);
             String transactionsCsv = jsonArrayToCsv(transactionsJson);
 
             ByteArrayOutputStream baos = new ByteArrayOutputStream();

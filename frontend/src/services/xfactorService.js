@@ -11,5 +11,5 @@ export const getXfactorConfig = async () => {
     };
   }
 
-  return apiRequest('/api/xfactor/config');
+  return apiRequest('/api/v1/xfactor/config');
 };

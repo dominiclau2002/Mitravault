@@ -2,6 +2,7 @@ package com.scrooge.transaction.dto;
 
 import com.scrooge.transaction.model.Transaction.TransactionStatus;
 import com.scrooge.transaction.model.Transaction.TransactionType;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -13,18 +14,21 @@ import java.time.LocalDate;
 
 public class FraudReviewDto {
 
-    /**
-     * Request body for POST /api/fraud/{id}/resolve
-     */
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
+    @Schema(description = "Request body for resolving a flagged transaction")
     public static class ResolveRequest {
 
         @NotNull(message = "action is required (APPROVE, BLOCK, or SMS_NOTIFY)")
+        @Schema(
+            description = "Agent decision: APPROVE clears the flag, BLOCK rejects the transaction, SMS_NOTIFY alerts the client",
+            example = "APPROVE",
+            requiredMode = Schema.RequiredMode.REQUIRED
+        )
         private ResolutionAction action;
 
-        /** Optional agent note logged alongside the decision. */
+        @Schema(description = "Optional agent note logged alongside the decision", example = "Verified with client directly")
         private String note;
 
         public enum ResolutionAction {
@@ -34,25 +38,46 @@ public class FraudReviewDto {
         }
     }
 
-    /**
-     * Response for each pending transaction returned by GET /api/fraud/pending
-     */
     @Data
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
+    @Schema(description = "A transaction awaiting agent fraud review")
     public static class PendingResponse {
+        @Schema(description = "Transaction ID (UUID)", example = "a1b2c3d4-e5f6-7890-abcd-ef1234567890")
         private String          id;
+
+        @Schema(description = "Bank client ID", example = "client-123")
         private String          clientId;
+
+        @Schema(description = "CRM agent ID", example = "agent-789")
         private String          agentId;
+
+        @Schema(description = "D = Deposit, W = Withdrawal", example = "W")
         private TransactionType type;
+
+        @Schema(description = "Transaction amount", example = "9500.00")
         private BigDecimal      amount;
+
+        @Schema(description = "Transaction date (ISO 8601)", example = "2025-03-15")
         private LocalDate       date;
+
+        @Schema(description = "Transaction status — will be PENDING_REVIEW for items in this list", example = "PENDING_REVIEW")
         private TransactionStatus status;
+
+        @Schema(description = "ISO 3166-1 alpha-2 country code", example = "US")
         private String          country;
+
+        @Schema(description = "Creation timestamp (epoch milliseconds)", example = "1741996800000")
         private Long            createdAt;
+
+        @Schema(description = "Fraud risk score 0–100", example = "87")
         private Integer         riskScore;
-        private String          riskLevel;     // LOW / MEDIUM / HIGH
-        private String          triggeredSignals; // comma-separated e.g. "Z_SCORE,VELOCITY"
+
+        @Schema(description = "Human-readable risk level: LOW, MEDIUM, or HIGH", example = "HIGH")
+        private String          riskLevel;
+
+        @Schema(description = "Comma-separated anomaly signals that fired", example = "Z_SCORE,VELOCITY")
+        private String          triggeredSignals;
     }
 }

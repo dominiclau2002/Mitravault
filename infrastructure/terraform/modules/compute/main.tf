@@ -6,7 +6,7 @@
 #
 # Architecture: Single shared ECS cluster, two services (Account + Client),
 # each running primary (AZ-1a) and secondary (AZ-1b) tasks behind one ALB.
-# Path-based routing: /api/accounts/* → Account Service, /api/v1/clients/* → Client, /api/users/* → User Lambda.
+# Path-based routing: /api/v1/accounts/* → Account Service, /api/v1/clients/* → Client, /api/users/* → User Lambda.
 # =============================================================================
 
 
@@ -378,7 +378,7 @@ resource "aws_lb_listener" "https" {
 # Any path not matching either rule falls through to the listener default (404).
 # =============================================================================
 
-# Route /api/accounts and /api/accounts/* to Account Service (POST create uses exact /api/accounts)
+# Route /api/v1/accounts and /api/v1/accounts/* to Account Service (POST create uses exact /api/v1/accounts)
 # HTTP listener rule
 # (renamed from aws_lb_listener_rule.account; requires terraform state mv before apply)
 resource "aws_lb_listener_rule" "account_http" {
@@ -387,7 +387,7 @@ resource "aws_lb_listener_rule" "account_http" {
 
   condition {
     path_pattern {
-      values = ["/api/accounts", "/api/accounts/*"]
+      values = ["/api/v1/accounts", "/api/v1/accounts/*"]
     }
   }
 
@@ -402,7 +402,7 @@ resource "aws_lb_listener_rule" "account_http" {
   }
 }
 
-# Route /api/accounts and /api/accounts/* to Account Service — HTTPS listener (when domain configured)
+# Route /api/v1/accounts and /api/v1/accounts/* to Account Service — HTTPS listener (when domain configured)
 resource "aws_lb_listener_rule" "account_https" {
   count        = var.domain_name != "" ? 1 : 0
   listener_arn = aws_lb_listener.https[0].arn
@@ -410,7 +410,7 @@ resource "aws_lb_listener_rule" "account_https" {
 
   condition {
     path_pattern {
-      values = ["/api/accounts", "/api/accounts/*"]
+      values = ["/api/v1/accounts", "/api/v1/accounts/*"]
     }
   }
 
@@ -612,7 +612,7 @@ resource "aws_lb_listener_rule" "user_http" {
 
   condition {
     path_pattern {
-      values = ["/api/users", "/api/users/*"]
+      values = ["/api/v1/users", "/api/v1/users/*"]
     }
   }
 
@@ -635,7 +635,7 @@ resource "aws_lb_listener_rule" "user_https" {
 
   condition {
     path_pattern {
-      values = ["/api/users", "/api/users/*"]
+      values = ["/api/v1/users", "/api/v1/users/*"]
     }
   }
 
@@ -745,7 +745,7 @@ resource "aws_lambda_permission" "alb_invoke_transaction_query" {
   source_arn    = aws_lb_target_group.transaction_query_lambda.arn
 }
 
-# Lambda target group for Audit Query Lambda  -  handles /api/logs/* and /api/clients/*/activity
+# Lambda target group for Audit Query Lambda  -  handles /api/v1/logs/* and /api/v1/clients/*/activity
 resource "aws_lb_target_group" "audit_query_lambda" {
   name        = "${var.project_name}-${var.environment}-tg-log"
   target_type = "lambda"
@@ -777,7 +777,7 @@ resource "aws_lb_listener_rule" "transaction_http" {
 
   condition {
     path_pattern {
-      values = ["/api/transactions", "/api/transactions/*"]
+      values = ["/api/v1/transactions", "/api/v1/transactions/*"]
     }
   }
 
@@ -800,7 +800,7 @@ resource "aws_lb_listener_rule" "transaction_https" {
 
   condition {
     path_pattern {
-      values = ["/api/transactions", "/api/transactions/*"]
+      values = ["/api/v1/transactions", "/api/v1/transactions/*"]
     }
   }
 
@@ -821,7 +821,7 @@ resource "aws_lb_listener_rule" "audit_logs_http" {
 
   condition {
     path_pattern {
-      values = ["/api/logs", "/api/logs/*"]
+      values = ["/api/v1/logs", "/api/v1/logs/*"]
     }
   }
 
@@ -842,7 +842,7 @@ resource "aws_lb_listener_rule" "audit_client_activity_http" {
 
   condition {
     path_pattern {
-      values = ["/api/clients/*/activity"]
+      values = ["/api/v1/clients/*/activity"]
     }
   }
 
@@ -864,7 +864,7 @@ resource "aws_lb_listener_rule" "audit_logs_https" {
 
   condition {
     path_pattern {
-      values = ["/api/logs", "/api/logs/*"]
+      values = ["/api/v1/logs", "/api/v1/logs/*"]
     }
   }
 
@@ -886,7 +886,7 @@ resource "aws_lb_listener_rule" "audit_client_activity_https" {
 
   condition {
     path_pattern {
-      values = ["/api/clients/*/activity"]
+      values = ["/api/v1/clients/*/activity"]
     }
   }
 

@@ -75,7 +75,7 @@ public class AccountControllerTest {
 
         when(accountService.createAccount(any(), any())).thenReturn(dto);
 
-        mockMvc.perform(post("/api/accounts")
+        mockMvc.perform(post("/api/v1/accounts")
             .contentType(MediaType.APPLICATION_JSON)
             .content(requestBody))
             .andExpect(status().isOk())
@@ -102,7 +102,7 @@ public class AccountControllerTest {
         }
         """;
 
-        mockMvc.perform(post("/api/accounts")
+        mockMvc.perform(post("/api/v1/accounts")
             .contentType(MediaType.APPLICATION_JSON)
             .content(requestBody))
             .andExpect(status().isBadRequest());
@@ -132,7 +132,7 @@ public class AccountControllerTest {
         when(accountService.deleteAccount(eq(accountID), any())).thenReturn(deletedAccount);
         
 
-        mockMvc.perform(delete("/api/accounts/{accountID}", accountID))
+        mockMvc.perform(delete("/api/v1/accounts/{accountID}", accountID))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.accountID").value(accountID))
             .andExpect(jsonPath("$.clientID").value(clientID))
@@ -152,7 +152,7 @@ public class AccountControllerTest {
 
         when(accountService.deleteAccount(eq(accountID), any())).thenThrow(NotFoundException.class);
 
-        mockMvc.perform(delete("/api/accounts/{accountID}", accountID))
+        mockMvc.perform(delete("/api/v1/accounts/{accountID}", accountID))
             .andExpect(status().isNotFound());
 
         verify(accountService, times(1)).deleteAccount(eq(accountID), any());

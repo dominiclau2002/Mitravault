@@ -20,6 +20,14 @@ transaction-service:
     clients-path: ${CLIENT_SERVICE_CLIENTS_PATH:/api/v1/clients}
     timeout-ms: ${CLIENT_SERVICE_TIMEOUT_MS:5000}
 
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+
 cesium:
   ion:
     enabled: ${CESIUM_ION_ENABLED:false}

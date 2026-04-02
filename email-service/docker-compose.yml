@@ -4,17 +4,19 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: scrooge-email-worker
+    volumes:
+      - ${HOME}/.aws:/home/app/.aws:ro
     environment:
-      AWS_ACCESS_KEY_ID: test
-      AWS_SECRET_ACCESS_KEY: test
-      AWS_REGION: ap-southeast-1
-      SQS_REGION: ap-southeast-1
-      SQS_ENDPOINT: http://host.docker.internal:4566
-      EMAIL_QUEUE_URL: http://localhost.localstack.cloud:4566/000000000000/email-notifications
-      EMAIL_QUEUE_NAME: email-notifications
-      SES_ENDPOINT: http://host.docker.internal:4566
-      SES_REGION: ap-southeast-1
-      EMAIL_FROM: noreply@scroogebank.com
-      POLL_WAIT_SECONDS: 10
-      POLL_MAX_MESSAGES: 10
+      AWS_PROFILE: ${AWS_PROFILE:-default}
+      AWS_REGION: ${AWS_REGION:-ap-southeast-1}
+      SQS_REGION: ${SQS_REGION:-ap-southeast-1}
+      SQS_ENDPOINT: ${SQS_ENDPOINT:-http://host.docker.internal:4566}
+      EMAIL_QUEUE_URL: ${EMAIL_QUEUE_URL:-http://localhost.localstack.cloud:4566/000000000000/email-notifications}
+      EMAIL_QUEUE_NAME: ${EMAIL_QUEUE_NAME:-email-notifications}
+      # Leave empty to send via real AWS SES. Set only for LocalStack testing.
+      SES_ENDPOINT: ${SES_ENDPOINT:-}
+      SES_REGION: ${SES_REGION:-ap-southeast-1}
+      EMAIL_FROM: ${EMAIL_FROM:-dominic.lau.2023@scis.smu.edu.sg}
+      POLL_WAIT_SECONDS: ${POLL_WAIT_SECONDS:-10}
+      POLL_MAX_MESSAGES: ${POLL_MAX_MESSAGES:-10}
     restart: unless-stopped

@@ -37,7 +37,7 @@ export const completeCognitoLogin = async ({ code, state }) => {
     // Fetch full profile from user-service so the UI has firstName/lastName.
     // The token is not yet in localStorage at this point, so we pass it manually.
     try {
-        const profile = await apiRequest(`/api/users/${result.user.id}`, {
+        const profile = await apiRequest(`/api/v1/users/${result.user.id}`, {
             skipAuth: true,
             headers: { Authorization: `Bearer ${result.token}` },
         });

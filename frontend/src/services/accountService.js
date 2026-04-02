@@ -5,7 +5,7 @@ import { apiRequest, createServiceError } from './apiClient';
 import { addLog, clone, mockState, nextId, simulateLatency } from './mockStore';
 import { ACCOUNT_STATUS_OPTIONS, ACCOUNT_TYPE_OPTIONS, CURRENCY_OPTIONS } from '../features/accounts/accountEnums';
 
-const ACCOUNT_API_BASE_PATH = '/api/accounts';
+const ACCOUNT_API_BASE_PATH = '/api/v1/accounts';
 const LEGACY_ACCOUNT_TYPE_TO_API = {
   CURRENT: 'CHECKING',
   FIXED_DEPOSIT: 'OTHER',

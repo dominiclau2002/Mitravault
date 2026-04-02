@@ -8,22 +8,22 @@ $FAILED = 0
 
 function Post-Transaction($clientId, [double]$amount, $country, $status) {
     $body = "{`"clientId`":`"$clientId`",`"type`":`"D`",`"amount`":$amount,`"date`":`"$DATE`",`"status`":`"$status`",`"country`":`"$country`"}"
-    $res  = Invoke-RestMethod -Uri "$BASE/api/transactions" -Method POST -ContentType "application/json" -Body $body
+    $res  = Invoke-RestMethod -Uri "$BASE/api/v1/transactions" -Method POST -ContentType "application/json" -Body $body
     return $res.id
 }
 
 function Flag-Transaction($txId, [int]$riskScore, $signals) {
     $body = "{`"riskScore`":$riskScore,`"signals`":`"$signals`"}"
-    Invoke-RestMethod -Uri "$BASE/api/fraud/$txId/flag" -Method POST -ContentType "application/json" -Body $body | Out-Null
+    Invoke-RestMethod -Uri "$BASE/api/v1/fraud/$txId/flag" -Method POST -ContentType "application/json" -Body $body | Out-Null
 }
 
 function Get-Pending() {
-    return Invoke-RestMethod -Uri "$BASE/api/fraud/pending" -Method GET
+    return Invoke-RestMethod -Uri "$BASE/api/v1/fraud/pending" -Method GET
 }
 
 function Resolve-Transaction($txId, $action) {
     $body = "{`"action`":`"$action`",`"note`":`"automated test`"}"
-    return Invoke-RestMethod -Uri "$BASE/api/fraud/$txId/resolve" -Method POST -ContentType "application/json" -Body $body
+    return Invoke-RestMethod -Uri "$BASE/api/v1/fraud/$txId/resolve" -Method POST -ContentType "application/json" -Body $body
 }
 
 function Find-ById($list, $id) {

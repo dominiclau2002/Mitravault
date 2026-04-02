@@ -19,7 +19,7 @@ import com.example.account.dto.AccountRequestDTO;
 import com.example.account.dto.AccountResponseDTO;
 
 @RestController
-@RequestMapping("/api/accounts")
+@RequestMapping("/api/v1/accounts")
 public class AccountController {
 
     private AccountService accountService;

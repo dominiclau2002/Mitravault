@@ -86,7 +86,7 @@ public class AccountIntegrationTest {
     }   
 
     // =========================================================================
-    // POST /api/accounts — Create Account
+    // POST /api/v1/accounts — Create Account
     // =========================================================================
 
     @Test
@@ -103,7 +103,7 @@ public class AccountIntegrationTest {
         HttpEntity<AccountRequestDTO> entity = new HttpEntity<>(request, headers);
 
         ResponseEntity<AccountResponseDTO> response =
-                restTemplate.postForEntity("/api/accounts", entity, AccountResponseDTO.class);
+                restTemplate.postForEntity("/api/v1/accounts", entity, AccountResponseDTO.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 
@@ -136,7 +136,7 @@ public class AccountIntegrationTest {
         HttpEntity<AccountRequestDTO> entity = new HttpEntity<>(request, headers);
 
         ResponseEntity<AccountResponseDTO> response =
-                restTemplate.postForEntity("/api/accounts", entity, AccountResponseDTO.class);
+                restTemplate.postForEntity("/api/v1/accounts", entity, AccountResponseDTO.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isNotNull();
@@ -158,7 +158,7 @@ public class AccountIntegrationTest {
         HttpEntity<AccountRequestDTO> entity = new HttpEntity<>(request, headers);
 
         ResponseEntity<AccountResponseDTO> response =
-                restTemplate.postForEntity("/api/accounts", entity, AccountResponseDTO.class);
+                restTemplate.postForEntity("/api/v1/accounts", entity, AccountResponseDTO.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isNotNull();
@@ -179,7 +179,7 @@ public class AccountIntegrationTest {
         HttpEntity<AccountRequestDTO> entity = new HttpEntity<>(request, headers);
 
         ResponseEntity<AccountResponseDTO> response =
-                restTemplate.postForEntity("/api/accounts", entity, AccountResponseDTO.class);
+                restTemplate.postForEntity("/api/v1/accounts", entity, AccountResponseDTO.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isNotNull();
@@ -187,7 +187,7 @@ public class AccountIntegrationTest {
     }
 
     // =========================================================================
-    // GET /api/accounts — Get All Accounts
+    // GET /api/v1/accounts — Get All Accounts
     // =========================================================================
 
     @Test
@@ -199,7 +199,7 @@ public class AccountIntegrationTest {
 
         HttpEntity<AccountRequestDTO> entity = new HttpEntity<>(headers);
         ResponseEntity<List<AccountResponseDTO>> response = restTemplate.exchange(
-                "/api/accounts",
+                "/api/v1/accounts",
                 HttpMethod.GET,
                 entity,
                 new ParameterizedTypeReference<List<AccountResponseDTO>>() {});
@@ -217,7 +217,7 @@ public class AccountIntegrationTest {
 
         HttpEntity<AccountRequestDTO> entity = new HttpEntity<>(headers);
         ResponseEntity<List<AccountResponseDTO>> response = restTemplate.exchange(
-                "/api/accounts",
+                "/api/v1/accounts",
                 HttpMethod.GET,
                 entity,
                 new ParameterizedTypeReference<List<AccountResponseDTO>>() {});
@@ -237,7 +237,7 @@ public class AccountIntegrationTest {
     }
 
     // =========================================================================
-    // GET /api/accounts/{clientID} — Get Accounts by Client ID
+    // GET /api/v1/accounts/{clientID} — Get Accounts by Client ID
     // =========================================================================
 
     @Test
@@ -249,7 +249,7 @@ public class AccountIntegrationTest {
 
         HttpEntity<AccountRequestDTO> entity = new HttpEntity<>(headers);
         ResponseEntity<List<AccountResponseDTO>> response = restTemplate.exchange(
-                "/api/accounts/" + TEST_CLIENT_ID,
+                "/api/v1/accounts/" + TEST_CLIENT_ID,
                 HttpMethod.GET,
                 entity,
                 new ParameterizedTypeReference<List<AccountResponseDTO>>() {});
@@ -275,12 +275,12 @@ public class AccountIntegrationTest {
 
         HttpEntity<AccountRequestDTO> postEntity = new HttpEntity<>(request, headers);
         // Create one account for the unique client
-        restTemplate.postForEntity("/api/accounts", postEntity, AccountResponseDTO.class);
+        restTemplate.postForEntity("/api/v1/accounts", postEntity, AccountResponseDTO.class);
 
         HttpEntity<AccountRequestDTO> getEntity = new HttpEntity<>(request, headers);
         // Query that specific client
         ResponseEntity<List<AccountResponseDTO>> response = restTemplate.exchange(
-                "/api/accounts/" + uniqueClientID,
+                "/api/v1/accounts/" + uniqueClientID,
                 HttpMethod.GET,
                 getEntity,
                 new ParameterizedTypeReference<List<AccountResponseDTO>>() {});
@@ -300,7 +300,7 @@ public class AccountIntegrationTest {
 
         HttpEntity<AccountRequestDTO> entity = new HttpEntity<>(headers);
         ResponseEntity<List<AccountResponseDTO>> response = restTemplate.exchange(
-                "/api/accounts/non-existent-client-xyz",
+                "/api/v1/accounts/non-existent-client-xyz",
                 HttpMethod.GET,
                 entity,
                 new ParameterizedTypeReference<List<AccountResponseDTO>>() {});
@@ -324,13 +324,13 @@ public class AccountIntegrationTest {
                     multiClientID, AccountType.SAVINGS, AccountStatus.ACTIVE,
                     100.0 * (i + 1), Currency.USD, i + 1);
             HttpEntity<AccountRequestDTO> entity = new HttpEntity<>(request, headers);
-            restTemplate.postForEntity("/api/accounts", entity, AccountResponseDTO.class);
+            restTemplate.postForEntity("/api/v1/accounts", entity, AccountResponseDTO.class);
         }
 
         HttpEntity<AccountRequestDTO> entity = new HttpEntity<>(headers);
 
         ResponseEntity<List<AccountResponseDTO>> response = restTemplate.exchange(
-                "/api/accounts/" + multiClientID,
+                "/api/v1/accounts/" + multiClientID,
                 HttpMethod.GET,
                 entity,
                 new ParameterizedTypeReference<List<AccountResponseDTO>>() {});
@@ -340,7 +340,7 @@ public class AccountIntegrationTest {
     }
 
     // =========================================================================
-    // DELETE /api/accounts/{accountID} — Delete Account
+    // DELETE /api/v1/accounts/{accountID} — Delete Account
     // =========================================================================
 
     @Test
@@ -355,7 +355,7 @@ public class AccountIntegrationTest {
         HttpEntity<AccountRequestDTO> entity = new HttpEntity<>(headers);
 
         ResponseEntity<AccountResponseDTO> response = restTemplate.exchange(
-                "/api/accounts/" + createdAccountID,
+                "/api/v1/accounts/" + createdAccountID,
                 HttpMethod.DELETE,
                 entity,
                 AccountResponseDTO.class);
@@ -381,7 +381,7 @@ public class AccountIntegrationTest {
 
         // Confirm the deleted account is absent from the client's account list
         ResponseEntity<List<AccountResponseDTO>> response = restTemplate.exchange(
-                "/api/accounts/" + TEST_CLIENT_ID,
+                "/api/v1/accounts/" + TEST_CLIENT_ID,
                 HttpMethod.GET,
                 entity,
                 new ParameterizedTypeReference<List<AccountResponseDTO>>() {});
@@ -409,21 +409,21 @@ public class AccountIntegrationTest {
 
         HttpEntity<AccountRequestDTO> postEntity = new HttpEntity<>(request, headers);
         ResponseEntity<AccountResponseDTO> createResponse =
-                restTemplate.postForEntity("/api/accounts", postEntity, AccountResponseDTO.class);
+                restTemplate.postForEntity("/api/v1/accounts", postEntity, AccountResponseDTO.class);
         assertThat(createResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
 
         String newAccountID = createResponse.getBody().getAccountID();
         HttpEntity<AccountRequestDTO> deleteEntity = new HttpEntity<>(headers);
         // Delete it
         restTemplate.exchange(
-                "/api/accounts/" + newAccountID,
+                "/api/v1/accounts/" + newAccountID,
                 HttpMethod.DELETE,
                 deleteEntity,
                 AccountResponseDTO.class);
 
         // Verify it's gone from the full list
         ResponseEntity<List<AccountResponseDTO>> allResponse = restTemplate.exchange(
-                "/api/accounts",
+                "/api/v1/accounts",
                 HttpMethod.GET,
                 deleteEntity,
                 new ParameterizedTypeReference<List<AccountResponseDTO>>() {});
@@ -450,7 +450,7 @@ public class AccountIntegrationTest {
         headers.setBearerAuth(jwtToken);
         HttpEntity<AccountRequestDTO> entity = new HttpEntity<>(request, headers);
         ResponseEntity<AccountResponseDTO> createResp =
-                restTemplate.postForEntity("/api/accounts", entity, AccountResponseDTO.class);
+                restTemplate.postForEntity("/api/v1/accounts", entity, AccountResponseDTO.class);
 
         assertThat(createResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         String accountID = createResp.getBody().getAccountID();
@@ -459,7 +459,7 @@ public class AccountIntegrationTest {
 
         // 2. Verify it appears in the client's list
         ResponseEntity<List<AccountResponseDTO>> listResp = restTemplate.exchange(
-                "/api/accounts/" + clientID,
+                "/api/v1/accounts/" + clientID,
                 HttpMethod.GET,
                 listEntity,
                 new ParameterizedTypeReference<List<AccountResponseDTO>>() {});
@@ -469,7 +469,7 @@ public class AccountIntegrationTest {
 
         // 3. Verify it appears in the global list
         ResponseEntity<List<AccountResponseDTO>> allResp = restTemplate.exchange(
-                "/api/accounts",
+                "/api/v1/accounts",
                 HttpMethod.GET,
                 listEntity,
                 new ParameterizedTypeReference<List<AccountResponseDTO>>() {});
@@ -479,7 +479,7 @@ public class AccountIntegrationTest {
 
         // 4. Delete
         ResponseEntity<AccountResponseDTO> deleteResp = restTemplate.exchange(
-                "/api/accounts/" + accountID,
+                "/api/v1/accounts/" + accountID,
                 HttpMethod.DELETE,
                 listEntity,
                 AccountResponseDTO.class);
@@ -487,7 +487,7 @@ public class AccountIntegrationTest {
 
         // 5. Confirm removal from client list
         ResponseEntity<List<AccountResponseDTO>> postDeleteResp = restTemplate.exchange(
-                "/api/accounts/" + clientID,
+                "/api/v1/accounts/" + clientID,
                 HttpMethod.GET,
                 listEntity,
                 new ParameterizedTypeReference<List<AccountResponseDTO>>() {});
@@ -508,7 +508,7 @@ public class AccountIntegrationTest {
         HttpEntity<AccountRequestDTO> entity = new HttpEntity<>(request, headers);
 
         ResponseEntity<AccountResponseDTO> response =
-                restTemplate.postForEntity("/api/accounts", entity, AccountResponseDTO.class);
+                restTemplate.postForEntity("/api/v1/accounts", entity, AccountResponseDTO.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody().getInitialDeposit()).isEqualTo(9_999_999.99);
