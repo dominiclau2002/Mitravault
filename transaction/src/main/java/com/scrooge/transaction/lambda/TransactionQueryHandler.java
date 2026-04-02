@@ -27,10 +27,10 @@ import java.util.*;
  *
  * <p>Routes:
  * <ul>
- *   <li>{@code GET /api/transactions?clientId=...}      — list transactions for a client</li>
- *   <li>{@code GET /api/transactions/agent}             — list transactions for the authenticated agent's clients</li>
- *   <li>{@code GET /api/transactions/global-view?...}   — aggregated flow data for the globe view</li>
- *   <li>{@code GET /api/transactions/{id}}              — fetch a single transaction</li>
+ *   <li>{@code GET /api/v1/transactions?clientId=...}      — list transactions for a client</li>
+ *   <li>{@code GET /api/v1/transactions/agent}             — list transactions for the authenticated agent's clients</li>
+ *   <li>{@code GET /api/v1/transactions/global-view?...}   — aggregated flow data for the globe view</li>
+ *   <li>{@code GET /api/v1/transactions/{id}}              — fetch a single transaction</li>
  * </ul>
  *
  * <p>Environment variables:
@@ -69,22 +69,22 @@ public class TransactionQueryHandler
             }
 
             // Must evaluate specific sub-paths before the generic /{id} catch-all
-            if (path.equals("/api/transactions/agent")) {
+            if (path.equals("/api/v1/transactions/agent")) {
                 return handleAgent(event);
             }
 
-            if (path.equals("/api/transactions/global-view")) {
+            if (path.equals("/api/v1/transactions/global-view")) {
                 return handleGlobalView(event);
             }
 
-            if (path.startsWith("/api/transactions/")) {
-                String id = path.substring("/api/transactions/".length());
+            if (path.startsWith("/api/v1/transactions/")) {
+                String id = path.substring("/api/v1/transactions/".length());
                 if (!id.isBlank()) {
                     return handleGetById(id);
                 }
             }
 
-            // GET /api/transactions?clientId=...
+            // GET /api/v1/transactions?clientId=...
             String clientId = queryParam(event, "clientId");
             if (clientId == null || clientId.isBlank()) {
                 return response(400, "{\"error\":\"clientId is required\"}");

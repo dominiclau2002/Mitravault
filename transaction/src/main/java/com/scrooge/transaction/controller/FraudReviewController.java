@@ -19,7 +19,7 @@ import java.util.Map;
 
 @Slf4j
 @RestController
-@RequestMapping("/api/fraud")
+@RequestMapping("/api/v1/fraud")
 @RequiredArgsConstructor
 @Tag(name = "Fraud Review", description = "Agent workflow for reviewing and resolving flagged transactions")
 public class FraudReviewController {

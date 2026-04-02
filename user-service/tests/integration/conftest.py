@@ -26,7 +26,7 @@ import requests as req_lib
 # ── Constants ─────────────────────────────────────────────────────────────────
 # Default to Docker service names so `docker-compose run --rm app pytest` works
 # out of the box.  Override via env vars when running tests from the host.
-API_BASE = os.environ.get("API_BASE", "http://app:8000")
+API_BASE = os.environ.get("API_BASE", "http://app:8000/api/v1")
 COGNITO_SIM = os.environ.get("COGNITO_SIM", "http://cognito-simulator:9999")
 
 # Fixed UUID seeded by scripts/seed_root_admin.py — must match ROOT_ADMIN_ID there

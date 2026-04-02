@@ -68,7 +68,7 @@ app.add_middleware(
 """
 
 @app.get(
-    "/api/users/health",
+    "/api/v1/users/health",
     tags=["health"],
     summary="Health check",
     response_model=dict,
@@ -78,7 +78,7 @@ def health_check():
 
 
 @app.post(
-    "/api/users",
+    "/api/v1/users",
     status_code=201,
     response_model=UserResponse,
     tags=["users"],
@@ -102,7 +102,7 @@ def create_user(
 
 
 @app.get(
-    "/api/users",
+    "/api/v1/users",
     response_model=list[UserResponse],
     tags=["users"],
     summary="List users",
@@ -120,7 +120,7 @@ def list_users(
 
 
 @app.get(
-    "/api/users/managed-agent-ids",
+    "/api/v1/users/managed-agent-ids",
     response_model=ManagedAgentIdsResponse,
     tags=["users"],
     summary="List agent IDs managed by the calling admin",
@@ -134,7 +134,7 @@ def list_managed_agent_ids(
 
 
 @app.get(
-    "/api/users/{user_id}",
+    "/api/v1/users/{user_id}",
     response_model=UserResponse,
     tags=["users"],
     summary="Get a user by ID",
@@ -153,7 +153,7 @@ def get_user(
 
 
 @app.put(
-    "/api/users/{user_id}",
+    "/api/v1/users/{user_id}",
     response_model=UserResponse,
     tags=["users"],
     summary="Update a user's name",
@@ -169,7 +169,7 @@ def update_user(
 
 
 @app.put(
-    "/api/users/{user_id}/role",
+    "/api/v1/users/{user_id}/role",
     response_model=UserResponse,
     tags=["users"],
     summary="Change a user's role",
@@ -185,7 +185,7 @@ def change_role(
 
 
 @app.put(
-    "/api/users/{user_id}/disable",
+    "/api/v1/users/{user_id}/disable",
     response_model=UserResponse,
     tags=["users"],
     summary="Disable a user",
@@ -204,7 +204,7 @@ def disable_user(
 
 
 @app.put(
-    "/api/users/{user_id}/enable",
+    "/api/v1/users/{user_id}/enable",
     response_model=UserResponse,
     tags=["users"],
     summary="Re-enable a disabled user",
@@ -219,7 +219,7 @@ def enable_user(
 
 
 @app.delete(
-    "/api/users/{user_id}",
+    "/api/v1/users/{user_id}",
     status_code=204,
     tags=["users"],
     summary="Delete a user",
@@ -234,7 +234,7 @@ def delete_user(
 
 
 @app.post(
-    "/api/users/{user_id}/reset-password",
+    "/api/v1/users/{user_id}/reset-password",
     status_code=204,
     tags=["users"],
     summary="Reset a user's password",

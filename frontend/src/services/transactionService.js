@@ -311,7 +311,7 @@ const fetchTransactionsByClientId = async (clientId) => {
   const params = new URLSearchParams({ clientId: resolvedClientId });
 
   try {
-    const response = await apiRequest(`/api/transactions?${params.toString()}`);
+    const response = await apiRequest(`/api/v1/transactions?${params.toString()}`);
     return Array.isArray(response) ? response : [];
   } catch (error) {
     if (isIgnorableLookupError(error)) {
@@ -322,7 +322,7 @@ const fetchTransactionsByClientId = async (clientId) => {
 };
 
 const fetchTransactionsForAuthenticatedAgent = async () => {
-  const response = await apiRequest('/api/transactions/agent');
+  const response = await apiRequest('/api/v1/transactions/agent');
   return Array.isArray(response) ? response : [];
 };
 
@@ -868,7 +868,7 @@ export const getTransactionGlobalView = async ({
 
   params.set('limit', String(normalizedLimit));
 
-  const response = await apiRequest(`/api/transactions/global-view?${params.toString()}`);
+  const response = await apiRequest(`/api/v1/transactions/global-view?${params.toString()}`);
   const normalizedResponse = normalizeGlobalViewResponse(response);
   const normalizedStatus = normalizeStatus(status);
   if (!normalizedStatus || normalizedStatus === 'ALL') {
@@ -885,7 +885,7 @@ export const getTransactionGlobalView = async ({
 };
 
 export const listPendingFraudReviews = async () => {
-  const response = await apiRequest('/api/fraud/pending');
+  const response = await apiRequest('/api/v1/fraud/pending');
   return Array.isArray(response) ? response : [];
 };
 
@@ -907,7 +907,7 @@ export const getTransactionById = async (transactionId, viewer) => {
     return normalizeTransaction(clone(transaction));
   }
 
-  const response = await apiRequest(`/api/transactions/${transactionId}`);
+  const response = await apiRequest(`/api/v1/transactions/${transactionId}`);
   return normalizeTransaction(response);
 };
 

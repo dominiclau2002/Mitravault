@@ -8,12 +8,16 @@ export default defineConfig({
     port: 5173,
     proxy: {
       // user-service user management endpoints
-      '/api/users': {
+      '/api/v1/users': {
         target: 'http://localhost:8000',
         changeOrigin: true,
       },
-      // client-service endpoints
-      '/api/transactions': {
+      // transaction service endpoints
+      '/api/v1/transactions': {
+        target: 'http://localhost:7000',
+        changeOrigin: true,
+      },
+      '/api/v1/fraud': {
         target: 'http://localhost:7000',
         changeOrigin: true,
       },

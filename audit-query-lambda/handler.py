@@ -165,7 +165,7 @@ def _user_service_base_url() -> str:
 def _fetch_managed_agent_ids(bearer_token: str) -> list[str]:
     """ADMIN-only: Cognito subs of agents created by this admin (user-service)."""
     base = _user_service_base_url()
-    url = f"{base}/api/users/managed-agent-ids"
+    url = f"{base}/api/v1/users/managed-agent-ids"
     resp = requests.get(
         url,
         headers={"Accept": "application/json", "Authorization": f"Bearer {bearer_token}"},

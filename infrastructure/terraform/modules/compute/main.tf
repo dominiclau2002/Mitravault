@@ -612,7 +612,7 @@ resource "aws_lb_listener_rule" "user_http" {
 
   condition {
     path_pattern {
-      values = ["/api/users", "/api/users/*"]
+      values = ["/api/v1/users", "/api/v1/users/*"]
     }
   }
 
@@ -635,7 +635,7 @@ resource "aws_lb_listener_rule" "user_https" {
 
   condition {
     path_pattern {
-      values = ["/api/users", "/api/users/*"]
+      values = ["/api/v1/users", "/api/v1/users/*"]
     }
   }
 
@@ -777,7 +777,7 @@ resource "aws_lb_listener_rule" "transaction_http" {
 
   condition {
     path_pattern {
-      values = ["/api/transactions", "/api/transactions/*"]
+      values = ["/api/v1/transactions", "/api/v1/transactions/*"]
     }
   }
 
@@ -800,7 +800,7 @@ resource "aws_lb_listener_rule" "transaction_https" {
 
   condition {
     path_pattern {
-      values = ["/api/transactions", "/api/transactions/*"]
+      values = ["/api/v1/transactions", "/api/v1/transactions/*"]
     }
   }
 
