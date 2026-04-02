@@ -84,7 +84,7 @@ class ClientListCacheCachingTest {
         clientListCache.removeClient("agent-4", 99L);
 
         Cache cache = cacheManager.getCache(ClientListCache.AGENT_CLIENT_LIST_CACHE);
-        Cache.ValueWrapper wrapper = cache.get("v1:agent-4");
+        Cache.ValueWrapper wrapper = cache.get(ClientListCache.keyForAgent("agent-4"));
         assertNull(wrapper);
     }
 

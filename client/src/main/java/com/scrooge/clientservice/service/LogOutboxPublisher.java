@@ -49,10 +49,12 @@ public class LogOutboxPublisher {
     public void publishPending() {
         String queueUrl = logProperties.getSqs().getQueueUrl();
         if (queueUrl == null || queueUrl.isBlank()) {
+            log.warn("Log outbox publishing skipped: queue URL is not configured");
             return;
         }
         SqsClient sqsClient = sqsClientProvider.getIfAvailable();
         if (sqsClient == null) {
+            log.warn("Log outbox publishing skipped: SQS client is unavailable");
             return;
         }
 

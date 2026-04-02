@@ -324,6 +324,18 @@ This document describes tests grouped by folder.
 | `sendFailureSchedulesRetry`   | SMTP failure increments retry count and schedules next attempt.      |
 | `maxRetriesMarksDeadLettered` | When retry threshold is reached, outbox row is marked dead-lettered. |
 
+### [`EmailNotificationPublisherTest`](java/com/scrooge/clientservice/unit/service/EmailNotificationPublisherTest.java)
+
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/EmailNotificationPublisherTest.java`](java/com/scrooge/clientservice/unit/service/EmailNotificationPublisherTest.java)
+- **Purpose:** Verifies SQS email publisher failure propagation so outbox retry/dead-letter logic can handle send failures.
+
+| Test                         | Description                                                                 |
+| ---------------------------- | --------------------------------------------------------------------------- |
+| `blankQueueUrlIsNoOp`        | Blank queue URL skips publish without requesting SQS client.               |
+| `missingSqsClientThrows`     | Missing SQS client surfaces failure instead of silently swallowing it.      |
+| `serializationFailureThrows` | JSON serialization failures are surfaced as runtime exceptions.             |
+| `sqsSendFailureThrows`       | SQS send failures are surfaced as runtime exceptions for outbox retries.    |
+
 ### [`ClientReassignmentServiceTest`](java/com/scrooge/clientservice/unit/service/ClientReassignmentServiceTest.java)
 
 - **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientReassignmentServiceTest.java`](java/com/scrooge/clientservice/unit/service/ClientReassignmentServiceTest.java)
