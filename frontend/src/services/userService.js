@@ -105,7 +105,7 @@ export const getRecentUserActivities = async ({ limit = 100 } = {}) => {
     return { items: activities, total: activities.length };
   }
 
-  const response = await apiRequest(`/api/logs/recent?limit=${encodeURIComponent(limit)}`);
+  const response = await apiRequest(`/api/v1/logs/recent?limit=${encodeURIComponent(limit)}`);
   return {
     items: Array.isArray(response?.items) ? response.items : [],
     total: Number.isFinite(response?.total) ? response.total : (Array.isArray(response?.items) ? response.items.length : 0),

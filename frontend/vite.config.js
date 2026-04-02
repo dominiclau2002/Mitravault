@@ -14,11 +14,21 @@ export default defineConfig({
       },
       // transaction service endpoints
       '/api/v1/transactions': {
-        target: 'http://localhost:7000',
+        target: 'http://localhost:7001',
         changeOrigin: true,
       },
       '/api/v1/fraud': {
-        target: 'http://localhost:7000',
+        target: 'http://localhost:7001',
+        changeOrigin: true,
+      },
+      // audit-query-lambda: client activity feed (must be before /api catch-all)
+      '^/api/v1/clients/.+/activity': {
+        target: 'http://localhost:9000',
+        changeOrigin: true,
+      },
+      // audit-query-lambda: recent logs feed
+      '/api/v1/logs': {
+        target: 'http://localhost:9000',
         changeOrigin: true,
       },
       '/api': {

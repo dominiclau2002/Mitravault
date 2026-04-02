@@ -571,7 +571,7 @@ export const getClientActivity = async (clientId, viewer) => {
     return mockState.logs.filter((item) => String(item.clientId) === String(clientId)).map(clone);
   }
 
-  const response = await apiRequest(`/api/clients/${clientId}/activity?limit=50`);
+  const response = await apiRequest(`/api/v1/clients/${clientId}/activity?limit=50`);
   const items = Array.isArray(response?.items) ? response.items : [];
   return items.map((row) => ({
     timestamp: row.timestamp,
@@ -644,7 +644,7 @@ export const getRecentAgentActivities = async ({ viewer, limit = 12 } = {}) => {
     return { items, total: items.length };
   }
 
-  const response = await apiRequest(`/api/logs/recent?limit=${encodeURIComponent(limit)}`);
+  const response = await apiRequest(`/api/v1/logs/recent?limit=${encodeURIComponent(limit)}`);
   return {
     items: Array.isArray(response?.items) ? response.items : [],
     total: Number.isFinite(response?.total) ? response.total : (Array.isArray(response?.items) ? response.items.length : 0),

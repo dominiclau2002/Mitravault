@@ -48,7 +48,7 @@ public class TransactionController {
     public ResponseEntity<List<Response>> getTransactions(
             @Parameter(description = "Bank client ID", required = true, example = "client-123")
             @RequestParam String clientId) {
-        log.info("GET /api/transactions?clientId={}", clientId);
+        log.info("GET /api/v1/transactions?clientId={}", clientId);
         return ResponseEntity.ok(transactionService.getTransactionsByClientId(clientId));
     }
 
@@ -72,7 +72,7 @@ public class TransactionController {
         }
 
         String agentId = jwt.getSubject();
-        log.info("GET /api/transactions/agent agentId={}", agentId);
+        log.info("GET /api/v1/transactions/agent agentId={}", agentId);
         return ResponseEntity.ok(transactionService.getTransactionsByAgentId(agentId, jwt.getTokenValue()));
     }
 
@@ -111,7 +111,7 @@ public class TransactionController {
             return ResponseEntity.badRequest().build();
         }
 
-        log.info("GET /api/transactions/global-view clientIds={} type={} dateFrom={} dateTo={} limit={}",
+        log.info("GET /api/v1/transactions/global-view clientIds={} type={} dateFrom={} dateTo={} limit={}",
                 clientIds.size(), type, dateFrom, dateTo, limit);
 
         return ResponseEntity.ok(transactionService.getGlobalViewData(
@@ -134,7 +134,7 @@ public class TransactionController {
     public ResponseEntity<Response> getTransactionById(
             @Parameter(description = "Transaction ID", required = true)
             @PathVariable String id) {
-        log.info("GET /api/transactions/{}", id);
+        log.info("GET /api/v1/transactions/{}", id);
         return ResponseEntity.ok(transactionService.getTransactionById(id));
     }
 
@@ -149,7 +149,7 @@ public class TransactionController {
     @PostMapping
     public ResponseEntity<Response> createTransaction(
             @Valid @RequestBody CreateRequest request) {
-        log.info("POST /api/transactions — clientId={}", request.getClientId());
+        log.info("POST /api/v1/transactions — clientId={}", request.getClientId());
         return ResponseEntity.status(HttpStatus.CREATED).body(transactionService.createTransaction(request));
     }
 
@@ -162,7 +162,7 @@ public class TransactionController {
     public ResponseEntity<Void> deleteTransaction(
             @Parameter(description = "Transaction ID", required = true)
             @PathVariable String id) {
-        log.info("DELETE /api/transactions/{}", id);
+        log.info("DELETE /api/v1/transactions/{}", id);
         transactionService.deleteTransaction(id);
         return ResponseEntity.noContent().build();
     }
@@ -178,7 +178,7 @@ public class TransactionController {
     public ResponseEntity<Void> deleteTransactionsByClientId(
             @Parameter(description = "Bank client ID", required = true)
             @PathVariable String clientId) {
-        log.info("DELETE /api/transactions/client/{}", clientId);
+        log.info("DELETE /api/v1/transactions/client/{}", clientId);
         transactionService.deleteAllByClientId(clientId);
         return ResponseEntity.noContent().build();
     }

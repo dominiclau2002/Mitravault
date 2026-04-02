@@ -35,7 +35,7 @@ public class FraudReviewController {
     })
     @GetMapping("/pending")
     public ResponseEntity<List<PendingResponse>> getPendingReviews() {
-        log.info("GET /api/fraud/pending");
+        log.info("GET /api/v1/fraud/pending");
         return ResponseEntity.ok(fraudReviewService.getPendingReviews());
     }
 
@@ -55,7 +55,7 @@ public class FraudReviewController {
             @RequestBody Map<String, Object> body) {
         int riskScore   = (int) body.getOrDefault("riskScore", 33);
         String signals  = (String) body.getOrDefault("signals", "");
-        log.info("POST /api/fraud/{}/flag — riskScore={} signals={}", id, riskScore, signals);
+        log.info("POST /api/v1/fraud/{}/flag — riskScore={} signals={}", id, riskScore, signals);
         fraudReviewService.flagForTesting(id, riskScore, signals);
         return ResponseEntity.ok().build();
     }
@@ -76,7 +76,7 @@ public class FraudReviewController {
             @Parameter(description = "Transaction ID", required = true)
             @PathVariable String id,
             @Valid @RequestBody ResolveRequest request) {
-        log.info("POST /api/fraud/{}/resolve — action={}", id, request.getAction());
+        log.info("POST /api/v1/fraud/{}/resolve — action={}", id, request.getAction());
         return ResponseEntity.ok(fraudReviewService.resolve(id, request));
     }
 }

@@ -24,13 +24,6 @@ TTL = int((datetime.now(timezone.utc) + timedelta(days=730)).timestamp())
 USERS = [
     # ── ADMIN group ────────────────────────────────────────────────────────
     {
-        "userId": "592ae5cc-d011-70dc-fa0e-a6fb5ce68e9c",
-        "email": "lauweibin77@gmail.com",
-        "firstName": "Weibin",
-        "lastName": "Lau",
-        "role": "ADMIN",
-    },
-    {
         "userId": "49fad56c-d051-702f-5008-9eb72872c9e6",
         "email": "ing.rw0304@gmail.com",
         "firstName": "Rei",
@@ -45,13 +38,6 @@ USERS = [
         "role": "ADMIN",
     },
     # ── AGENT group ────────────────────────────────────────────────────────
-    {
-        "userId": "790a557c-9051-7001-bae7-db5aca64c8ca",
-        "email": "lauhongnge@yahoo.com",
-        "firstName": "Hongnge",
-        "lastName": "Lau",
-        "role": "AGENT",
-    },
     {
         "userId": "59da35cc-b041-7083-ca5c-e758ebc22304",
         "email": "itsascrooge+agent@gmail.com",

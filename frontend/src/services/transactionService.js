@@ -333,7 +333,7 @@ const fetchTransactionsByAccountId = async (accountId, limit = 5000) => {
   }
 
   try {
-    const response = await apiRequest(`/api/accounts/${resolvedAccountId}/transactions?limit=${limit}`);
+    const response = await apiRequest(`/api/v1/accounts/${resolvedAccountId}/transactions?limit=${limit}`);
 
     if (Array.isArray(response)) {
       return response.map((entry) => ({ ...entry, accountId: entry?.accountId ?? resolvedAccountId }));
@@ -928,7 +928,7 @@ export const getRecentTransactions = async ({ accountId, limit = 5, viewer }) =>
     return { items, total: items.length };
   }
 
-  const response = await apiRequest(`/api/accounts/${accountId}/transactions?limit=${limit}`);
+  const response = await apiRequest(`/api/v1/accounts/${accountId}/transactions?limit=${limit}`);
 
   if (Array.isArray(response)) {
     const items = response.map((entry) => normalizeTransaction(entry));

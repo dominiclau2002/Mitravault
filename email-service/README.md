@@ -35,6 +35,26 @@ cd email-service
 docker compose up --build
 ```
 
+### Real SES mode (recommended for inbox delivery tests)
+
+By default, this worker can read messages from LocalStack SQS and send via real AWS SES.
+Before starting, export:
+
+```bash
+export AWS_ACCESS_KEY_ID=<your-aws-access-key-id>
+export AWS_SECRET_ACCESS_KEY=<your-aws-secret-access-key>
+export AWS_SESSION_TOKEN=<optional-session-token>
+export AWS_REGION=ap-southeast-1
+export SES_REGION=ap-southeast-1
+export EMAIL_FROM=<verified-sender-or-domain-address>
+```
+
+Notes:
+
+- `EMAIL_FROM` must be verified in SES (or be from a verified domain).
+- Keep `SQS_ENDPOINT` and `EMAIL_QUEUE_URL` pointing to LocalStack when testing client-service locally.
+- Do not set `SES_ENDPOINT` when using real AWS SES.
+
 3. Watch logs for processing and send events:
 
 ```bash
@@ -62,10 +82,10 @@ make test
 
 ### What the tests cover
 
-| File | What it tests |
-|---|---|
-| `tests/unit/test_email_sender.py` | SES send logic, batch processing, error handling per record |
-| `tests/unit/test_sqs_worker.py` | SQS poll loop, SES sender verification, queue creation, error recovery |
+| File                              | What it tests                                                          |
+| --------------------------------- | ---------------------------------------------------------------------- |
+| `tests/unit/test_email_sender.py` | SES send logic, batch processing, error handling per record            |
+| `tests/unit/test_sqs_worker.py`   | SQS poll loop, SES sender verification, queue creation, error recovery |
 
 ## Important env vars
 
