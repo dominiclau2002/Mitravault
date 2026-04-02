@@ -11,6 +11,7 @@ public interface ClientRepository extends JpaRepository<ClientEntity, Long> {
     Optional<ClientEntity> findByClientIdAndAgentId(Long clientId, String agentId);
     List<ClientEntity> findByAgentId(String agentId);
     List<ClientEntity> findByAgentIdOrderByClientIdAsc(String agentId);
+    List<ClientEntity> findAllByOrderByClientIdAsc();
     long countByAgentId(String agentId);
     boolean existsByEmailIgnoreCase(String email);
     boolean existsByEmailIgnoreCaseAndClientIdNot(String email, Long clientId);

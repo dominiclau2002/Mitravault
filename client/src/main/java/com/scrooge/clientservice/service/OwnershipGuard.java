@@ -16,6 +16,9 @@ public class OwnershipGuard {
      * Throws ForbiddenException if ownership rules are violated.
      */
     public void requireAdminOrOwner(RequestActor actor, String ownerAgentId) {
+        if (actor.hasRole(UserRole.ADMIN)) {
+            return;
+        }
         if (actor.hasRole(UserRole.AGENT) && actor.subject().equals(ownerAgentId)) {
             return;
         }
