@@ -31,7 +31,6 @@ export const ADMIN_NAV_ITEMS = [
   { label: 'Dashboard', path: '/admin', end: true },
   { label: 'Users', path: '/admin/users' },
   { label: 'Transactions', path: '/admin/transactions' },
-  { label: 'Settings', path: '/admin/settings' },
 ];
 
 export const NAV_ITEMS = {

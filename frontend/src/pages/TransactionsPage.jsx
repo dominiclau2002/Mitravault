@@ -791,10 +791,10 @@ function TransactionsPage() {
                               const label = area.riskLevel === 'high' ? 'High' : area.riskLevel === 'medium' ? 'Medium' : 'Low';
                               const badge =
                                 area.riskLevel === 'high'
-                                  ? 'border-red-400/50 bg-red-500/15 text-white'
+                                  ? 'border-red-400/50 bg-red-500/15 text-crm-text'
                                   : area.riskLevel === 'medium'
-                                    ? 'border-amber-400/50 bg-amber-500/15 text-white'
-                                    : 'border-emerald-400/50 bg-emerald-500/15 text-white';
+                                    ? 'border-amber-400/50 bg-amber-500/15 text-crm-text'
+                                    : 'border-emerald-400/50 bg-emerald-500/15 text-crm-text';
                               return (
                                 <button
                                   type="button"

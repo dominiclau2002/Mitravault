@@ -3,11 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
 import Alert from '../components/feedback/Alert';
+import Pagination from '../components/common/Pagination';
 import CreateClientModal from '../features/clients/CreateClientModal';
 import AgentActivitiesTable from '../features/logs/AgentActivitiesTable';
 import ActivityFilters from '../features/logs/ActivityFilters';
 import useAuth from '../hooks/useAuth';
 import useToast from '../hooks/useToast';
+import { DEFAULT_PAGE_SIZE } from '../utils/constants';
 import {
   createClient,
   getRecentAgentActivities,
@@ -49,6 +51,7 @@ function AgentDashboardPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [filters, setFilters] = useState(baseFilters);
+  const [page, setPage] = useState(1);
 
   const loadActivities = useCallback(async () => {
     setActivitiesLoading(true);
@@ -114,6 +117,12 @@ function AgentDashboardPage() {
     });
   }, [activities, filters]);
 
+  const paginatedActivities = useMemo(() => {
+    const pageSize = DEFAULT_PAGE_SIZE;
+    const start = (page - 1) * pageSize;
+    return filteredActivities.slice(start, start + pageSize);
+  }, [filteredActivities, page]);
+
   const handleManageClients = () => navigate('/agent/clients');
 
   return (
@@ -155,14 +164,26 @@ function AgentDashboardPage() {
         {showFilters ? (
           <ActivityFilters
             filters={filters}
-            onFilterChange={(field, value) => setFilters((prev) => ({ ...prev, [field]: value }))}
-            onReset={() => setFilters(baseFilters)}
+            onFilterChange={(field, value) => {
+              setPage(1);
+              setFilters((prev) => ({ ...prev, [field]: value }));
+            }}
+            onReset={() => {
+              setPage(1);
+              setFilters(baseFilters);
+            }}
             pendingChanges={false}
             showAgentId
           />
         ) : null}
 
-        <AgentActivitiesTable activities={filteredActivities} loading={activitiesLoading} />
+        <AgentActivitiesTable activities={paginatedActivities} loading={activitiesLoading} />
+        <Pagination
+          page={page}
+          totalItems={filteredActivities.length}
+          pageSize={DEFAULT_PAGE_SIZE}
+          onPageChange={setPage}
+        />
       </section>
 
     </div>

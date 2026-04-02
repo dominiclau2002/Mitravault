@@ -3,10 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import Alert from '../components/feedback/Alert';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
+import Pagination from '../components/common/Pagination';
 import AgentActivitiesTable from '../features/logs/AgentActivitiesTable';
 import ActivityFilters from '../features/logs/ActivityFilters';
 import CreateUserModal from '../features/users/CreateUserModal';
 import useToast from '../hooks/useToast';
+import { DEFAULT_PAGE_SIZE } from '../utils/constants';
 import { createUser, getRecentUserActivities, getUserSummary } from '../services/userService';
 
 const baseFilters = {
@@ -43,6 +45,7 @@ function AdminDashboardPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [filters, setFilters] = useState(baseFilters);
+  const [page, setPage] = useState(1);
 
   const loadSummary = useCallback(async () => {
     try {
@@ -114,6 +117,12 @@ function AdminDashboardPage() {
     });
   }, [activities, filters]);
 
+  const paginatedActivities = useMemo(() => {
+    const pageSize = DEFAULT_PAGE_SIZE;
+    const start = (page - 1) * pageSize;
+    return filteredActivities.slice(start, start + pageSize);
+  }, [filteredActivities, page]);
+
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <Alert tone="danger" message={error} />
@@ -158,13 +167,25 @@ function AdminDashboardPage() {
         {showFilters ? (
           <ActivityFilters
             filters={filters}
-            onFilterChange={(field, value) => setFilters((prev) => ({ ...prev, [field]: value }))}
-            onReset={() => setFilters(baseFilters)}
+            onFilterChange={(field, value) => {
+              setPage(1);
+              setFilters((prev) => ({ ...prev, [field]: value }));
+            }}
+            onReset={() => {
+              setPage(1);
+              setFilters(baseFilters);
+            }}
             pendingChanges={false}
           />
         ) : null}
 
-        <AgentActivitiesTable activities={filteredActivities} loading={activitiesLoading} />
+        <AgentActivitiesTable activities={paginatedActivities} loading={activitiesLoading} />
+        <Pagination
+          page={page}
+          totalItems={filteredActivities.length}
+          pageSize={DEFAULT_PAGE_SIZE}
+          onPageChange={setPage}
+        />
       </section>
     </div>
   );

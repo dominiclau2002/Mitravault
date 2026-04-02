@@ -16,9 +16,9 @@ import {
 } from '../../utils/formatters';
 
 const RISK_STYLES = {
-  low: 'bg-emerald-500/15 text-white ring-emerald-500/30',
-  medium: 'bg-amber-500/15 text-white ring-amber-500/30',
-  high: 'bg-red-500/15 text-white ring-red-500/30',
+  low: 'bg-emerald-500/15 text-crm-text ring-emerald-500/30',
+  medium: 'bg-amber-500/15 text-crm-text ring-amber-500/30',
+  high: 'bg-red-500/15 text-crm-text ring-red-500/30',
 };
 
 function RiskBadge({ score }) {
@@ -111,7 +111,7 @@ function AiHint({ aiExplanation, aiExplanationGeneratedAt, onOpenDetails, row })
         type="button"
         onClick={() => onOpenDetails?.(row)}
         aria-label="View AI explanation"
-        className="inline-flex h-6 w-6 items-center justify-center text-white/90 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+        className="inline-flex h-6 w-6 items-center justify-center text-crm-text transition-colors hover:text-crm-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crm-text/70 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
         onMouseEnter={(event) => setTooltipRect(event.currentTarget.getBoundingClientRect())}
         onMouseLeave={() => setTooltipRect(null)}
         onFocus={(event) => setTooltipRect(event.currentTarget.getBoundingClientRect())}

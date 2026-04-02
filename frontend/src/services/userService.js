@@ -79,7 +79,7 @@ export const listUsers = async ({ search = '', status = 'all', role = 'all' } = 
   return { items: filtered, total: filtered.length };
 };
 
-export const getRecentUserActivities = async ({ limit = 6 } = {}) => {
+export const getRecentUserActivities = async ({ limit = 100 } = {}) => {
   if (USE_MOCK) {
     await simulateLatency(160, 320);
 

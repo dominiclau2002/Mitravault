@@ -34,18 +34,18 @@ const getRowValue = (user, field) => {
 
 const getRoleBadgeClass = (role) => {
   if (role === ROLES.ADMIN || role === ROLES.ROOT) {
-    return 'border border-transparent bg-crm-text text-crm-bg';
+    return 'text-crm-text';
   }
 
-  return 'border border-crm-border bg-crm-surfaceAlt text-crm-textMuted';
+  return 'text-crm-textMuted';
 };
 
 const getStatusBadgeClass = (isActive) => {
   if (isActive) {
-    return 'border border-transparent bg-crm-text text-crm-bg';
+    return 'text-crm-text';
   }
 
-  return 'border border-crm-border bg-crm-surfaceAlt text-crm-textMuted';
+  return 'text-crm-textMuted';
 };
 
 function SortIcon({ active, direction }) {
@@ -319,23 +319,19 @@ function UserListTable({
                   return (
                     <tr key={user.id} className="transition-colors hover:bg-crm-surfaceAlt/50">
                       <td className="px-4 py-3.5 align-top text-crm-text">{user.id || '-'}</td>
-                      <td className="px-4 py-3.5 align-top text-crm-text">
-                        {user.firstName || '-'}
-                      </td>
-                      <td className="px-4 py-3.5 align-top text-crm-text">
-                        {user.lastName || '-'}
-                      </td>
+                      <td className="px-4 py-3.5 align-top text-crm-text">{user.firstName || '-'}</td>
+                      <td className="px-4 py-3.5 align-top text-crm-text">{user.lastName || '-'}</td>
                       <td className="px-4 py-3.5 align-top text-crm-text">{user.email || '-'}</td>
                       <td className="px-4 py-3.5 align-top">
                         <span
-                          className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wide ${getRoleBadgeClass(user.role)}`}
+                          className={`inline-flex items-center text-sm ${getRoleBadgeClass(user.role)}`}
                         >
                           {roleLabel}
                         </span>
                       </td>
                       <td className="px-4 py-3.5 align-top">
                         <span
-                          className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wide ${getStatusBadgeClass(user.isActive)}`}
+                          className={`inline-flex items-center text-sm ${getStatusBadgeClass(user.isActive)}`}
                         >
                           {user.isActive ? 'ACTIVE' : 'DISABLED'}
                         </span>
