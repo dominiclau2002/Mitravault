@@ -190,7 +190,7 @@ def _resolve_agent_client_ids(agent_id: str, bearer_token: str) -> list[str]:
     return client_ids
 
 
-def _map_log_item_to_ui_row(item: dict[str, Any]) -> dict[str, Any]:
+def _map_log_item_to_ui_row(item: dict[str, Any], *, entity_type: str = "CLIENT") -> dict[str, Any]:
     # DynamoDB schema: log_id, datetime, client_id, crud_type, agent_id, changes (JSON string)
     dt = item.get("datetime") or ""
     client_id = item.get("client_id") or ""
@@ -216,7 +216,7 @@ def _map_log_item_to_ui_row(item: dict[str, Any]) -> dict[str, Any]:
         "id": item.get("log_id") or f"{client_id}-{dt}",
         "timestamp": dt,
         "operation": crud_type,
-        "entityType": "CLIENT",
+        "entityType": entity_type,
         "summary": summary,
         "agentId": agent_id,
         "details": {
@@ -238,7 +238,7 @@ def _query_client_activity(table: Any, client_id: str, limit: int) -> list[dict[
         Limit=limit,
     )
     items = resp.get("Items") or []
-    return [_map_log_item_to_ui_row(it) for it in items]
+    return [_map_log_item_to_ui_row(it, entity_type="CLIENT") for it in items]
 
 
 def _query_admin_recent(table: Any, limit: int) -> list[dict[str, Any]]:
@@ -251,7 +251,7 @@ def _query_admin_recent(table: Any, limit: int) -> list[dict[str, Any]]:
         Limit=limit,
     )
     items = resp.get("Items") or []
-    return [_map_log_item_to_ui_row(it) for it in items]
+    return [_map_log_item_to_ui_row(it, entity_type="AGENT") for it in items]
 
 
 def _query_admin_scoped_recent(table: Any, admin_id: str, limit: int) -> list[dict[str, Any]]:
@@ -264,7 +264,7 @@ def _query_admin_scoped_recent(table: Any, admin_id: str, limit: int) -> list[di
         Limit=limit,
     )
     items = resp.get("Items") or []
-    return [_map_log_item_to_ui_row(it) for it in items]
+    return [_map_log_item_to_ui_row(it, entity_type="AGENT") for it in items]
 
 
 def _truthy_env(name: str, default: str = "false") -> bool:
@@ -282,7 +282,7 @@ def _query_admin_recent_scan_fallback(table: Any, limit: int) -> list[dict[str, 
     scan_limit = min(max(limit * 10, 200), 2000)
     resp = table.scan(Limit=scan_limit)
     items = resp.get("Items") or []
-    rows = [_map_log_item_to_ui_row(it) for it in items]
+    rows = [_map_log_item_to_ui_row(it, entity_type="AGENT") for it in items]
 
     def sort_key(row: dict[str, Any]) -> float:
         ts = row.get("timestamp") or ""
@@ -345,12 +345,18 @@ def _handle_recent(event: dict[str, Any]) -> dict[str, Any]:
     if role == "ROOT_ADMIN":
         # Platform-level view: global recent.
         items = _query_admin_recent(table, limit=limit)
-        if not items and _truthy_env("ALLOW_ADMIN_SCAN_FALLBACK", default="false"):
+        if not items and _truthy_env("ALLOW_ADMIN_SCAN_FALLBACK", default="true"):
             items = _query_admin_recent_scan_fallback(table, limit=limit)
     elif role == "ADMIN":
-        # Tenant/admin-scoped view: only logs tied to this admin_id.
-        items = _query_admin_scoped_recent(table, admin_id=agent_id, limit=limit)
-        if not items and _truthy_env("ALLOW_ADMIN_SCAN_FALLBACK", default="false"):
+        # Admin dashboard: show recent activity across agents/clients.
+        #
+        # Note: the DynamoDB table schema in this project provides GSIs:
+        # - AllIndex (scope_pk, datetime)
+        # - ClientIndex (client_id, datetime)
+        # - AgentIndex (agent_id, datetime)
+        # There is no AdminIndex/admin_id attribute to query.
+        items = _query_admin_recent(table, limit=limit)
+        if not items and _truthy_env("ALLOW_ADMIN_SCAN_FALLBACK", default="true"):
             items = _query_admin_recent_scan_fallback(table, limit=limit)
     else:
         client_ids = _resolve_agent_client_ids(agent_id, token)

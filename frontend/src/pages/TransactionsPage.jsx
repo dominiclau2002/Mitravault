@@ -129,6 +129,7 @@ function TransactionsPage() {
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [showTransactionDetails, setShowTransactionDetails] = useState(false);
+  const [transactionDetailsVariant, setTransactionDetailsVariant] = useState('full');
   const [showFilters, setShowFilters] = useState(Boolean(initialFilters.clientId || accountIdFromQuery));
   const pendingChanges = useMemo(
     () => hasFilterChanges(filters, appliedFilters),
@@ -695,6 +696,7 @@ function TransactionsPage() {
                 }}
                 onOpenDetails={async (row) => {
                   setSelectedTransaction(row);
+                  setTransactionDetailsVariant('fraud');
                   setShowTransactionDetails(true);
                   try {
                     const refreshed = await getTransactionById(row?.id || row?.transactionId, user);
@@ -715,6 +717,7 @@ function TransactionsPage() {
                 transaction={selectedTransaction}
                 isOpen={showTransactionDetails}
                 onClose={() => setShowTransactionDetails(false)}
+                variant={transactionDetailsVariant}
               />
             </>
           ) : (
@@ -788,10 +791,10 @@ function TransactionsPage() {
                               const label = area.riskLevel === 'high' ? 'High' : area.riskLevel === 'medium' ? 'Medium' : 'Low';
                               const badge =
                                 area.riskLevel === 'high'
-                                  ? 'border-red-400/50 bg-red-500/15 text-red-100'
+                                  ? 'border-red-400/50 bg-red-500/15 text-white'
                                   : area.riskLevel === 'medium'
-                                    ? 'border-amber-400/50 bg-amber-500/15 text-amber-100'
-                                    : 'border-emerald-400/50 bg-emerald-500/15 text-emerald-100';
+                                    ? 'border-amber-400/50 bg-amber-500/15 text-white'
+                                    : 'border-emerald-400/50 bg-emerald-500/15 text-white';
                               return (
                                 <button
                                   type="button"

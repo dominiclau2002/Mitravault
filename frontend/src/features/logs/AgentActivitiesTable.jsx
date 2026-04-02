@@ -1,13 +1,33 @@
 import Table from '../../components/common/Table';
 import SkeletonRows from '../../components/feedback/SkeletonRows';
-import { formatDateTime } from '../../utils/formatters';
+import { formatDate } from '../../utils/formatters';
+
+const formatTime = (value) => {
+  if (!value) {
+    return '-';
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '-';
+  }
+
+  return new Intl.DateTimeFormat('en-SG', {
+    timeStyle: 'short',
+  }).format(date);
+};
 
 function AgentActivitiesTable({ activities, loading }) {
   const columns = [
     {
-      key: 'timestamp',
+      key: 'date',
+      header: 'Date',
+      render: (row) => formatDate(row.timestamp),
+    },
+    {
+      key: 'time',
       header: 'Time',
-      render: (row) => formatDateTime(row.timestamp),
+      render: (row) => formatTime(row.timestamp),
     },
     { key: 'operation', header: 'Operation' },
     { key: 'entityType', header: 'Entity' },
@@ -16,7 +36,7 @@ function AgentActivitiesTable({ activities, loading }) {
   ];
 
   if (loading) {
-    return <SkeletonRows rows={6} columns={5} />;
+    return <SkeletonRows rows={6} columns={6} />;
   }
 
   return <Table columns={columns} rows={activities} emptyState="No recent activities." />;

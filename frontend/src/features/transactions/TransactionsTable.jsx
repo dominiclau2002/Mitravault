@@ -16,9 +16,9 @@ import {
 } from '../../utils/formatters';
 
 const RISK_STYLES = {
-  low: 'bg-emerald-500/15 text-emerald-400 ring-emerald-500/30',
-  medium: 'bg-amber-500/15 text-amber-400 ring-amber-500/30',
-  high: 'bg-red-500/15 text-red-400 ring-red-500/30',
+  low: 'bg-emerald-500/15 text-white ring-emerald-500/30',
+  medium: 'bg-amber-500/15 text-white ring-amber-500/30',
+  high: 'bg-red-500/15 text-white ring-red-500/30',
 };
 
 function RiskBadge({ score }) {
@@ -43,8 +43,17 @@ const clampText = (value, maxLength = 200) => {
 function AiTooltip({ anchorRect, title, body, footer }) {
   if (!anchorRect) return null;
 
-  const left = Math.min(window.innerWidth - 16, Math.max(16, anchorRect.left));
-  const top = Math.min(window.innerHeight - 16, Math.max(16, anchorRect.bottom + 10));
+  const TOOLTIP_WIDTH_PX = 320; // w-80
+  const GAP = 10;
+  const PADDING = 16;
+
+  const preferredLeft = anchorRect.left;
+  const maxLeft = window.innerWidth - TOOLTIP_WIDTH_PX - PADDING;
+  const left = Math.min(Math.max(PADDING, preferredLeft), Math.max(PADDING, maxLeft));
+
+  const preferredTop = anchorRect.bottom + GAP;
+  const maxTop = window.innerHeight - PADDING;
+  const top = Math.min(Math.max(PADDING, preferredTop), Math.max(PADDING, maxTop));
 
   return createPortal(
     <div
@@ -102,7 +111,7 @@ function AiHint({ aiExplanation, aiExplanationGeneratedAt, onOpenDetails, row })
         type="button"
         onClick={() => onOpenDetails?.(row)}
         aria-label="View AI explanation"
-        className="inline-flex h-6 w-6 items-center justify-center text-amber-300 transition-colors hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/70 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+        className="inline-flex h-6 w-6 items-center justify-center text-white/90 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
         onMouseEnter={(event) => setTooltipRect(event.currentTarget.getBoundingClientRect())}
         onMouseLeave={() => setTooltipRect(null)}
         onFocus={(event) => setTooltipRect(event.currentTarget.getBoundingClientRect())}
@@ -118,6 +127,24 @@ function AiHint({ aiExplanation, aiExplanationGeneratedAt, onOpenDetails, row })
           footer={generatedLabel ? `Generated ${generatedLabel}` : null}
         />
       ) : null}
+    </span>
+  );
+}
+
+function RiskWithAi({ score, aiExplanation, aiExplanationGeneratedAt, onOpenDetails, row }) {
+  const level = getRiskLevel(score);
+  const label = formatRiskLabel(score);
+  const style = RISK_STYLES[level];
+
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${style}`}>
+      <span>{label}</span>
+      <AiHint
+        aiExplanation={aiExplanation}
+        aiExplanationGeneratedAt={aiExplanationGeneratedAt}
+        onOpenDetails={onOpenDetails}
+        row={row}
+      />
     </span>
   );
 }
@@ -182,17 +209,7 @@ function TransactionsTable({ transactions, loading, sortBy, sortDirection, onSor
     {
       key: 'transactionId',
       header: 'Transaction ID',
-      render: (row) => (
-        <div className="flex items-center gap-2">
-          <span className="min-w-0 truncate">{row.transactionId || row.id || '-'}</span>
-          <AiHint
-            aiExplanation={row.aiExplanation}
-            aiExplanationGeneratedAt={row.aiExplanationGeneratedAt}
-            onOpenDetails={onOpenDetails}
-            row={row}
-          />
-        </div>
-      ),
+      render: (row) => row.transactionId || row.id || '-',
     },
     { key: 'clientId', header: buildSortableHeader('Client ID', 'clientId'), render: (row) => row.clientId || '-' },
     { key: 'accountId', header: 'Account ID', render: (row) => row.accountId || '-' },
@@ -219,7 +236,15 @@ function TransactionsTable({ transactions, loading, sortBy, sortDirection, onSor
     {
       key: 'riskScore',
       header: buildSortableHeader('Risk', 'riskScore'),
-      render: (row) => <RiskBadge score={row.riskScore} />,
+      render: (row) => (
+        <RiskWithAi
+          score={row.riskScore}
+          aiExplanation={row.aiExplanation}
+          aiExplanationGeneratedAt={row.aiExplanationGeneratedAt}
+          onOpenDetails={onOpenDetails}
+          row={row}
+        />
+      ),
     },
     {
       key: 'triggeredSignals',

@@ -1,26 +1,34 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Alert from '../components/feedback/Alert';
-import Badge from '../components/common/Badge';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
-import Table from '../components/common/Table';
-import SkeletonRows from '../components/feedback/SkeletonRows';
+import AgentActivitiesTable from '../features/logs/AgentActivitiesTable';
+import ActivityFilters from '../features/logs/ActivityFilters';
 import CreateUserModal from '../features/users/CreateUserModal';
 import useToast from '../hooks/useToast';
-import { formatDateTime } from '../utils/formatters';
 import { createUser, getRecentUserActivities, getUserSummary } from '../services/userService';
 
-const operationBadgeVariant = (operation) => {
-  if (operation === 'CREATE') {
-    return 'success';
-  }
+const baseFilters = {
+  operations: [],
+  dateFrom: '',
+  timeFrom: '',
+  dateTo: '',
+  timeTo: '',
+};
 
-  if (operation === 'DELETE') {
-    return 'danger';
-  }
+const toMillis = (value) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.getTime();
+};
 
-  return 'neutral';
+const buildRange = ({ date, time }, { date: fallbackDate, time: fallbackTime }) => {
+  const resolvedDate = date || fallbackDate || '';
+  const resolvedTime = time || fallbackTime || '00:00';
+  if (!resolvedDate) {
+    return null;
+  }
+  return toMillis(`${resolvedDate}T${resolvedTime}`);
 };
 
 function AdminDashboardPage() {
@@ -33,8 +41,8 @@ function AdminDashboardPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
-  const [activitySearchInput, setActivitySearchInput] = useState('');
-  const [activitySearchTerm, setActivitySearchTerm] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [filters, setFilters] = useState(baseFilters);
 
   const loadSummary = useCallback(async () => {
     try {
@@ -82,44 +90,29 @@ function AdminDashboardPage() {
   };
 
   const filteredActivities = useMemo(() => {
-    const normalizedSearch = activitySearchTerm.trim().toLowerCase();
+    const selectedOperations = Array.isArray(filters.operations)
+      ? filters.operations.map((op) => String(op).trim().toUpperCase()).filter(Boolean)
+      : [];
 
-    if (!normalizedSearch) {
-      return activities;
-    }
+    const start = buildRange({ date: filters.dateFrom, time: filters.timeFrom }, { date: filters.dateFrom, time: '00:00' });
+    const end = buildRange({ date: filters.dateTo, time: filters.timeTo }, { date: filters.dateTo, time: '23:59' });
 
-    return activities.filter((activity) =>
-      [activity.summary, activity.entityType, activity.operation, activity.agentId, activity.timestamp]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(normalizedSearch))
-    );
-  }, [activities, activitySearchTerm]);
+    return activities.filter((activity) => {
+      if (selectedOperations.length > 0 && !selectedOperations.includes(String(activity.operation || '').toUpperCase())) {
+        return false;
+      }
 
-  const columns = [
-    {
-      key: 'expand',
-      header: '',
-      className: 'w-8',
-      render: () => <span className="text-base text-crm-textMuted">{'>'}</span>,
-    },
-    {
-      key: 'timestamp',
-      header: 'Timestamp',
-      render: (row) => formatDateTime(row.timestamp),
-    },
-    {
-      key: 'operation',
-      header: 'Operation',
-      render: (row) => <Badge label={row.operation} variant={operationBadgeVariant(row.operation)} />,
-    },
-    {
-      key: 'entityType',
-      header: 'Entity Type',
-      render: (row) => <Badge label={row.entityType} />,
-    },
-    { key: 'summary', header: 'Summary' },
-    { key: 'agentId', header: 'Agent ID' },
-  ];
+      const ts = toMillis(activity.timestamp);
+      if (start != null && (ts == null || ts < start)) {
+        return false;
+      }
+      if (end != null && (ts == null || ts > end)) {
+        return false;
+      }
+
+      return true;
+    });
+  }, [activities, filters]);
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
@@ -153,38 +146,25 @@ function AdminDashboardPage() {
 
       <section className="space-y-4">
         <div className="flex items-center justify-between border-b border-crm-border pb-2">
-          <h2 className="text-xl font-semibold text-crm-text">Recent User Activity Log</h2>
-          <Badge label={`${summary.totalUsers} users`} variant="info" />
+          <h2 className="text-xl font-semibold text-crm-text">Recent Activities</h2>
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <form
-            className="flex w-full flex-col gap-2 sm:max-w-[520px] sm:flex-row sm:items-end"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setActivitySearchTerm(activitySearchInput);
-            }}
-          >
-            <Input
-              id="admin-activity-search"
-              placeholder="Search..."
-              value={activitySearchInput}
-              onChange={(event) => setActivitySearchInput(event.target.value)}
-              containerClassName="w-full"
-              className="rounded-full"
-              aria-label="Search recent user activities"
-            />
-            <Button type="submit" variant="secondary" className="rounded-full">
-              Search
-            </Button>
-          </form>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <Button variant="secondary" size="sm" onClick={() => setShowFilters((previous) => !previous)}>
+            {showFilters ? 'Hide Filters' : 'Show Filters'}
+          </Button>
         </div>
 
-        {activitiesLoading ? (
-          <SkeletonRows rows={8} columns={6} />
-        ) : (
-          <Table columns={columns} rows={filteredActivities} emptyState="No recent user activities." />
-        )}
+        {showFilters ? (
+          <ActivityFilters
+            filters={filters}
+            onFilterChange={(field, value) => setFilters((prev) => ({ ...prev, [field]: value }))}
+            onReset={() => setFilters(baseFilters)}
+            pendingChanges={false}
+          />
+        ) : null}
+
+        <AgentActivitiesTable activities={filteredActivities} loading={activitiesLoading} />
       </section>
     </div>
   );

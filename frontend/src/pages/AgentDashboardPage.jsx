@@ -5,12 +5,36 @@ import Input from '../components/common/Input';
 import Alert from '../components/feedback/Alert';
 import CreateClientModal from '../features/clients/CreateClientModal';
 import AgentActivitiesTable from '../features/logs/AgentActivitiesTable';
+import ActivityFilters from '../features/logs/ActivityFilters';
 import useAuth from '../hooks/useAuth';
 import useToast from '../hooks/useToast';
 import {
   createClient,
   getRecentAgentActivities,
 } from '../services/clientService';
+
+const baseFilters = {
+  operations: [],
+  agentId: '',
+  dateFrom: '',
+  timeFrom: '',
+  dateTo: '',
+  timeTo: '',
+};
+
+const toMillis = (value) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.getTime();
+};
+
+const buildRange = ({ date, time }, { date: fallbackDate, time: fallbackTime }) => {
+  const resolvedDate = date || fallbackDate || '';
+  const resolvedTime = time || fallbackTime || '00:00';
+  if (!resolvedDate) {
+    return null;
+  }
+  return toMillis(`${resolvedDate}T${resolvedTime}`);
+};
 
 function AgentDashboardPage() {
   const { user } = useAuth();
@@ -23,8 +47,8 @@ function AgentDashboardPage() {
   const [error, setError] = useState('');
 
   const [createOpen, setCreateOpen] = useState(false);
-  const [activitySearchInput, setActivitySearchInput] = useState('');
-  const [activitySearchTerm, setActivitySearchTerm] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [filters, setFilters] = useState(baseFilters);
 
   const loadActivities = useCallback(async () => {
     setActivitiesLoading(true);
@@ -58,24 +82,37 @@ function AgentDashboardPage() {
   };
 
   const filteredActivities = useMemo(() => {
-    const normalizedSearch = activitySearchTerm.trim().toLowerCase();
+    const selectedOperations = Array.isArray(filters.operations)
+      ? filters.operations.map((op) => String(op).trim().toUpperCase()).filter(Boolean)
+      : [];
+    const normalizedAgentId = String(filters.agentId || '').trim().toLowerCase();
 
-    if (!normalizedSearch) {
-      return activities;
-    }
+    const start = buildRange({ date: filters.dateFrom, time: filters.timeFrom }, { date: filters.dateFrom, time: '00:00' });
+    const end = buildRange({ date: filters.dateTo, time: filters.timeTo }, { date: filters.dateTo, time: '23:59' });
 
-    return activities.filter((activity) =>
-      [
-        activity.summary,
-        activity.entityType,
-        activity.operation,
-        activity.agentId,
-        activity.details?.action,
-      ]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(normalizedSearch))
-    );
-  }, [activities, activitySearchTerm]);
+    return activities.filter((activity) => {
+      if (selectedOperations.length > 0 && !selectedOperations.includes(String(activity.operation || '').toUpperCase())) {
+        return false;
+      }
+
+      if (normalizedAgentId) {
+        const candidate = String(activity.agentId || '').toLowerCase();
+        if (!candidate.includes(normalizedAgentId)) {
+          return false;
+        }
+      }
+
+      const ts = toMillis(activity.timestamp);
+      if (start != null && (ts == null || ts < start)) {
+        return false;
+      }
+      if (end != null && (ts == null || ts > end)) {
+        return false;
+      }
+
+      return true;
+    });
+  }, [activities, filters]);
 
   const handleManageClients = () => navigate('/agent/clients');
 
@@ -109,26 +146,21 @@ function AgentDashboardPage() {
       <section className="space-y-4">
         <h2 className="border-b border-crm-border pb-2 text-xl font-semibold text-crm-text">Recent Activities</h2>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <form
-            className="flex w-full flex-col gap-2 sm:max-w-[520px] sm:flex-row sm:items-end"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setActivitySearchTerm(activitySearchInput);
-            }}
-          >
-            <Input
-              id="recent-activity-search"
-              placeholder="Search..."
-              value={activitySearchInput}
-              onChange={(event) => setActivitySearchInput(event.target.value)}
-              containerClassName="w-full"
-              className="rounded-full"
-              aria-label="Search recent activities"
-            />
-            <Button type="submit" variant="secondary" className="rounded-full">Search</Button>
-          </form>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <Button variant="secondary" size="sm" onClick={() => setShowFilters((previous) => !previous)}>
+            {showFilters ? 'Hide Filters' : 'Show Filters'}
+          </Button>
         </div>
+
+        {showFilters ? (
+          <ActivityFilters
+            filters={filters}
+            onFilterChange={(field, value) => setFilters((prev) => ({ ...prev, [field]: value }))}
+            onReset={() => setFilters(baseFilters)}
+            pendingChanges={false}
+            showAgentId
+          />
+        ) : null}
 
         <AgentActivitiesTable activities={filteredActivities} loading={activitiesLoading} />
       </section>
