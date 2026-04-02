@@ -53,11 +53,16 @@ jobs:
           npm ci
           npm start &
           # Wait up to 30s for the simulator to be ready before proceeding
+          READY=0
           for i in {1..30}; do
-            curl -sf http://localhost:9999/.well-known/jwks.json && echo "Cognito simulator ready" && break
+            curl -sf http://localhost:9999/.well-known/jwks.json && echo "Cognito simulator ready" && READY=1 && break
             echo "Waiting for cognito simulator... ($i/30)"
             sleep 1
           done
+          if [ "$READY" -ne 1 ]; then
+            echo "ERROR: Cognito simulator failed to start within 30s"
+            exit 1
+          fi
 
       - name: set up dynamodb local
         run: docker compose -f docker-compose.test.yml up --build -d

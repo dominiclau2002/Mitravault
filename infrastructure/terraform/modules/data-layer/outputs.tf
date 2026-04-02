@@ -113,6 +113,26 @@ output "dynamodb_table_logs_arn" {
   value       = aws_dynamodb_table.logs.arn
 }
 
+output "dynamodb_table_accounts_arn" {
+  description = "DynamoDB Accounts table ARN"
+  value       = aws_dynamodb_table.accounts.arn
+}
+
+output "dynamodb_table_users_arn" {
+  description = "DynamoDB Users table ARN"
+  value       = aws_dynamodb_table.users.arn
+}
+
+output "dynamodb_table_transactions_arn" {
+  description = "DynamoDB Transactions table ARN"
+  value       = aws_dynamodb_table.transactions.arn
+}
+
+output "rds_cluster_arn" {
+  description = "Aurora cluster ARN (null when create_rds_cluster = false)"
+  value       = length(aws_rds_cluster.primary) > 0 ? aws_rds_cluster.primary[0].arn : null
+}
+
 
 # =============================================================================
 # Phase 10  -  Monitoring Module Inputs

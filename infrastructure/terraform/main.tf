@@ -472,6 +472,26 @@ module "monitoring" {
   alarm_emails = var.alarm_emails
 }
 
+module "backup" {
+  source = "./modules/backup"
+
+  project_name          = var.project_name
+  environment           = var.environment
+  aws_region            = var.aws_region
+  backup_retention_days = 30
+
+  # RDS cluster — null when create_rds_cluster = false (skipped automatically)
+  rds_cluster_arn = module.data-layer.rds_cluster_arn
+
+  # All 4 DynamoDB tables
+  dynamodb_table_arns = [
+    module.data-layer.dynamodb_table_accounts_arn,
+    module.data-layer.dynamodb_table_logs_arn,
+    module.data-layer.dynamodb_table_users_arn,
+    module.data-layer.dynamodb_table_transactions_arn,
+  ]
+}
+
 check "sftp_ec2_config" {
   assert {
     condition     = !var.enable_sftp_ec2 || (var.sftp_ec2_key_name != "" && var.sftp_ec2_ssh_cidr != "")

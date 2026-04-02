@@ -26,19 +26,18 @@
 
 ### Already Implemented
 
-| Resource | Backup Mechanism | Retention |
-|---|---|---|
-| Aurora RDS | Automated daily backups | 7 days (dev), 30 days (prod) |
-| Aurora RDS | Final snapshot on deletion | Enabled in prod (`skip_final_snapshot = false`) |
-| Aurora RDS | Deletion protection | Enabled in prod |
-| All 4 DynamoDB tables | Point-in-Time Recovery (PITR) | Any second in the last 35 days |
-| All 4 DynamoDB tables | Deletion protection | Enabled |
-| S3 (SFTP, documents, frontend) | Versioning | All object versions retained indefinitely |
+| Resource                       | Backup Mechanism              | Retention                                       |
+| ------------------------------ | ----------------------------- | ----------------------------------------------- |
+| Aurora RDS                     | Automated daily backups       | 7 days (dev), 30 days (prod)                    |
+| Aurora RDS                     | Final snapshot on deletion    | Enabled in prod (`skip_final_snapshot = false`) |
+| Aurora RDS                     | Deletion protection           | Enabled in prod                                 |
+| All 4 DynamoDB tables          | Point-in-Time Recovery (PITR) | Any second in the last 35 days                  |
+| All 4 DynamoDB tables          | Deletion protection           | Enabled                                         |
+| S3 (SFTP, documents, frontend) | Versioning                    | All object versions retained indefinitely       |
 
 ### Not Implemented / Gaps
 
 - **AWS Backup is in the architecture diagram but not in Terraform** — no `aws_backup_plan`, `aws_backup_vault`, or `aws_backup_selection` resources exist. AWS Backup provides a centralised policy-driven backup schedule, cross-region copy, and audit reports — important for compliance.
-- **ElastiCache replicas are missing** — the architecture diagram shows Redis replica nodes in AZ1b for both Account and Client caches, but Terraform has `num_cache_clusters = 1`, `multi_az_enabled = false`. Cache loss is acceptable (services fall back to RDS/DynamoDB) but the diagram does not reflect reality. Fixing it is two lines of Terraform (`num_cache_clusters = 2`, `automatic_failover_enabled = true`) but has cost implications.
 - **No documented restore runbook** — the infrastructure for PITR and snapshots exists, but there is no written procedure for how to actually execute a restore. A 12-hour RTO requires someone to be able to do this under pressure without having to piece it together from AWS documentation.
 
 ### Suggested Action
@@ -86,17 +85,18 @@ Add an `aws_backup` Terraform module targeting the RDS cluster and DynamoDB tabl
 ## 5. Disaster Recovery — RTO 12 Hours / RPO 12 Hours
 
 **What it means:**
+
 - **RTO (Recovery Time Objective):** The maximum time the system can be down. A 12-hour RTO means services must be restored within 12 hours of a failure.
 - **RPO (Recovery Point Objective):** The maximum data loss acceptable. A 12-hour RPO means you may lose at most 12 hours of data in the worst case.
 
 ### Already Implemented
 
-| Scenario | Coverage |
-|---|---|
-| Single AZ failure | Multi-AZ ECS (primary + standby tasks). ELB reroutes in seconds. RTO ≈ seconds. |
-| Database corruption | Aurora PITR to any second in last 7–30 days. DynamoDB PITR to any second in last 35 days. RPO ≈ minutes. |
-| Accidental S3 delete | S3 versioning on all key buckets. Recovery is immediate. |
-| Security incident forensics | CloudTrail (365 days) + VPC Flow Logs (365 days). |
+| Scenario                    | Coverage                                                                                                 |
+| --------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Single AZ failure           | Multi-AZ ECS (primary + standby tasks). ELB reroutes in seconds. RTO ≈ seconds.                          |
+| Database corruption         | Aurora PITR to any second in last 7–30 days. DynamoDB PITR to any second in last 35 days. RPO ≈ minutes. |
+| Accidental S3 delete        | S3 versioning on all key buckets. Recovery is immediate.                                                 |
+| Security incident forensics | CloudTrail (365 days) + VPC Flow Logs (365 days).                                                        |
 
 The existing setup **comfortably meets 12-hour RTO/RPO for single-AZ or single-service failures**.
 
@@ -110,7 +110,7 @@ The existing setup **comfortably meets 12-hour RTO/RPO for single-AZ or single-s
 
 ---
 
-## 6. Alerting for Proactive Issue Resolution
+## 6. Alerting for Proactive Issue Resolution(skip this, email is enuf)
 
 **What it means:** Rather than finding out a service is broken when a user reports it, you receive an automatic notification (email, Slack, PagerDuty) when something is degrading — ideally before users are impacted.
 
@@ -118,15 +118,15 @@ The existing setup **comfortably meets 12-hour RTO/RPO for single-AZ or single-s
 
 **22 CloudWatch alarms** are defined, all routing to an SNS topic with email subscriptions to each developer (`alarm_emails` in `dev.tfvars`):
 
-| Category | Alarms |
-|---|---|
-| ECS | Account Service CPU > 80%, Client Service CPU > 80% |
-| ALB | 5XX errors > 10 in 60s, Unhealthy targets >= 1, Target response time p99 > 2s |
-| Aurora RDS | CPU > 80%, Connections > 80 |
-| DynamoDB | SystemErrors >= 1 (one alarm per table, 4 total) |
-| ElastiCache | Account Redis CPU > 80% |
-| SQS | Fraud queue depth > 100, Fraud DLQ received any message, Logging DLQ received any message |
-| Lambda | Verification errors >= 1, Anomaly Detection errors >= 1, Anomaly Detection p99 duration > 25s, Fraud AI Explainer errors >= 1, Logging errors >= 5, User errors >= 1, Email errors >= 1 |
+| Category    | Alarms                                                                                                                                                                                  |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ECS         | Account Service CPU > 80%, Client Service CPU > 80%                                                                                                                                     |
+| ALB         | 5XX errors > 10 in 60s, Unhealthy targets >= 1, Target response time p99 > 2s                                                                                                           |
+| Aurora RDS  | CPU > 80%, Connections > 80                                                                                                                                                             |
+| DynamoDB    | SystemErrors >= 1 (one alarm per table, 4 total)                                                                                                                                        |
+| ElastiCache | Account Redis CPU > 80%                                                                                                                                                                 |
+| SQS         | Fraud queue depth > 100, Fraud DLQ received any message, Logging DLQ received any message                                                                                               |
+| Lambda      | Verification errors >= 1, Anomaly Detection errors >= 1, Anomaly Detection p99 duration > 25s, Fraud AI Explainer errors >= 1, Logging errors >= 5, User errors >= 1, Email errors >= 1 |
 
 ### Not Implemented / Gaps
 
@@ -160,15 +160,15 @@ The existing setup **comfortably meets 12-hour RTO/RPO for single-AZ or single-s
 
 ### Already Implemented
 
-| Service | Tests That Run in CI | Trigger |
-|---|---|---|
-| **account_service** | Full test suite (`./gradlew test`) with DynamoDB Local + cognito-simulator spun up via Docker Compose | Every PR touching `account_service/**` |
-| **client service** | Unit tests (`com.scrooge.clientservice.unit.**`) in one job | Every PR touching `client/**` |
-| **client service** | Integration tests (`com.scrooge.clientservice.integration.**`) with LocalStack via Docker Compose in a parallel job | Every PR touching `client/**` |
-| **client service** | Docker image built and scanned with **Trivy** for CRITICAL/HIGH CVEs — build fails on unfixed vulnerabilities | After unit + integration tests pass |
-| **client service** | Structural test changes (new/deleted test files, added/removed `@Test`) require `src/test/README.md` to be updated — enforced as a hard CI failure | Every PR |
-| **transaction service** | Unit tests (`mvn test --batch-mode`) — pure Mockito mocks, no Docker needed | Every PR touching `transaction/**` |
-| **user service** | Unit tests (`pytest tests/unit`) with Python 3.12 and moto in-process — no Docker needed | Every PR touching `user-service/**` |
+| Service                 | Tests That Run in CI                                                                                                                               | Trigger                                |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| **account_service**     | Full test suite (`./gradlew test`) with DynamoDB Local + cognito-simulator spun up via Docker Compose                                              | Every PR touching `account_service/**` |
+| **client service**      | Unit tests (`com.scrooge.clientservice.unit.**`) in one job                                                                                        | Every PR touching `client/**`          |
+| **client service**      | Integration tests (`com.scrooge.clientservice.integration.**`) with LocalStack via Docker Compose in a parallel job                                | Every PR touching `client/**`          |
+| **client service**      | Docker image built and scanned with **Trivy** for CRITICAL/HIGH CVEs — build fails on unfixed vulnerabilities                                      | After unit + integration tests pass    |
+| **client service**      | Structural test changes (new/deleted test files, added/removed `@Test`) require `src/test/README.md` to be updated — enforced as a hard CI failure | Every PR                               |
+| **transaction service** | Unit tests (`mvn test --batch-mode`) — pure Mockito mocks, no Docker needed                                                                        | Every PR touching `transaction/**`     |
+| **user service**        | Unit tests (`pytest tests/unit`) with Python 3.12 and moto in-process — no Docker needed                                                           | Every PR touching `user-service/**`    |
 
 ### Not Implemented / Gaps
 
