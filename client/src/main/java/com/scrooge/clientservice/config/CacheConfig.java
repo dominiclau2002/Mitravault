@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.scrooge.clientservice.service.ClientListCache;
 import com.scrooge.clientservice.service.ClientReadCache;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,8 +29,10 @@ public class CacheConfig {
     public CacheManager cacheManager(
             RedisConnectionFactory redisConnectionFactory,
             @Value("${client-service.cache.client-ttl:300s}") String clientTtlRaw,
+            @Value("${client-service.cache.agent-list-ttl:600s}") String agentListTtlRaw,
             @Value("${client-service.cache.log-operations:true}") boolean logOperations) {
         Duration clientTtl = DurationStyle.detectAndParse(clientTtlRaw);
+        Duration agentListTtl = DurationStyle.detectAndParse(agentListTtlRaw);
 
         ObjectMapper mapper = new ObjectMapper();
         mapper.registerModule(new JavaTimeModule());
@@ -47,10 +50,12 @@ public class CacheConfig {
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(serializer));
 
         RedisCacheConfiguration ownedClientCache = defaults.entryTtl(clientTtl);
+        RedisCacheConfiguration agentClientListCache = defaults.entryTtl(agentListTtl);
 
         CacheManager redisCacheManager = RedisCacheManager.builder(redisConnectionFactory)
                 .cacheDefaults(defaults)
                 .withCacheConfiguration(ClientReadCache.OWNED_CLIENT_CACHE, ownedClientCache)
+                .withCacheConfiguration(ClientListCache.AGENT_CLIENT_LIST_CACHE, agentClientListCache)
                 .build();
         return logOperations ? new LoggingCacheManager(redisCacheManager) : redisCacheManager;
     }

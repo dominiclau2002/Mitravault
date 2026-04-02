@@ -57,6 +57,7 @@ management:
 client-service:
   cache:
     client-ttl: ${CLIENT_CACHE_TTL:300s}
+    agent-list-ttl: ${CLIENT_AGENT_LIST_CACHE_TTL:600s}
     log-operations: ${CLIENT_CACHE_LOG_OPERATIONS:true}
   log:
     outbox:

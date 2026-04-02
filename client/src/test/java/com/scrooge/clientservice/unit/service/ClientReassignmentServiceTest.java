@@ -26,6 +26,7 @@ import com.scrooge.clientservice.repository.ClientAgentAssignmentHistoryReposito
 import com.scrooge.clientservice.repository.ClientRepository;
 import com.scrooge.clientservice.entity.ClientEntity;
 import com.scrooge.clientservice.service.AgentDisabledReassignmentEvent;
+import com.scrooge.clientservice.service.ClientListCache;
 import com.scrooge.clientservice.service.ClientReadCache;
 import com.scrooge.clientservice.service.ClientReassignmentService;
 import com.scrooge.clientservice.service.EmailNotificationPublisher;
@@ -50,6 +51,9 @@ class ClientReassignmentServiceTest {
     private ClientReadCache clientReadCache;
 
     @Mock
+    private ClientListCache clientListCache;
+
+    @Mock
     private EmailNotificationPublisher emailPublisher;
 
     @Mock
@@ -64,6 +68,7 @@ class ClientReassignmentServiceTest {
                 assignmentHistoryRepository,
                 logService,
                 clientReadCache,
+                clientListCache,
                 emailPublisher,
                 emailOutboxService);
     }
@@ -95,6 +100,9 @@ class ClientReassignmentServiceTest {
         verify(clientRepository).saveAll(List.of(c1, c2, c3));
         verify(assignmentHistoryRepository, times(3)).closeOpenAssignment(anyLong(), any());
         verify(assignmentHistoryRepository, times(3)).save(any(ClientAgentAssignmentHistoryEntity.class));
+        verify(clientListCache, times(3)).removeClient(eq("agent-disabled"), anyLong());
+        verify(clientListCache, times(2)).upsertClient(eq("agent-A"), any(ClientEntity.class));
+        verify(clientListCache, times(1)).upsertClient(eq("agent-B"), any(ClientEntity.class));
         ArgumentCaptor<List<LogMessage.Change>> changesCaptor = ArgumentCaptor.forClass(List.class);
         verify(logService, times(3)).log(eq(LogCrudType.UPDATE), changesCaptor.capture(), anyString(), eq("admin-1"), anyLong());
         long toAgentACount = changesCaptor.getAllValues().stream()
@@ -225,6 +233,8 @@ class ClientReassignmentServiceTest {
         verify(assignmentHistoryRepository, never()).save(any());
         verify(logService, never()).log(any(), any(), any(), any(), anyLong());
         verify(clientReadCache, never()).evictOwnedClient(any(), anyLong());
+        verify(clientListCache, never()).removeClient(anyString(), anyLong());
+        verify(clientListCache, never()).upsertClient(anyString(), any());
     }
 
     @Test

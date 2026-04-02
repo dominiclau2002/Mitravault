@@ -17,12 +17,6 @@ import com.scrooge.clientservice.entity.ClientEntity;
 import com.scrooge.clientservice.entity.LogCrudType;
 import com.scrooge.clientservice.repository.ClientAgentAssignmentHistoryRepository;
 import com.scrooge.clientservice.repository.ClientRepository;
-import com.scrooge.clientservice.service.EmailNotificationPublisher;
-import com.scrooge.clientservice.service.EmailOutboxService;
-
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-
 /**
  * Applies disabled-agent client reassignment to target agents.
  *
@@ -40,6 +34,7 @@ public class ClientReassignmentService {
     private final ClientAgentAssignmentHistoryRepository assignmentHistoryRepository;
     private final LogService logService;
     private final ClientReadCache clientReadCache;
+    private final ClientListCache clientListCache;
     private final EmailNotificationPublisher emailPublisher;
     private final EmailOutboxService emailOutboxService;
 
@@ -89,6 +84,8 @@ public class ClientReassignmentService {
 
             // Invalidate old owner cache entry to prevent stale ownership reads.
             clientReadCache.evictOwnedClient(fromAgent, client.getClientId());
+            clientListCache.removeClient(fromAgent, client.getClientId());
+            clientListCache.upsertClient(targetAgent, client);
 
             // Maintain assignment timeline: close previous open row, insert new open row.
             assignmentHistoryRepository.closeOpenAssignment(client.getClientId(), now);

@@ -177,11 +177,11 @@ This document describes tests grouped by folder.
 ### [`ClientApplicationServiceCoreWorkflowTest`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceCoreWorkflowTest.java)
 
 - **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientApplicationServiceCoreWorkflowTest.java`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceCoreWorkflowTest.java)
-- **Purpose:** Core create/update/read workflow behavior, ownership enforcement, and role checks.
+- **Purpose:** Core create/update/read workflow behavior, ownership enforcement, role checks, and list-cache maintenance on write paths.
 
 | Test                                                            | Description                                                                                                                              |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `createClientSetsAgentFromJwtSubjectForAgentRole`               | AGENT can create a client; `agent_id` is set from JWT subject and initial verification state is `NOT_VERIFIED`.                          |
+| `createClientSetsAgentFromJwtSubjectForAgentRole`               | AGENT can create a client; `agent_id` is set from JWT subject, initial verification state is `NOT_VERIFIED`, and agent-list cache is upserted. |
 | `createClientRejectsDuplicateEmail`                             | Rejects create when email already exists.                                                                                                |
 | `createClientRejectsNonAgentRole`                               | Rejects create for non-AGENT roles.                                                                                                      |
 | `updateClientWithoutClientIdFailsValidation`                    | Update without `clientId` throws `ValidationException`.                                                                                  |
@@ -189,13 +189,13 @@ This document describes tests grouped by folder.
 | `updateVerificationStatusDisallowsRegression`                   | Invalid transitions outside `NOT_VERIFIED -> PENDING -> VERIFIED/REJECTED` are rejected (for example `VERIFIED` -> `PENDING`).           |
 | `getClientAsWrongOwnerReturnsNotFound`                          | Wrong-owner AGENT lookup returns not found (ownership-scoped fetch).                                                                     |
 | `getClientUsesReadCache`                                        | Read path resolves ownership through cache-backed lookup.                                                                                |
-| `getClientsReturnsOwnedClientsInRepositoryOrderAndLogsEachRead` | List read returns owner-scoped clients and emits one read log per returned client.                                                       |
+| `getClientsReturnsOwnedClientsInRepositoryOrderAndLogsEachRead` | List read resolves through agent-list cache and emits one read log per returned client.                                                   |
 | `getClientsWithNoOwnedClientsReturnsEmptyWithoutLogging`        | Empty owner list returns an empty array and does not emit read logs.                                                                     |
 | `getClientWithNonAgentRoleIsForbidden`                          | ADMIN role can read any client by id through non-owner-scoped lookup.                                                                    |
 | `getClientsWithNonAgentRoleIsForbidden`                         | ADMIN role can list all clients using global ascending-id query.                                                                          |
 | `getClientsWithNullActorIsForbidden`                            | Null actor context is rejected for owner-scoped list reads.                                                                              |
-| `updateVerificationStatusEvictsCacheOnSuccess`                  | Verification status update evicts cached client entry and enqueues status email to client.                                               |
-| `deleteClientEvictsCache`                                       | Delete operation evicts cached owned-client entry and enqueues client notification email.                                                |
+| `updateVerificationStatusEvictsCacheOnSuccess`                  | Verification status update evicts owned-client cache, upserts agent-list cache, and enqueues status email to client.                     |
+| `deleteClientEvictsCache`                                       | Delete operation evicts owned-client cache, removes from agent-list cache, and enqueues client notification email.                        |
 | `deleteClientSkipsEmailWhenClientEmailMissing`                  | Delete operation succeeds and calls email enqueue path with null recipient (enqueue service no-ops safely).                              |
 | `updateClientLogsInteractionEvenWhenNoFieldsChange`             | Update interaction is logged even when payload causes no state change; no email outbox row is enqueued when there are no changed fields. |
 | `updateClientMasksPiiInLoggedChanges`                           | Update logs include changed fields with field-aware masking for PII values.                                                              |
@@ -290,6 +290,18 @@ This document describes tests grouped by folder.
 | `evictForcesReloadFromRepository`            | Explicit cache eviction causes next read to reload from repository.                     |
 | `ownerIsPartOfCacheKey`                      | Cache key includes owner context so one agent cannot reuse another agent's cache entry. |
 
+### [`ClientListCacheCachingTest`](java/com/scrooge/clientservice/unit/service/ClientListCacheCachingTest.java)
+
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientListCacheCachingTest.java`](java/com/scrooge/clientservice/unit/service/ClientListCacheCachingTest.java)
+- **Purpose:** Validates cached agent-list reads and in-place cache maintenance (`upsert`/`remove`) behavior.
+
+| Test                                        | Description                                                                                           |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `repeatedReadUsesCacheAndHitsRepositoryOnce`| Repeated agent-list reads hit repository once and serve subsequent reads from cache.                 |
+| `upsertUpdatesExistingCachedEntry`          | Upsert patches an already-cached list entry in place without forcing a DB reload.                    |
+| `removeDeletesCachedEntryByClientId`        | Remove operation deletes the specified client from a previously cached agent list.                   |
+| `upsertAndRemoveNoopWhenAgentCacheNotLoaded`| Upsert/remove are safe no-ops when the agent list key is not cached yet.                             |
+
 ### [`LogOutboxPublisherTest`](java/com/scrooge/clientservice/unit/service/LogOutboxPublisherTest.java)
 
 - **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/LogOutboxPublisherTest.java`](java/com/scrooge/clientservice/unit/service/LogOutboxPublisherTest.java)
@@ -315,11 +327,11 @@ This document describes tests grouped by folder.
 ### [`ClientReassignmentServiceTest`](java/com/scrooge/clientservice/unit/service/ClientReassignmentServiceTest.java)
 
 - **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientReassignmentServiceTest.java`](java/com/scrooge/clientservice/unit/service/ClientReassignmentServiceTest.java)
-- **Purpose:** Validates disabled-agent reassignment distribution, history writes, logging, and email outbox enqueue behavior.
+- **Purpose:** Validates disabled-agent reassignment distribution, history writes, logging, email outbox enqueue behavior, and agent-list cache maintenance.
 
 | Test                                                             | Description                                                                                      |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `distributesToLeastLoadedTargetsAndPersistsHistory`              | Reassigns disabled-agent clients using balanced least-loaded strategy and persists history rows. |
+| `distributesToLeastLoadedTargetsAndPersistsHistory`              | Reassigns disabled-agent clients using balanced least-loaded strategy, persists history rows, and updates old/new agent list caches. |
 | `invalidPayloadWithoutTargetsThrows`                             | Missing replacement targets is rejected.                                                         |
 | `sendsAgentSummaryNotificationsViaOutboxWhenAgentEmailsProvided` | Reassignment enqueues both client reassignment and agent summary notification emails to outbox.  |
 | `recordsHistoryWithSourceEventId`                                | Reassignment history rows include source event id for traceability.                              |

@@ -56,6 +56,7 @@ public class ClientApplicationService {
     private final OwnershipGuard ownershipGuard;
     private final LogService logService;
     private final ClientReadCache clientReadCache;
+    private final ClientListCache clientListCache;
     private final EmailOutboxService emailOutboxService;
     private final GdprService gdprService;
 
@@ -70,6 +71,7 @@ public class ClientApplicationService {
         entity.setVerificationStatus(VerificationStatus.NOT_VERIFIED);
         copyClientFields(payload, entity);
         ClientEntity saved = clientRepository.saveAndFlush(entity);
+        clientListCache.upsertClient(agentId, saved);
         logService.log(LogCrudType.CREATE, List.of(),
                 actor.subject(), effectiveAdminId(actor), saved.getClientId());
         emailOutboxService.enqueueClientLifecycleEmail(
@@ -108,7 +110,7 @@ public class ClientApplicationService {
             clients = clientRepository.findAllByOrderByClientIdAsc();
         } else {
             String agentId = requireAgent(actor);
-            clients = clientRepository.findByAgentIdOrderByClientIdAsc(agentId);
+            clients = clientListCache.getClientsByAgent(agentId);
         }
         for (ClientEntity client : clients) {
             logService.log(LogCrudType.READ, List.of(), actor.subject(), effectiveAdminId(actor), client.getClientId());
@@ -139,6 +141,7 @@ public class ClientApplicationService {
         copyClientFieldsForUpdate(payload, client);
         ClientEntity saved = clientRepository.save(client);
         clientReadCache.evictOwnedClient(agentId, saved.getClientId());
+        clientListCache.upsertClient(agentId, saved);
         List<LogMessage.Change> changes = buildMaskedChanges(beforeSnapshot, saved);
         logService.log(LogCrudType.UPDATE, changes,
                 actor.subject(), effectiveAdminId(actor), saved.getClientId());
@@ -185,6 +188,7 @@ public class ClientApplicationService {
         client.setVerificationStatus(newStatus);
         ClientEntity saved = clientRepository.save(client);
         clientReadCache.evictOwnedClient(agentId, saved.getClientId());
+        clientListCache.upsertClient(agentId, saved);
         logService.log(
                 LogCrudType.UPDATE,
                 List.of(new LogMessage.Change(LogField.VERIFICATION_STATUS, current.name(), newStatus.name())),
@@ -211,6 +215,7 @@ public class ClientApplicationService {
         ClientEntity client = loadOwnedClientFromDb(clientId, agentId);
         clientRepository.delete(client);
         clientReadCache.evictOwnedClient(agentId, clientId);
+        clientListCache.removeClient(agentId, clientId);
         logService.log(LogCrudType.DELETE, List.of(),
                 actor.subject(), effectiveAdminId(actor), clientId);
         emailOutboxService.enqueueClientLifecycleEmail(
@@ -242,6 +247,7 @@ public class ClientApplicationService {
         clientRepository.deleteAssignmentHistoryByClientId(clientId);
         clientRepository.delete(client);
         clientReadCache.evictOwnedClient(agentId, clientId);
+        clientListCache.removeClient(agentId, clientId);
         logService.log(LogCrudType.DELETE, List.of(), actor.subject(), effectiveAdminId(actor), clientId);
     }
 

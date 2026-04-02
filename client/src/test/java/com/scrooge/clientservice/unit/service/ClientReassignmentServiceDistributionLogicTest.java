@@ -22,6 +22,7 @@ import com.scrooge.clientservice.repository.ClientAgentAssignmentHistoryReposito
 import com.scrooge.clientservice.repository.ClientRepository;
 import com.scrooge.clientservice.entity.ClientEntity;
 import com.scrooge.clientservice.service.AgentDisabledReassignmentEvent;
+import com.scrooge.clientservice.service.ClientListCache;
 import com.scrooge.clientservice.service.ClientReadCache;
 import com.scrooge.clientservice.service.ClientReassignmentService;
 import com.scrooge.clientservice.service.EmailNotificationPublisher;
@@ -49,6 +50,9 @@ class ClientReassignmentServiceDistributionLogicTest {
     private ClientReadCache clientReadCache;
 
     @Mock
+    private ClientListCache clientListCache;
+
+    @Mock
     private EmailNotificationPublisher emailPublisher;
 
     @Mock
@@ -63,6 +67,7 @@ class ClientReassignmentServiceDistributionLogicTest {
                 assignmentHistoryRepository,
                 logService,
                 clientReadCache,
+                clientListCache,
                 emailPublisher,
                 emailOutboxService);
     }

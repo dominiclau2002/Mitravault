@@ -45,6 +45,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         ClientEntity saved = captor.getValue();
         assertEquals("agent-123", saved.getAgentId());
         assertEquals(VerificationStatus.NOT_VERIFIED, saved.getVerificationStatus());
+        verify(clientListCache).upsertClient("agent-123", saved);
         verify(logService).log(
                 LogCrudType.CREATE,
                 List.of(),
@@ -118,6 +119,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         assertEquals("Janet", existing.getFirstName());
         assertEquals("Doe", existing.getLastName());
         verify(clientReadCache).evictOwnedClient("agent-123", 5L);
+        verify(clientListCache).upsertClient("agent-123", existing);
         verify(emailOutboxService).enqueueClientLifecycleEmail(
                 5L,
                 "jane.doe@example.com",
@@ -180,13 +182,14 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         ClientEntity second = new ClientEntity();
         second.setClientId(7L);
         second.setAgentId("agent-123");
-        when(clientRepository.findByAgentIdOrderByClientIdAsc("agent-123")).thenReturn(List.of(first, second));
+        when(clientListCache.getClientsByAgent("agent-123")).thenReturn(List.of(first, second));
 
         List<ClientEntity> result = service.getClients(actor);
 
         assertEquals(2, result.size());
         assertEquals(2L, result.get(0).getClientId());
         assertEquals(7L, result.get(1).getClientId());
+        verify(clientListCache).getClientsByAgent("agent-123");
         verify(logService).log(LogCrudType.READ, List.of(), "agent-123", null, 2L);
         verify(logService).log(LogCrudType.READ, List.of(), "agent-123", null, 7L);
     }
@@ -194,11 +197,12 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
     @Test
     void getClientsWithNoOwnedClientsReturnsEmptyWithoutLogging() {
         RequestActor actor = new RequestActor("agent-123", EnumSet.of(UserRole.AGENT));
-        when(clientRepository.findByAgentIdOrderByClientIdAsc("agent-123")).thenReturn(List.of());
+        when(clientListCache.getClientsByAgent("agent-123")).thenReturn(List.of());
 
         List<ClientEntity> result = service.getClients(actor);
 
         assertEquals(0, result.size());
+        verify(clientListCache).getClientsByAgent("agent-123");
         verifyNoInteractions(logService);
     }
 
@@ -249,6 +253,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         service.updateVerificationStatus(13L, VerificationStatus.VERIFIED, actor);
 
         verify(clientReadCache).evictOwnedClient("agent-123", 13L);
+        verify(clientListCache).upsertClient("agent-123", existing);
         verify(emailOutboxService).enqueueClientLifecycleEmail(
                 13L,
                 "jane.doe@example.com",
@@ -273,6 +278,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
 
         assertEquals(true, deleted);
         verify(clientReadCache).evictOwnedClient("agent-123", 14L);
+        verify(clientListCache).removeClient("agent-123", 14L);
         verify(logService).log(
                 LogCrudType.DELETE,
                 List.of(),
