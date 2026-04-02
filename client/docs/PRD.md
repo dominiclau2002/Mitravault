@@ -1,540 +1,271 @@
-# CRM Client Service – Product Requirements Document (PRD)
+# CRM Client Service Product Requirements Document (PRD)
 
----
+## 1. Overview
 
-# 1. Overview
+Client Service is a Spring Boot REST microservice that manages client profiles and ownership-scoped operations.
 
-The **Client Service** is a REST-based Spring Boot microservice responsible for managing:
+Implemented scope:
+- Client profile create/read/update/delete
+- Verification status lifecycle management
+- Agent ownership enforcement
+- Disabled-agent reassignment processing via SQS inbox pattern
+- Audit log event publishing via transactional outbox to SQS
+- Client lifecycle email notifications via transactional outbox
+- GDPR support endpoints (Article 17 delete, Article 20 export)
+- OAuth2 JWT authentication (Cognito-compatible)
 
-* Client Profiles (CRUD)
-* Agent-based ownership enforcement
-* Client onboarding workflow
-* Verification status lifecycle updates
-* logging of CRUD operations
-* Integration with AWS Cognito for authentication (OAuth2 JWT validation)
+## 2. Architecture and Boundaries
 
-Authentication is handled by **AWS Cognito**.
-This service validates JWT access tokens on every API request.
+### 2.1 Service boundary
 
-The system follows:
+Client Service owns its relational schema and does not directly access external service databases.
 
-* Zero Trust security principles
-* Role-Based Access Control (RBAC)
-* Cloud-native stateless architecture
-* Strong data integrity and compliance controls
+Local tables:
+- `client`
+- `log_outbox`
+- `email_outbox`
+- `client_agent_assignment_history`
+- `client_reassignment_inbox`
 
----
+External interactions are API- or queue-based:
+- User Service -> reassignment SQS events
+- Account/Transaction services -> GDPR workflows
+- Logging/Email downstream workers via SQS
 
-# 2. Architectural Approach
+### 2.2 Communication
 
-## 2.1 Microservice Architecture Context
+- REST over HTTPS/JSON (`/api/v1/**`)
+- SQS for asynchronous integrations
+
+### 2.3 Security model
 
-The Client Service is designed as part of a **microservice architecture**.
+- JWT bearer authentication for protected endpoints
+- Issuer and JWKS validation
+- Role + ownership checks in service logic
+
+## 3. Security Requirements
+
+### 3.1 JWT requirements
+
+Protected requests must provide:
+- valid bearer token
+- valid issuer/signature/expiry
+
+For endpoints that resolve user actor context:
+- `sub` required
+- `cognito:groups` required with supported role values (`AGENT`, `ADMIN`, `ROOT_ADMIN` alias)
 
-### Service Boundaries
+### 3.2 Role model and authorization
+
+Roles:
+- `AGENT`
+- `ADMIN`
+
+Authorization matrix:
+- `AGENT`:
+  - create client
+  - list/get own clients
+  - update/delete own clients
+  - update verification on own clients
+  - GDPR delete/export on own clients
+- `ADMIN`:
+  - list all clients
+  - get any client by id
+  - monitoring test-email endpoint
+  - cannot mutate client records
+
+Monitoring endpoint:
+- `GET /api/v1/monitoring/inbox` requires authenticated JWT, role-agnostic
+
+### 3.3 Ownership enforcement
+
+Ownership key:
+- `client.agent_id = jwt.sub`
+
+Behavior:
+- AGENT non-owner reads/updates/deletes return `404` (non-disclosure style)
+
+## 4. Functional Requirements
+
+### 4.1 Client onboarding workflow
+
+Create flow:
+1. Validate request fields.
+2. Normalize canonical values.
+3. Resolve `agent_id` from JWT subject.
+4. Persist client record.
+5. Set `verification_status = NOT_VERIFIED`.
+6. Write `CREATE` audit log to outbox.
+7. Enqueue welcome email to email outbox.
+8. Return generated `clientId`.
+
+### 4.2 Verification status workflow
+
+States:
+- `NOT_VERIFIED`
+- `PENDING`
+- `VERIFIED`
+- `REJECTED`
+
+Allowed transitions:
+- `NOT_VERIFIED -> PENDING`
+- `PENDING -> VERIFIED`
+- `PENDING -> REJECTED`
+
+Any other transition is rejected.
+
+### 4.3 Client management operations
+
+Implemented endpoints:
+- `POST /api/v1/clients`
+- `GET /api/v1/clients`
+- `GET /api/v1/clients/{clientId}`
+- `PATCH /api/v1/clients/{clientId}`
+- `PUT /api/v1/clients/{clientId}` (same partial-merge semantics as PATCH)
+- `PATCH /api/v1/clients/{clientId}/verify`
+- `DELETE /api/v1/clients/{clientId}`
+- `DELETE /api/v1/clients/{clientId}/gdpr`
+- `GET /api/v1/clients/{clientId}/export`
 
-* The Client Service is responsible only for **client-related domain logic**.
-* It owns and manages the **Client database schema**.
-* It does NOT have direct access to:
+### 4.4 Disabled-agent reassignment workflow
 
-  * Account database
-  * Transaction database
-  * User database
+Flow:
+1. User Service publishes disabled-agent event to reassignment queue.
+2. Poller ingests message into `client_reassignment_inbox`.
+3. Processor executes reassignment from DB inbox rows.
+4. Service redistributes clients using least-loaded strategy.
+5. Assignment history is updated.
+6. Per-client reassignment logs are emitted.
+7. Client and agent notification emails are enqueued.
 
-Each microservice must:
+Event requirements:
+- `eventId` required, non-blank
+- `disabledAgentId` required, non-blank
+- `replacementAgentIds` required and must contain at least one non-blank target
+- replacement list must not include disabled agent id
 
-* Maintain its own database
-* Avoid direct cross-service database access
-* Communicate with other services via defined service interfaces (e.g., REST APIs and async SQS events)
+Idempotency key:
+- `eventId`
 
-This ensures:
+Retry/dead-letter:
+- poller leaves malformed ingest payloads on SQS for redrive
+- processor retries business failures from DB and marks exhausted rows `DEAD_LETTER`
 
-* Clear domain separation
-* Loose coupling
-* Independent scalability
-* Strong data ownership boundaries
+### 4.5 GDPR workflows
 
-### Data Ownership Principle
+Article 17 endpoint (`DELETE /clients/{id}/gdpr`):
+- invokes account and transaction delete APIs
+- deletes audit logs in DynamoDB when configured
+- removes local assignment history and client row
 
-* The Client Service owns the **Client table and related client domain data only**.
-* Logs events are persisted in a dedicated DynamoDB Logs store (NoSQL) owned by Client Service.
-* Account and Transaction data are owned by their respective services.
-* Any interaction with Account or Transaction data must occur through service-level communication, not direct database queries.
+Article 20 endpoint (`GET /clients/{id}/export`):
+- returns ZIP containing:
+  - `profile.json`
+  - `accounts.json`
+  - `transactions.csv`
 
----
+### 4.6 Validation and normalization rules
 
-## 2.2 Communication Protocol
+Field-level validation:
+- names: letters/spaces, length 2-50
+- DOB: past date, age 18-100
+- gender: canonical set (`Male`, `Female`, `Non-binary`, `prefer not to say`)
+- email: format + unique (case-insensitive)
+- phone: digits after normalization, country-code and country-length match, unique
+- address: length 5-100
+- postal: country-specific format
 
-* The service is exposed as REST APIs over HTTPS.
-* JSON is the primary request/response format.
-* API contracts are versioned by path (for example, /api/v1).
-* User Service integration for disabled-agent reassignment is asynchronous via SQS events.
+Supported country rule set:
+- `SG`, `MY`, `ID`, `TH`, `PH`, `VN`, `IN`, `AU`, `US`, `CA`, `GB`
 
-## 2.3 Security Model
+Normalization:
+- trim strings
+- lowercase email
+- phone strips non-digits
+- canonicalize gender labels
 
-This service uses a layered security model:
+## 5. Data Model Requirements
 
-1. Transport-level security (HTTPS/TLS)
-2. OAuth2 JWT authentication
-3. Role-based authorization
-4. Service-to-service trust for asynchronous integration events
+### 5.1 Client
 
----
+Key fields:
+- `client_id` (PK)
+- `agent_id` (required)
+- `verification_status` default `NOT_VERIFIED`
+- profile fields (name, dob, gender, contact, address)
 
-# 3. Security Requirements
+Indexes/constraints:
+- unique case-insensitive email index (`LOWER(email)`)
+- unique phone
+- `(agent_id, client_id)` index for ownership-scoped access
 
-## 3.1 OAuth2 Authentication
+### 5.2 Assignment history
 
-* JWT tokens are issued by AWS Cognito.
-* Every API request must include a valid JWT access token.
-* JWT must be provided in HTTP `Authorization` header:
+`client_agent_assignment_history` tracks ownership timeline with:
+- `client_id`, `agent_id`, `start_at`, `end_at`
+- `change_reason`, `changed_by`, `source_event_id`
 
-```http
-Authorization: Bearer <access_token>
-```
+One open row per client (`end_at IS NULL`).
 
-The service must validate:
+### 5.3 Reassignment inbox
 
-* Token signature
-* Token issuer
-* Token expiration
+`client_reassignment_inbox` tracks ingestion and processor lifecycle:
+- `status` in `PENDING|FAILED|PROCESSED|DEAD_LETTER`
+- `retry_count`, `next_attempt_at`, `last_error`, `processed_at`, `reassigned_count`
 
-### Extracted Claims
+### 5.4 Log outbox
 
-* `sub` → Unique User ID (Cognito user ID)
-* `cognito:groups` → User roles
+`log_outbox` stores serialized `LogMessage` payloads with retry scheduling and optional DLQ forwarding by publisher.
 
----
+### 5.5 Email outbox
 
-## 3.2 Role-Based Authorization
+`email_outbox` stores delivery intents with retry scheduling and `dead_lettered` marker on exhaustion.
 
-### Roles
+## 6. Non-Functional Requirements
 
-* `ADMIN`
-* `AGENT`
+### 6.1 Security
 
-### Authorization Rules
+- JWT bearer required for protected endpoints
+- role and ownership checks enforced in service logic
+- no plaintext PII in audit change payloads (masked fields)
 
-| Role  | Permissions                                                              |
-| ----- | ------------------------------------------------------------------------ |
-| ADMIN | No direct client-domain operations; manages users/agents in User Service only |
-| AGENT | Create clients (ownership set automatically); CRUD only on clients they own |
+### 6.2 Reliability
 
-**CreateClient is restricted to AGENT role only.** Admins cannot perform client-domain operations.
+- transactional outbox for logs and emails
+- retry with exponential backoff + jitter
+- DLQ/dead-letter handling paths for failure exhaustion
 
-Ownership rule:
+### 6.3 Scalability
 
-```
-client.agent_id = jwt.sub
-```
+- stateless service deployment
+- DB-level row locking (`FOR UPDATE SKIP LOCKED`) for safe multi-instance polling/publishing
+- optional Redis cache for ownership-scoped reads
 
-Ownership must be enforced consistently across all client-related operations.
+### 6.4 Observability
 
----
+- health/info actuator endpoints
+- authenticated inbox metrics endpoint for dead-letter and retry backlog visibility
 
-## 3.3 Inter-Service Security for Reassignment Events
+## 7. HTTP Error Behavior
 
-Disabled-agent reassignment is triggered asynchronously by User Service through SQS.
+| Condition | HTTP Status | Error Code |
+|---|---:|---|
+| Missing/invalid token | 401 | `UNAUTHORIZED` |
+| Missing required claims (`sub`, roles where actor resolution required) | 401 | `UNAUTHORIZED` |
+| Role not permitted | 403 | `FORBIDDEN` |
+| Non-owner AGENT access to client resource | 404 | `NOT_FOUND` |
+| Validation failure | 400 | `VALIDATION_ERROR` |
+| Internal error | 500 | `INTERNAL_SERVER_ERROR` |
 
-Requirements:
+## 8. Acceptance Criteria
 
-* Only trusted User Service integration can publish reassignment events.
-* Events must include source_event_id for idempotency.
-* Client Service must ignore duplicate/replayed events based on source_event_id.
-* Human ADMIN identities must not invoke client-domain operations directly.
-
----
-
-# 4. Functional Requirements
-
----
-
-# 4.1 Client Onboarding Workflow
-
-The CreateClient operation must follow a defined onboarding workflow.
-
-### Workflow Steps
-
-1. Receive `CreateClientRequest`.
-2. Validate all mandatory fields.
-3. Validate business rules.
-4. Enforce ownership rule (agent_id derived from JWT for AGENT role).
-5. Generate system-assigned unique Client ID.
-6. Persist client record in database.
-7. Set initial verification status to `PENDING`.
-8. Create log entry.
-9. Return `CreateClientResponse` with generated Client ID.
-
----
-
-# 4.2 Identity Verification Workflow
-
-Client identity verification is performed by an external AWS Lambda-based verification component.
-The Client Service does not perform identity verification itself.
-
-### Verification States
-
-* `PENDING`
-* `VERIFIED`
-* `REJECTED`
-
-### Verification Process
-
-1. Client is created with `verification_status = PENDING`.
-2. External verification Lambda performs identity verification.
-3. Lambda (or trusted integration caller) invokes Client Service to update verification status.
-4. Client Service validates requested state transition.
-5. Client Service persists status update and writes log entry.
-
-### Allowed State Transitions
-
-* PENDING → VERIFIED
-* PENDING → REJECTED
-
-State regression is not allowed.
-
----
-
-# 4.3 Client Management Operations
-
-### Relationship
-
-* One Agent → Many Clients
-* Each Client belongs to exactly one Agent
-* **`agent_id` is required and cannot be null** — every client MUST have a corresponding agent
-* `agent_id` is derived from JWT `sub` when an AGENT creates the client
-* AGENT users must not supply or override `agent_id`
-
----
-
-### API Operations
-
-| Operation    | Description                 | Ownership Enforcement                         |
-| ------------ | --------------------------- | --------------------------------------------- |
-| CreateClient | Create a new client profile | **AGENT only** -> agent_id set to jwt.sub |
-| ListMyClients | Retrieve all clients owned by caller | AGENT -> only clients where `client.agent_id == jwt.sub` |
-| GetClient    | Retrieve client details     | AGENT -> only if owns client |
-| UpdateClient | Modify client details       | AGENT -> only if owns client |
-| DeleteClient | Delete client profile       | AGENT -> only if owns client |
-| UpdateVerificationStatus | Update verification state | Enforce valid transitions only; no regression |
-| ReassignClientsForDisabledAgent | Move clients from disabled agent to replacement agent | Triggered asynchronously by User Service SQS event |
-
----
-
-### Ownership Enforcement Logic
-
-For role = AGENT:
-
-```
-if operation == CreateClient:
-    set client.agent_id = jwt.sub  (always; agent_id cannot be null)
-
-if operation in (ListMyClients, GetClient, UpdateClient, DeleteClient):
-    allow only if client.agent_id == jwt.sub
-    otherwise return HTTP 403 Forbidden
-```
-
-For role = ADMIN:
-
-```
-if operation in (CreateClient, GetClient, UpdateClient, DeleteClient, UpdateVerificationStatus):
-    return HTTP 403 Forbidden - admins cannot perform client-domain operations
-```
-
-For User Service integration:
-
-```
-User Service publishes reassignment event to SQS.
-Client Service consumes and executes reassignment.
-No direct user/admin API call is used for reassignment execution.
-```
-
----
-
-### Disabled Agent Reassignment Workflow
-
-When an agent is disabled, clients must be reassigned to another active agent.
-
-1. Admin disables agent in **User Service**.
-2. User Service validates replacement target agent is active and eligible.
-3. User Service publishes reassignment event to SQS with `source_event_id` and admin context.
-4. Client Service consumes the event and updates ownership (`client.agent_id`) from disabled agent to replacement agent.
-5. Client Service records ownership history in `client_agent_assignment_history`.
-6. Client Service writes reassignment log events including admin initiation context and per-client ownership change.
-
-Rules:
-
-* Reassignment is executed only from trusted User Service SQS events.
-* Human `ADMIN` tokens must not call client-domain operations directly.
-* User Service must not update Client Service database directly.
-* Event processing must be idempotent by `source_event_id`.
-
----
-
-# 4.4 Account Management Boundary
-
-Account management is out of scope for Client Service.
-
-* `CreateAccount` and `DeleteAccount` are implemented by the Account Service.
-* Client Service must not directly access account database tables.
-* Any account interaction must occur through service-to-service integration contracts.
-
----
-
-# 4.5 Validation and Business Rules
-
-Validation rules in this section must be enforced on both `CreateClient` and `UpdateClient`.
-
-### Field-Level Validation
-
-| Field         | Validation Rule                      | Business Rule                       |
-| ------------- | ------------------------------------ | ----------------------------------- |
-| First Name    | Required, 2–50 alphabetic characters | Must not contain numbers or symbols |
-| Last Name     | Required, 2–50 alphabetic characters | Must not contain numbers or symbols |
-| Date of Birth | Required, valid past date            | Age must be between 18 and 100      |
-| Gender        | Must be: Male, Female, Non-binary, prefer not to say | N/A |
-| Email         | Valid email format                   | Must be unique                      |
-| Phone Number  | 10–15 digits                         | Must be unique                      |
-| Address       | 5–100 characters                     | N/A                                 |
-| Postal Code   | Required, valid postal code format, minimum 4 characters, maximum 10 characters | Must match country postal code format |
-
----
-
-# 4.6 Logging (Audit Trail)
-
-On every:
-
-* Create
-* Update
-* Delete
-* Verification status change
-
-A log record must be created.
-
-### Log Flow
-
-1. **Client Service** sends a Logs message (JSON) to **SQS**.
-2. **SQS** delivers the message to a **Lambda logging service**.
-3. **Lambda** writes the log record to **DynamoDB**.
-
-The Client Service does not write directly to DynamoDB; it publishes to SQS only.
-
-### Log Fields
-
-* CRUD Type
-* Attribute Name (if applicable)
-* Before Value
-* After Value
-* Agent ID
-* Client ID
-* Changed By (admin user or system identity)
-* Change Reason (e.g., `agent_disabled`, `manual_transfer`, `client_request`)
-* Source Event ID (idempotency and traceability)
-* ISO 8601 Timestamp
-
-For disabled-agent reassignment, logging must include:
-
-* Initiation log (admin requested reassignment for source agent)
-* Per-client assignment change log (`fromAgentId` -> `toAgentId`)
-
-Logs must not be deleted.
-Logs are ultimately stored in DynamoDB (NoSQL) by the Lambda logging service.
-
----
-
-# 5. Data Model
-
-## 5.1 Agent
-
-Agent data is not owned by Client Service.
-
-* `agent_id` is stored on client records as ownership metadata.
-* Full agent profile lifecycle is managed by a separate identity/user service.
-* Agent disable events are handled by User Service, which triggers Client Service reassignment to an active replacement agent.
-
----
-
-## 5.2 Client
-
-* client_id (PK)
-* agent_id (NOT NULL; owner reference from JWT `sub`; no cross-service FK) — every client MUST have a corresponding agent
-* verification_status
-* first_name
-* last_name
-* date_of_birth
-* gender — one of: Male, Female, Non-binary, prefer not to say
-* email
-* phone
-* address
-* city
-* state
-* country
-* postal_code
-
----
-
-## 5.3 Verification Status
-
-* verification_status values: `PENDING`, `VERIFIED`, `REJECTED`
-* Initial value on create: `PENDING`
-* Allowed transitions:
-  * `PENDING -> VERIFIED`
-  * `PENDING -> REJECTED`
-* State regression is not allowed
-
----
-
-## 5.4 Log
-
-* **Client Service** publishes log messages to SQS (JSON payload).
-* **Lambda logging service** consumes from SQS and writes to DynamoDB table (e.g., `client_logs`).
-* DynamoDB partition key: client-based key
-* DynamoDB sort key: timestamp/event key
-* Attributes include:
-  * crud_type
-  * attribute_name
-  * before_value
-  * after_value
-  * agent_id
-  * client_id
-  * timestamp
-
----
-
-## 5.5 Client Agent Assignment History
-
-Client Service must persist historical ownership in table `client_agent_assignment_history`.
-
-* `id` (PK)
-* `client_id` (FK to local `client.client_id`)
-* `agent_id` (owner identifier from User Service; no cross-service FK)
-* `start_at` (timestamp, not null)
-* `end_at` (timestamp, null means current assignment)
-* `change_reason` (enum/text: `agent_disabled`, `manual_transfer`, `client_request`, etc.)
-* `changed_by` (admin user id/email or system identity)
-* `note` (optional)
-* `source_event_id` (required for idempotency in event-driven processing)
-
-Constraints and behavior:
-
-* `agent_id` must not have a database foreign key to User Service tables.
-* For each client, only one row may have `end_at IS NULL`.
-* On reassignment, close previous row (`end_at = now`) and insert a new current row.
-
----
-
-# 6. Non-Functional Requirements
-
-## 6.1 Security
-
-* HTTPS enforced
-* JWT validated on every request
-* HTTP bearer authentication and authorization are required
-* Sensitive data is protected via transport security (HTTPS/TLS) and least-privilege access controls
-* No sensitive data stored in logs
-* Least privilege access
-
----
-
-## 6.2 Scalability
-
-* Stateless REST service
-* Horizontal scaling supported
-* Database connection pooling
-* Optional distributed caching for read operations (e.g., GetClient)
-* Cache invalidation required on update/delete
-
----
-
-## 6.3 Availability
-
-* Multi-AZ deployment
-* Database replication enabled
-* Health check endpoints provided
-
----
-
-## 6.4 Maintainability
-
-* Clean layered architecture:
-
-  * Endpoint
-  * Service
-  * Repository
-  * DTO
-  * Entity
-  * Config
-* Centralized HTTP exception handling
-
----
-
-## 6.5 Consistency
-
-* Strong consistency for write operations
-* ACID compliance
-* Verification state transitions enforced without regression
-
----
-
-# 7. Architecture Overview
-
-### Authentication & Authorization Flow
-
-1. User logs in via Cognito
-2. Cognito issues JWT
-3. Client includes JWT in HTTP Authorization header
-4. Service validates JWT
-5. Service enforces RBAC and ownership
-6. Business logic executed
-7. Log recorded
-8. For disabled-agent reassignment, User Service publishes SQS event and Client Service processes it asynchronously
-
----
-
-# 8. HTTP Error Behaviour
-
-The service must return HTTP error responses when:
-
-| Condition                      | HTTP Status | Error Code              |
-| ------------------------------ | ----------- | ----------------------- |
-| Missing or invalid JWT         | 401         | `UNAUTHORIZED`        |
-| Role not permitted             | 403         | `FORBIDDEN`           |
-| Ownership violation            | 403         | `FORBIDDEN`           |
-| Client not found               | 404         | `NOT_FOUND`           |
-| Validation failure             | 400         | `VALIDATION_ERROR`    |
-| Internal error                 | 500         | `INTERNAL_SERVER_ERROR` |
-
-All errors must:
-
-* Provide meaningful error message
-* Avoid exposing internal system details
-
-# 9. Future Enhancements
-
-* Mutual certificate authentication
-* Replay detection via nonce
-* Multi-tenant data segregation
-* Redis caching layer
-* CI/CD automation
-* Docker containerization
-
----
-
-# 10. Acceptance Criteria
-
-* All API requests must include valid JWT
-* HTTP Authorization bearer token must be validated
-* PII and sensitive payload data must be protected in transit via HTTPS/TLS
-* Agents cannot access other agents’ clients
-* **Only agents can create clients; admins cannot perform client-domain operations**
-* Disabled-agent client reassignment is triggered by User Service and executed asynchronously by Client Service via SQS
-* Reassignment processing is idempotent by `source_event_id`
-* Reassignment updates `client_agent_assignment_history` with reason and changed-by context
-* **Every client must have a non-null agent_id**
-* CreateClient sets verification status to `PENDING`
-* Verification status updates enforce allowed transitions only (no regression)
-* Verification execution is delegated to external Lambda integration
-* Validation rules applied consistently
-* All CRUD operations generate logs
-* Service is stateless and horizontally scalable
-
+- Create client sets `verification_status` to `NOT_VERIFIED`.
+- Verification transitions enforce the implemented state machine.
+- AGENT ownership is enforced for client mutations.
+- ADMIN can list/get clients but cannot mutate client records.
+- Reassignment events are processed idempotently by `eventId`.
+- Assignment history rows are written for ownership changes.
+- Log events are persisted via transactional outbox and published asynchronously.
+- Email notifications are persisted via transactional outbox and delivered asynchronously.
+- GDPR delete/export endpoints perform implemented cascade and export behaviors.
+- Inbox metrics endpoint reports dead-letter and due-failed snapshot values.

@@ -1,158 +1,163 @@
 # Architecture Decisions and AI Handoff Notes
 
-This file captures active implementation constraints and decisions not fully represented in `PRD.md` or `README.md`.
-
-Use this as the source of truth for ongoing implementation details and updated scope.
+This document captures implementation-level decisions that are active in the current codebase.
 
 ## Current active decisions
 
-### DEC-001: Client service owns only client-profile data
-- **Date:** 2026-02-19
-- **Status:** active
-- **Decision:** This service accesses only client profile and client-domain Logs flow data.
-- **Implication:**
-  - No account table access.
-  - No user/agent/admin database access.
-  - No cross-service direct DB reads/writes.
+### DEC-001: Client service owns only client-domain relational data
+- Date: 2026-02-19
+- Status: active
+- Decision: This service owns the `client` schema and related local operational tables (`log_outbox`, `email_outbox`, `client_agent_assignment_history`, `client_reassignment_inbox`).
+- Implication:
+  - No direct reads/writes to User Service, Account Service, or Transaction Service databases.
 
-### DEC-002: Account operations are out of scope
-- **Date:** 2026-02-19
-- **Status:** active
-- **Decision:** Account lifecycle operations are not part of Client Service.
-- **Implication:**
-  - `CreateAccount` and `DeleteAccount` are handled by Account Service.
+### DEC-002: Account lifecycle operations are out of scope
+- Date: 2026-02-19
+- Status: active
+- Decision: `CreateAccount` and `DeleteAccount` remain Account Service responsibilities.
+- Implication:
+  - Client Service only calls account APIs where needed (for GDPR workflows).
 
-### DEC-003: Ownership enforcement uses JWT `sub` to `client.agent_id`
-- **Date:** 2026-02-19
-- **Status:** active
-- **Decision:** Ownership checks compare JWT subject with `client.agent_id`.
-- **Implication:**
-  - No local `agent` table.
-  - `agent_id` stores external identity from User Service domain.
+### DEC-003: Ownership identity comes from JWT `sub`
+- Date: 2026-02-19
+- Status: active
+- Decision: `client.agent_id` stores external identity from JWT `sub`.
+- Implication:
+  - No local agent table or FK to User Service DB.
 
-### DEC-004: OpenAPI is optional for REST contract docs
-- **Date:** 2026-03-06
-- **Status:** active
-- **Decision:** OpenAPI/SpringDoc may be adopted, but current manual docs are accepted.
-- **Implication:**
-  - README/PRD remain the contract reference until OpenAPI is introduced.
+### DEC-007: Verification execution is external, status state machine is internal
+- Date: 2026-02-19
+- Status: active
+- Decision: Client Service stores and enforces verification state transitions.
+- Implication:
+  - Verification orchestration can be external, but transition enforcement is service-owned.
 
-### DEC-007: Identity verification execution is delegated to Lambda
-- **Date:** 2026-02-19
-- **Status:** active
-- **Decision:** Verification execution is external; Client Service only stores and enforces status transitions.
-- **Implication:**
-  - Verification update paths must be trusted and traceable.
+### DEC-008: Verification lifecycle is `NOT_VERIFIED -> PENDING -> VERIFIED/REJECTED`
+- Date: 2026-04-02
+- Status: active
+- Supersedes: prior DEC-008 wording that started at `PENDING`
+- Decision:
+  - New clients are created with `verification_status=NOT_VERIFIED`.
+  - Allowed transitions:
+    - `NOT_VERIFIED -> PENDING`
+    - `PENDING -> VERIFIED`
+    - `PENDING -> REJECTED`
+- Implication:
+  - Direct `NOT_VERIFIED -> VERIFIED/REJECTED` is rejected.
+  - Regression transitions are rejected.
 
-### DEC-008: Verification status lifecycle is enforced in service
-- **Date:** 2026-02-19
-- **Status:** active
-- **Decision:** New clients start at `PENDING`; only `PENDING -> VERIFIED` or `PENDING -> REJECTED` are allowed.
-- **Implication:**
-  - No regression transitions.
+### DEC-010: API security baseline is JWT bearer with issuer/JWKS validation
+- Date: 2026-03-06
+- Status: active
+- Decision: APIs are secured as OAuth2 resource server endpoints.
+- Implication:
+  - Actuator health/info endpoints are public.
+  - `/api/v1/**` endpoints require valid JWT authentication.
 
-### DEC-009: PRD validation rules are mandatory
-- **Date:** 2026-02-19
-- **Status:** active
-- **Decision:** Validation and business rules in PRD are required for create/update flows.
-- **Implication:**
-  - Invalid payloads return validation errors.
+### DEC-011: Logs flow uses transactional outbox -> SQS -> downstream persistence
+- Date: 2026-02-19
+- Status: active
+- Decision: Service writes log messages to `log_outbox` in DB transactions; publisher sends to SQS asynchronously.
+- Implication:
+  - No direct DynamoDB writes from client-domain transactions.
 
-### DEC-010: API security baseline is TLS + JWT bearer
-- **Date:** 2026-03-06
-- **Status:** active
-- **Decision:** Client Service secures APIs with HTTPS/TLS and OAuth2 JWT bearer validation.
-- **Implication:**
-  - No message-level security protocol is used.
+### DEC-012: PUT and PATCH both execute partial merge updates
+- Date: 2026-02-21
+- Status: active
+- Decision: `PUT /clients/{id}` and `PATCH /clients/{id}` both call the same partial-update service path.
+- Implication:
+  - Only provided non-blank fields are updated.
 
-### DEC-011: logs flow via SQS to Lambda to DynamoDB
-- **Date:** 2026-02-19
-- **Status:** active
-- **Decision:** Client Service publishes Logs events to SQS; Lambda persists to DynamoDB.
-- **Implication:**
-  - Client Service does not write directly to DynamoDB.
+### DEC-014: ADMIN role has read-only visibility, not client mutation rights
+- Date: 2026-04-02
+- Status: active
+- Supersedes: prior DEC-014 wording that denied all client-domain operations to ADMIN
+- Decision:
+  - `ADMIN` can list/get clients.
+  - `ADMIN` cannot create/update/delete/verify/gdpr-delete/export client records.
+- Implication:
+  - AGENT ownership enforcement remains for mutating client endpoints.
 
-### DEC-012: Update endpoint supports partial payloads
-- **Date:** 2026-02-21
-- **Status:** active
-- **Decision:** Update operations validate and apply only provided fields.
-- **Implication:**
-  - Absent fields remain unchanged.
+### DEC-015: Disabled-agent reassignment is asynchronous from User Service via SQS
+- Date: 2026-03-06
+- Status: active
+- Decision: User Service publishes reassignment events; Client Service consumes via inbox pattern.
+- Implication:
+  - No direct DB access from User Service to Client Service.
 
-### DEC-014: Human ADMIN users cannot perform client-domain operations
-- **Date:** 2026-03-06
-- **Status:** active
-- **Decision:** ADMIN role is scoped to user-management in User Service, not client CRUD/verify.
-- **Implication:**
-  - Client-domain API access is AGENT ownership-constrained and trusted service integrations only.
+### DEC-016: Reassignment processing is idempotent by `eventId`
+- Date: 2026-03-06
+- Status: active
+- Decision: `eventId` is the idempotency key persisted in `client_reassignment_inbox`.
+- Implication:
+  - Duplicate events are acknowledged without duplicate reassignment effects.
 
-### DEC-015: Disabled-agent reassignment is orchestrated by User Service
-- **Date:** 2026-03-06
-- **Status:** active
-- **Decision:** User Service triggers reassignment asynchronously through SQS events.
-- **Implication:**
-  - No direct DB access from User Service to Client Service data.
+### DEC-017: Assignment history is maintained in `client_agent_assignment_history`
+- Date: 2026-03-06
+- Status: active
+- Decision: Ownership changes close previous open row and insert a new current row.
+- Implication:
+  - One open assignment row per client (`end_at IS NULL`) is enforced.
 
-### DEC-016: Reassignment processing is idempotent
-- **Date:** 2026-03-06
-- **Status:** active
-- **Decision:** Reassignment events include `source_event_id` and are processed idempotently.
-- **Implication:**
-  - Duplicate/replayed events must not cause repeated state changes.
+### DEC-019: Outbox publishers use retry/backoff/jitter and DLQ/dead-letter behavior
+- Date: 2026-03-14
+- Status: active
+- Decision:
+  - `log_outbox` publisher retries and forwards exhausted rows to SQS DLQ when configured.
+  - `email_outbox` publisher retries and marks exhausted rows as dead-lettered in DB.
+- Implication:
+  - Operators must monitor backlog, retries, and dead-letter counts.
 
-### DEC-017: Ownership history is stored in `client_agent_assignment_history`
-- **Date:** 2026-03-06
-- **Status:** active
-- **Decision:** Client ownership changes are recorded with validity windows and actor metadata.
-- **Implication:**
-  - `client_id` is a local FK.
-  - `agent_id` is external identity data (no cross-service FK).
+### DEC-020: GDPR workflows are first-class service endpoints
+- Date: 2026-04-02
+- Status: active
+- Decision:
+  - `DELETE /api/v1/clients/{clientId}/gdpr` executes Article 17 cascade deletes.
+  - `GET /api/v1/clients/{clientId}/export` produces Article 20 ZIP export.
+- Implication:
+  - Service integrates with account/transaction APIs and optional DynamoDB log cleanup.
 
-### DEC-018: REST API contract is the active service contract
-- **Date:** 2026-03-06
-- **Status:** active
-- **Decision:** Service behavior is defined by REST endpoints and JSON payloads.
-- **Implication:**
-  - Errors map to standard HTTP statuses.
+### DEC-021: Inbox metrics endpoint is auth-required and role-agnostic
+- Date: 2026-04-02
+- Status: active
+- Decision: `GET /api/v1/monitoring/inbox` requires authentication but does not require role claims.
+- Implication:
+  - Service tokens can be used for monitoring automation.
 
-### DEC-019: Logs publish reliability uses transactional outbox with scheduled retries and DLQ fallback
-- **Date:** 2026-03-14
-- **Status:** active
-- **Decision:** Logs events are persisted to `log_outbox` in the same DB transaction as business writes, then asynchronously published to SQS with:
-  - batch send (`SendMessageBatch`)
-  - exponential backoff + jitter
-  - max retry cap
-  - DLQ forwarding on retry exhaustion
-  - due-time polling with `FOR UPDATE SKIP LOCKED` for multi-instance safety
-- **Implication:**
-  - Avoids data loss from DB commit/SQS publish partial failures.
-  - Prevents duplicate concurrent processing across service replicas.
-  - Requires monitoring for outbox backlog and DLQ volume.
+### DEC-022: Admin test-email endpoint exists for pipeline verification
+- Date: 2026-04-02
+- Status: active
+- Decision: `POST /api/v1/monitoring/test-email` enqueues a test email through the full outbox/email transport path.
+- Implication:
+  - Endpoint is restricted to `ADMIN` role.
 
-## PRD alignment note
+## PRD alignment notes
 
-Current architecture aligns with PRD on:
-- Client-domain scope only
-- REST + JWT auth model
-- Ownership enforcement and AGENT-only client operations
-- Verification lifecycle constraints
-- SQS -> Lambda -> DynamoDB Logs flow
-- Async User Service reassignment orchestration
+Current implementation aligns with:
+- client-domain data ownership
+- JWT auth + role/ownership enforcement
+- outbox-based asynchronous messaging patterns
+- SQS-driven disabled-agent reassignment flow
+- monitoring visibility for inbox dead-letter/backlog
+
+Current implementation details that must remain documented:
+- verification starts at `NOT_VERIFIED`
+- ADMIN has read-only client visibility
+- AGENT owns client mutations
 
 ## Update protocol
 
-When requirements change:
-1. Add a new `DEC-xxx` entry instead of silently editing old entries.
-2. Mark prior entries as superseded when replaced.
-3. Include date, reason, and impacted components/files.
-4. Keep `PRD.md` and `README.md` aligned after implementation updates.
+When behavior changes:
+1. Add a new DEC entry (do not silently rewrite historical intent).
+2. Mark superseded entries explicitly.
+3. Update `PRD.md`, `API.md`, `RUNBOOK.md`, and `TESTING.md` in the same change.
+4. If tests change behavior or coverage boundaries, update `src/test/README.md` in the same change.
 
 <a id="guidelines-for-ai-agents-and-contributors"></a>
 ## Guidelines for AI agents and contributors
 
-1. Consistency check: verify against `PRD.md` and this file before making changes.
-2. Post-coding alignment: compare implementation against these docs.
-3. Document updates: update docs when new requirements are introduced.
-4. Test documentation: when test flows change, update `README.md`/`TESTING.md`.
-5. Code comments: include meaningful class/function comments for non-trivial logic.
-6. Whenever tests are updated, make sure to also update the testing documentation [src/test/README.md](../src/test/README.md)
+1. Verify implementation against `PRD.md` and this file before coding.
+2. After coding, re-check doc alignment.
+3. Update docs whenever behavior changes.
+4. Keep testing docs current with test changes.
+5. Add concise comments for non-trivial logic.

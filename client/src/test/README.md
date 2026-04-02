@@ -15,6 +15,7 @@ This document describes tests grouped by folder.
 | ------------------------------------------------------ | ------------------------------------------------------------------------------ |
 | `createClientReturnsCreatedIdResponse`                 | Create endpoint returns `201 Created` with `IdResponse`.                       |
 | `getClientsReturnsMappedOwnedClientResponses`          | List endpoint returns mapped `ClientResponse` array for owned clients.         |
+| `getClientsReturnsEmptyListWhenServiceReturnsNoOwnedClients` | List endpoint returns an empty array when service returns no clients.         |
 | `getClientReturnsMappedClientResponse`                 | Get endpoint maps `ClientEntity` to `ClientResponse` correctly.                |
 | `patchClientReturnsUpdatedIdAndUsesPathClientId`       | Patch endpoint returns updated id and uses path `clientId` in command mapping. |
 | `putClientReturnsUpdatedIdAndUsesPathClientId`         | Put endpoint returns updated id and uses path `clientId` in command mapping.   |
@@ -102,6 +103,16 @@ This document describes tests grouped by folder.
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `singlePollTickIngestsAtMostConfiguredMaxMessages` | Enqueues more than five messages, runs one poll tick with `maxMessages=5`, and asserts no more than five are ingested in that tick. |
 
+### [`EmailNotificationPublisherLocalStackIntegrationTest`](java/com/scrooge/clientservice/integration/service/EmailNotificationPublisherLocalStackIntegrationTest.java)
+
+- **Location:** [`src/test/java/com/scrooge/clientservice/integration/service/EmailNotificationPublisherLocalStackIntegrationTest.java`](java/com/scrooge/clientservice/integration/service/EmailNotificationPublisherLocalStackIntegrationTest.java)
+- **Purpose:** Verifies LocalStack-backed email SQS publish behavior for notification payloads.
+
+| Test                                 | Description                                                                 |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| `publishSendsJsonMessageToSqsQueue`  | Publishes one SQS message with expected `to/subject/body` JSON fields.     |
+| `publishIsNoOpWhenQueueUrlIsBlank`   | Blank queue URL short-circuits publish without throwing.                   |
+
 ### [`ClientReadCacheRedisIntegrationTest`](java/com/scrooge/clientservice/integration/service/ClientReadCacheRedisIntegrationTest.java)
 
 - **Location:** [`src/test/java/com/scrooge/clientservice/integration/service/ClientReadCacheRedisIntegrationTest.java`](java/com/scrooge/clientservice/integration/service/ClientReadCacheRedisIntegrationTest.java)
@@ -180,8 +191,8 @@ This document describes tests grouped by folder.
 | `getClientUsesReadCache`                                        | Read path resolves ownership through cache-backed lookup.                                                                                |
 | `getClientsReturnsOwnedClientsInRepositoryOrderAndLogsEachRead` | List read returns owner-scoped clients and emits one read log per returned client.                                                       |
 | `getClientsWithNoOwnedClientsReturnsEmptyWithoutLogging`        | Empty owner list returns an empty array and does not emit read logs.                                                                     |
-| `getClientWithNonAgentRoleIsForbidden`                          | Non-AGENT role is forbidden for client-domain read access.                                                                               |
-| `getClientsWithNonAgentRoleIsForbidden`                         | Non-AGENT role is forbidden for owner-scoped list reads.                                                                                 |
+| `getClientWithNonAgentRoleIsForbidden`                          | ADMIN role can read any client by id through non-owner-scoped lookup.                                                                    |
+| `getClientsWithNonAgentRoleIsForbidden`                         | ADMIN role can list all clients using global ascending-id query.                                                                          |
 | `getClientsWithNullActorIsForbidden`                            | Null actor context is rejected for owner-scoped list reads.                                                                              |
 | `updateVerificationStatusEvictsCacheOnSuccess`                  | Verification status update evicts cached client entry and enqueues status email to client.                                               |
 | `deleteClientEvictsCache`                                       | Delete operation evicts cached owned-client entry and enqueues client notification email.                                                |
@@ -347,6 +358,7 @@ This document describes tests grouped by folder.
 | `persistenceFailureDoesNotDeleteMessage`           | Transient ingest/storage errors leave messages for retry/redrive.        |
 | `maxMessagesBelowOneIsClampedToOne`                | Poll request clamps `maxMessages` lower bound to SQS minimum of 1.       |
 | `maxMessagesAboveTenIsClampedToTen`                | Poll request clamps `maxMessages` upper bound to SQS maximum of 10.      |
+| `maxMessagesUsesConfiguredValueWhenWithinSqsRange` | Poll request uses configured `maxMessages` unchanged when value is 1-10. |
 | `ingestsOnlyValidMessagesFromMixedBatch`           | Mixed batch processing acks only successfully ingested messages.         |
 | `trimsEventIdBeforePersisting`                     | Event IDs are trimmed before inbox persistence.                          |
 
@@ -388,7 +400,7 @@ This document describes tests grouped by folder.
 | Test                                             | Description                                                              |
 | ------------------------------------------------ | ------------------------------------------------------------------------ |
 | `actorWithNoAdminOrAgentRoleIsForbidden`         | Actor with no recognized role is forbidden from ownership-scoped access. |
-| `adminIsForbiddenFromClientDomainAccess`         | ADMIN is forbidden from client-domain operations.                        |
+| `adminIsForbiddenFromClientDomainAccess`         | `requireAdminOrOwner` allows ADMIN bypass for ownership checks.          |
 | `ownerAgentCanAccessOwnClient`                   | AGENT can access clients they own.                                       |
 | `nonOwnerAgentIsForbidden`                       | AGENT cannot access another agent's clients.                             |
 | `resolveAgentIdForCreateReturnsSubjectForAgent`  | AGENT create path resolves `agent_id` from JWT subject.                  |
