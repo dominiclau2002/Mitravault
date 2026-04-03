@@ -44,3 +44,17 @@ def test_handler_skips_bad_record_and_continues(ses) -> None:
 def test_handler_empty_batch(ses) -> None:
     handler.handler({"Records": []}, None)
     assert ses.get_send_quota()["SentLast24Hours"] == 0.0
+
+
+def test_handler_error_log_omits_raw_body_and_includes_message_id(ses, caplog) -> None:
+    raw_body = "private@example.com secret email body not-valid-json"
+    event = {"Records": [{"messageId": "m-123", "body": raw_body}]}
+
+    with caplog.at_level("ERROR"):
+        handler.handler(event, None)
+
+    combined = " | ".join(caplog.messages)
+    assert "private@example.com" not in combined
+    assert "secret email body" not in combined
+    assert "messageId=m-123" in combined
+    assert "errorType=" in combined

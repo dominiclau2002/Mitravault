@@ -12,6 +12,7 @@ invokes the same `src.handler.handler` function used by Lambda.
 - Converts SQS messages into Lambda-style event records
 - Calls `src.handler.handler(event, None)`
 - Sends email using SES API (pointed at LocalStack via `SES_ENDPOINT`)
+- Logs processing metadata (`messageId`, error type) without logging raw email payload bodies
 
 ## Prerequisites
 

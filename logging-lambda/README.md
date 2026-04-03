@@ -57,10 +57,15 @@ Publish a JSON message to the SQS logging queue with the following structure:
   "crudType": "UPDATE",
   "changes": [
     { "field": "FIRST_NAME", "before": "J***", "after": "J***" },
-    { "field": "EMAIL",      "before": "old@example.com", "after": "new@example.com" }
+    { "field": "EMAIL",      "before": "o***@e***.com", "after": "n***@e***.com" }
   ]
 }
 ```
+
+Important:
+- Producers should publish masked values for sensitive fields.
+- This Lambda also performs sink-side sanitization (field normalization + masking) before persisting `changes`.
+- Malformed-record error logs include metadata only (for example `messageId` and error type), not raw payload bodies.
 
 ## How to publish from your service
 
@@ -115,6 +120,7 @@ pytest tests/ -v
 ```
 
 Tests use `moto` to mock DynamoDB — no real AWS credentials required.
+Masking behavior is also covered by `tests/test_masking.py` for parity with client-service masking semantics.
 
 ## Deployment
 

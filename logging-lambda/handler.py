@@ -31,6 +31,16 @@ logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 _TTL_DAYS = 365  # GDPR Article 5: audit logs retained for 1 year
+_REDACTED = "[REDACTED]"
+_PASSTHROUGH_FIELDS = {
+    "GENDER",
+    "COUNTRY",
+    "STATE",
+    "CITY",
+    "VERIFICATION_STATUS",
+    "AGENT_ID",
+    "CLIENT_ID",
+}
 
 
 def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
@@ -50,10 +60,10 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
             # failing the whole batch. A single malformed message should not
             # block the remaining audit entries.
             logger.error(
-                "Failed to process record messageId=%s error=%s body=%s",
+                "Failed to process audit record messageId=%s errorType=%s error=%s",
                 record.get("messageId", "?"),
+                type(exc).__name__,
                 exc,
-                record.get("body", "")[:200],
             )
 
     return {}
@@ -76,6 +86,8 @@ def _write_log(table: Any, body: dict[str, Any]) -> None:
     entity_type = body.get("entityType") or body.get("entity_type") or "CLIENT"
     user_id = body.get("userId") or body.get("user_id")
 
+    sanitized_changes = _sanitize_changes(body.get("changes"))
+
     item: dict[str, Any] = {
         "log_id": log_id,
         "datetime": event_timestamp,
@@ -84,7 +96,7 @@ def _write_log(table: Any, body: dict[str, Any]) -> None:
         "agent_id": body.get("agentId", "unknown"),
         "admin_id": body.get("adminId", None),
         "scope_pk": "ALL",
-        "changes": json.dumps(body.get("changes", [])),
+        "changes": json.dumps(sanitized_changes),
         "expires_at": expires_at,
         "entity_type": entity_type,
     }
@@ -108,3 +120,121 @@ def _write_log(table: Any, body: dict[str, Any]) -> None:
             exc.response["Error"]["Message"],
         )
         raise
+
+
+def _sanitize_changes(raw_changes: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw_changes, list):
+        return []
+    sanitized: list[dict[str, Any]] = []
+    for change in raw_changes:
+        if not isinstance(change, dict):
+            continue
+        field = str(change.get("field", "UNKNOWN")).strip()
+        normalized_field = _normalize_field(field)
+        sanitized.append(
+            {
+                "field": normalized_field,
+                "before": _mask_for_field(normalized_field, change.get("before")),
+                "after": _mask_for_field(normalized_field, change.get("after")),
+            }
+        )
+    return sanitized
+
+
+def _normalize_field(field: str) -> str:
+    if field is None:
+        return "UNKNOWN"
+    key = str(field).strip()
+    if not key:
+        return "UNKNOWN"
+    compact = key.replace("-", "").replace("_", "").replace(" ", "").lower()
+    lookup = {
+        "firstname": "FIRST_NAME",
+        "lastname": "LAST_NAME",
+        "name": "NAME",
+        "email": "EMAIL",
+        "phone": "PHONE",
+        "phonenumber": "PHONE_NUMBER",
+        "address": "ADDRESS",
+        "dateofbirth": "DATE_OF_BIRTH",
+        "dob": "DOB",
+        "postalcode": "POSTAL_CODE",
+        "gender": "GENDER",
+        "country": "COUNTRY",
+        "state": "STATE",
+        "city": "CITY",
+        "verificationstatus": "VERIFICATION_STATUS",
+        "agentid": "AGENT_ID",
+        "clientid": "CLIENT_ID",
+    }
+    return lookup.get(compact, "UNKNOWN")
+
+
+def _mask_for_field(field: str, value: Any) -> Any:
+    if value is None:
+        return None
+    text = str(value)
+    if text.strip() == "":
+        return text
+
+    normalized = field.upper()
+    if normalized == "EMAIL":
+        return _mask_email(text)
+    if normalized in {"PHONE", "PHONE_NUMBER"}:
+        return _mask_phone(text)
+    if normalized in {"ADDRESS"}:
+        return _REDACTED
+    if normalized in {"FIRST_NAME", "LAST_NAME", "NAME"}:
+        return _mask_name(text)
+    if normalized in {"DATE_OF_BIRTH", "DOB"}:
+        return _mask_dob(text)
+    if normalized == "POSTAL_CODE":
+        return _mask_postal_code(text)
+    if normalized in _PASSTHROUGH_FIELDS:
+        return text
+    return _REDACTED
+
+
+def _mask_email(value: Any) -> str:
+    text = str(value).strip()
+    if "@" not in text:
+        return _REDACTED
+    local, domain = text.split("@", 1)
+    if not local or "." not in domain:
+        return _REDACTED
+    domain_label, _, tld = domain.rpartition(".")
+    if not domain_label or not tld:
+        return _REDACTED
+    return f"{local[0]}***@{domain_label[0]}***.{tld}"
+
+
+def _mask_phone(value: Any) -> str:
+    digits = "".join(ch for ch in str(value) if ch.isdigit())
+    if not digits:
+        return _REDACTED
+    if len(digits) <= 4:
+        return "*" * len(digits)
+    return "*" * (len(digits) - 4) + digits[-4:]
+
+
+def _mask_postal_code(value: Any) -> str:
+    text = str(value).strip()
+    if len(text) <= 2:
+        return "*" * len(text)
+    return text[:2] + ("*" * (len(text) - 2))
+
+
+def _mask_name(value: Any) -> str:
+    text = str(value).strip()
+    if not text:
+        return text
+    return text[0] + ("*" * (len(text) - 1))
+
+
+def _mask_dob(value: Any) -> str:
+    text = str(value).strip()
+    try:
+        parsed = datetime.fromisoformat(text).date()
+        return f"{parsed.year}-**-**"
+    except Exception:
+        return _REDACTED

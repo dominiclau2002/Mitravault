@@ -9,6 +9,7 @@ REST API for CRM user management (agents and admins). Built with Python 3.12, Fa
 - Create, read, update, disable, enable, and delete CRM staff accounts (agents/admins)
 - Validates JWT tokens on every request (OAuth 2.0 / Zero Trust)
 - Stores user profiles in DynamoDB; identity (auth, passwords, roles) in Cognito
+- Publishes sanitized user-audit events to the shared logging queue (sensitive fields masked)
 
 ---
 
@@ -116,6 +117,7 @@ make test
 | `tests/unit/test_jwt_validator.py` | JWT signature, issuer, audience, expiry checks |
 | `tests/unit/test_user_repo.py` | DynamoDB read/write via moto |
 | `tests/unit/test_user_service.py` | Business logic, role enforcement, Cognito calls via moto |
+| `tests/unit/test_pii_masking.py` | PII masking parity checks (aligned with client-service masking semantics) |
 
 ---
 

@@ -28,6 +28,16 @@ from src import config
 # GDPR Article 5: retain user profiles for 2 years
 _RETENTION_YEARS = 2
 T = TypeVar("T")
+_REDACTED = "[REDACTED]"
+_PASSTHROUGH_FIELDS = {
+    "GENDER",
+    "COUNTRY",
+    "STATE",
+    "CITY",
+    "VERIFICATION_STATUS",
+    "AGENT_ID",
+    "CLIENT_ID",
+}
 
 
 def _now_iso() -> str:
@@ -71,6 +81,115 @@ def _generate_temp_password() -> str:
     """
     alphabet = string.ascii_letters + string.digits + "!@#$"
     return "".join(secrets.choice(alphabet) for _ in range(12)) + "A1!"
+
+
+def _mask_email(value: Any) -> str:
+    text = str(value).strip()
+    if "@" not in text:
+        return _REDACTED
+    local, domain = text.split("@", 1)
+    if not local or "." not in domain:
+        return _REDACTED
+    domain_label, _, tld = domain.rpartition(".")
+    if not domain_label or not tld:
+        return _REDACTED
+    return f"{local[0]}***@{domain_label[0]}***.{tld}"
+
+
+def _mask_phone(value: Any) -> str:
+    digits = "".join(ch for ch in str(value) if ch.isdigit())
+    if not digits:
+        return _REDACTED
+    if len(digits) <= 4:
+        return "*" * len(digits)
+    return "*" * (len(digits) - 4) + digits[-4:]
+
+
+def _mask_postal_code(value: Any) -> str:
+    text = str(value).strip()
+    if len(text) <= 2:
+        return "*" * len(text)
+    return text[:2] + ("*" * (len(text) - 2))
+
+
+def _mask_name(value: Any) -> str:
+    text = str(value).strip()
+    if not text:
+        return text
+    return text[0] + ("*" * (len(text) - 1))
+
+
+def _mask_dob(value: Any) -> str:
+    text = str(value).strip()
+    try:
+        parsed = datetime.fromisoformat(text).date()
+        return f"{parsed.year}-**-**"
+    except Exception:
+        return _REDACTED
+
+
+def _mask_for_field(field: str, raw_value: Any) -> Any:
+    if raw_value is None:
+        return None
+    value = str(raw_value)
+    if value.strip() == "":
+        return value
+
+    normalized = _normalize_field(field)
+    if normalized is None:
+        return _REDACTED
+    if normalized in {"FIRST_NAME", "LAST_NAME", "NAME"}:
+        return _mask_name(value)
+    if normalized == "EMAIL":
+        return _mask_email(value)
+    if normalized in {"PHONE", "PHONE_NUMBER"}:
+        return _mask_phone(value)
+    if normalized == "ADDRESS":
+        return _REDACTED
+    if normalized in {"DATE_OF_BIRTH", "DOB"}:
+        return _mask_dob(value)
+    if normalized == "POSTAL_CODE":
+        return _mask_postal_code(value)
+    if normalized in _PASSTHROUGH_FIELDS:
+        return value
+    return _REDACTED
+
+
+def _normalize_field(field: Any) -> str | None:
+    if field is None:
+        return None
+    key = str(field).strip()
+    if not key:
+        return None
+    compact = key.replace("-", "").replace("_", "").replace(" ", "").lower()
+    lookup = {
+        "firstname": "FIRST_NAME",
+        "lastname": "LAST_NAME",
+        "name": "NAME",
+        "email": "EMAIL",
+        "phone": "PHONE",
+        "phonenumber": "PHONE_NUMBER",
+        "address": "ADDRESS",
+        "dateofbirth": "DATE_OF_BIRTH",
+        "dob": "DOB",
+        "postalcode": "POSTAL_CODE",
+        "gender": "GENDER",
+        "country": "COUNTRY",
+        "state": "STATE",
+        "city": "CITY",
+        "verificationstatus": "VERIFICATION_STATUS",
+        "agentid": "AGENT_ID",
+        "clientid": "CLIENT_ID",
+    }
+    return lookup.get(compact)
+
+
+def _sanitized_change(field: str, before: Any, after: Any) -> dict[str, Any]:
+    return {
+        "field": field,
+        "before": _mask_for_field(field, before),
+        "after": _mask_for_field(field, after),
+    }
 
 
 # ── Cognito helpers ───────────────────────────────────────────────────────────
@@ -154,8 +273,8 @@ def _publish_user_audit_log(
                     "id": str(uuid.uuid4()),
                     "crudType": crud_type,
                     "changes": [
-                        {"field": "email", "before": None, "after": target_user.email},
-                        {"field": "role", "before": None, "after": target_user.role.value},
+                        _sanitized_change("email", None, target_user.email),
+                        _sanitized_change("role", None, target_user.role.value),
                     ],
                     "agentId": actor_user_id,
                     "clientId": target_user.userId,
@@ -239,7 +358,7 @@ def _get_pool_id() -> str:
 # ── Service functions ─────────────────────────────────────────────────────────
 
 def create_user(body: CreateUserRequest, caller: TokenClaims) -> UserResponse:
-    _log.info("create_user email=%s role=%s caller=%s", body.email, body.role, caller.userId)
+    _log.info("create_user role=%s caller=%s service=user-service operation=create_user", body.role, caller.userId)
     _require_roles(caller, UserRole.ROOT_ADMIN, UserRole.ADMIN)
 
     # ROOT_ADMIN can only create ADMINs
@@ -250,7 +369,7 @@ def create_user(body: CreateUserRequest, caller: TokenClaims) -> UserResponse:
     if caller.role == UserRole.ADMIN and body.role != UserRole.AGENT:
         raise HTTPException(status_code=403, detail="Admins can only create agents")
 
-    if _repo_call_or_500(f"get_by_email email={body.email}", lambda: user_repo.get_by_email(body.email)):
+    if _repo_call_or_500("get_by_email", lambda: user_repo.get_by_email(body.email)):
         raise HTTPException(status_code=409, detail="Email already in use")
 
     # ── Cognito: create identity + assign role group ──────────────────────────

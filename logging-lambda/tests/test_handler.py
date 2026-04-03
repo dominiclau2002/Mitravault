@@ -145,6 +145,58 @@ def test_update_log_with_changes():
 
 
 @mock_aws
+def test_sink_masks_raw_pii_in_changes_before_persist():
+    """Raw sensitive values are masked at sink before storing in DynamoDB."""
+    _make_table()
+    msg = {
+        "id": "log-004",
+        "crudType": "UPDATE",
+        "changes": [
+            {"field": "email", "before": None, "after": "sensitive@example.com"},
+            {"field": "phone", "before": "6588889999", "after": "6599990000"},
+            {"field": "address", "before": "1 Main St", "after": "2 Main St"},
+            {"field": "dateOfBirth", "before": "1990-02-14", "after": "1991-03-15"},
+            {"field": "postalCode", "before": "123456", "after": "654321"},
+        ],
+        "agentId": "agent-sub-abc",
+        "clientId": 100,
+        "eventTimestamp": "2026-03-29T12:30:00Z",
+    }
+    handler.handler(_sqs_event(msg), None)
+
+    table = boto3.resource("dynamodb", region_name="ap-southeast-1").Table(TABLE_NAME)
+    item = table.get_item(Key={"log_id": "log-004", "datetime": "2026-03-29T12:30:00Z"})["Item"]
+
+    stored_raw = item["changes"]
+    assert "sensitive@example.com" not in stored_raw
+    assert "6588889999" not in stored_raw
+    assert "1 Main St" not in stored_raw
+    assert "1990-02-14" not in stored_raw
+    assert "123456" not in stored_raw
+
+    stored_changes = json.loads(stored_raw)
+    fields = {c["field"] for c in stored_changes}
+    assert {"EMAIL", "PHONE", "ADDRESS", "DATE_OF_BIRTH", "POSTAL_CODE"} <= fields
+
+
+@mock_aws
+def test_non_list_changes_are_normalized_to_empty():
+    _make_table()
+    msg = {
+        "id": "log-005",
+        "crudType": "UPDATE",
+        "changes": {"field": "EMAIL", "before": "a@example.com", "after": "b@example.com"},
+        "agentId": "agent-sub-abc",
+        "clientId": 88,
+        "eventTimestamp": "2026-03-29T12:45:00Z",
+    }
+    handler.handler(_sqs_event(msg), None)
+    table = boto3.resource("dynamodb", region_name="ap-southeast-1").Table(TABLE_NAME)
+    item = table.get_item(Key={"log_id": "log-005", "datetime": "2026-03-29T12:45:00Z"})["Item"]
+    assert item["changes"] == "[]"
+
+
+@mock_aws
 def test_batch_of_multiple_records():
     """All records in a batch are written independently."""
     _make_table()
@@ -191,6 +243,22 @@ def test_malformed_record_does_not_block_batch():
     table = boto3.resource("dynamodb", region_name="ap-southeast-1").Table(TABLE_NAME)
     item = table.get_item(Key={"log_id": "log-good", "datetime": "2026-03-29T10:00:00Z"})["Item"]
     assert item["crud_type"] == "CREATE"
+
+
+@mock_aws
+def test_malformed_record_log_does_not_echo_raw_body(caplog):
+    _make_table()
+    raw_payload = "private@example.com phone=6588889999 not-valid-json"
+    event = {"Records": [{"messageId": "bad-id", "body": raw_payload}]}
+
+    with caplog.at_level("ERROR"):
+        handler.handler(event, None)
+
+    combined = " | ".join(caplog.messages)
+    assert "private@example.com" not in combined
+    assert "6588889999" not in combined
+    assert "messageId=bad-id" in combined
+    assert "errorType=" in combined
 
 
 @mock_aws

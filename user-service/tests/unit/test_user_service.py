@@ -1,4 +1,6 @@
 import pytest
+import json
+from unittest.mock import MagicMock
 from datetime import datetime, timezone, timedelta
 from fastapi import HTTPException
 from src.models.user_entity import UserRole, UserStatus, User
@@ -103,6 +105,34 @@ def test_create_user_duplicate_email(dynamodb_table: None) -> None:
     with pytest.raises(HTTPException) as exc:
         user_service.create_user(body, caller)
     assert exc.value.status_code == 409
+
+
+def test_publish_user_audit_log_masks_email_change(dynamodb_table: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    sqs = MagicMock()
+    monkeypatch.setenv("LOG_SQS_QUEUE_URL", "https://example.com/logs")
+    monkeypatch.setattr(user_service, "_get_logging_sqs", lambda: sqs)
+
+    caller = _caller(UserRole.ADMIN, user_id="admin-1")
+    body = CreateUserRequest(email="agent.audit@example.com", firstName="Audit", lastName="Agent", role=UserRole.AGENT)
+    user_service.create_user(body, caller)
+
+    assert sqs.send_message.call_count == 1
+    sent_body = json.loads(sqs.send_message.call_args.kwargs["MessageBody"])
+    email_change = next(c for c in sent_body["changes"] if c["field"] == "email")
+    assert email_change["after"] != "agent.audit@example.com"
+    assert "agent.audit@example.com" not in json.dumps(sent_body["changes"])
+
+
+def test_create_user_log_does_not_include_raw_email(dynamodb_table: None, caplog: pytest.LogCaptureFixture) -> None:
+    caller = _caller(UserRole.ADMIN, user_id="admin-1")
+    body = CreateUserRequest(email="private.user@example.com", firstName="Private", lastName="User", role=UserRole.AGENT)
+
+    with caplog.at_level("INFO"):
+        user_service.create_user(body, caller)
+
+    combined = " | ".join(caplog.messages)
+    assert "private.user@example.com" not in combined
+    assert "service=user-service operation=create_user" in combined
 
 
 def test_get_user_as_admin(dynamodb_table: None) -> None:

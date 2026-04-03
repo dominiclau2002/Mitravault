@@ -73,7 +73,7 @@ public class ClientApplicationService {
 
     @Transactional
     public Long createClient(ClientCommand payload, RequestActor actor) {
-        validateClientPayload(payload, false, null, false, null);
+        validateClientPayload(payload, false, null, false, null, "createClient", actor);
         String agentId = ownershipGuard.resolveAgentIdForCreate(actor);
 
         ClientEntity entity = new ClientEntity();
@@ -139,12 +139,16 @@ public class ClientApplicationService {
 
         try {
             validateClientPayload(payload, true, clientId, true,
-                    payload.getCountry() != null ? payload.getCountry() : client.getCountry());
+                    payload.getCountry() != null ? payload.getCountry() : client.getCountry(),
+                    "updateClient",
+                    actor);
         } catch (ValidationException e) {
-            log.warn("[UPDATE validation failed] clientId={} reason={} | firstName={} lastName={} email={} phone={} postalCode={} country={}",
-                    clientId, e.getMessage(),
-                    payload.getFirstName(), payload.getLastName(), payload.getEmail(),
-                    payload.getPhone(), payload.getPostalCode(), payload.getCountry());
+            log.warn(
+                    "Validation failed service=client-service operation=updateClient field=payload rule={} clientId={} actorId={} requestId={}",
+                    e.getMessage(),
+                    clientId,
+                    actorId(actor),
+                    "n/a");
             throw e;
         }
         ClientEntity beforeSnapshot = cloneForLogs(client);
@@ -336,7 +340,9 @@ public class ClientApplicationService {
             boolean requireClientId,
             Long existingClientId,
             boolean partial,
-            String countryForValidation) {
+            String countryForValidation,
+            String operation,
+            RequestActor actor) {
         normalizeClientPayload(payload);
         rejectIfMarkupPayload("firstName", payload.getFirstName());
         rejectIfMarkupPayload("lastName", payload.getLastName());
@@ -348,35 +354,38 @@ public class ClientApplicationService {
         String effectiveCountry = countryForValidation != null ? countryForValidation : payload.getCountry();
 
         if (requireClientId && payload.getClientId() == null) {
-            log.warn("Validation failed: clientId is required");
+            logValidationFailure(operation, actor, existingClientId, "clientId", "required", null, null);
             throw new ValidationException("clientId is required");
         }
         if (!partial || !isBlank(payload.getFirstName())) {
             if (isBlank(payload.getFirstName()) || !NAME_PATTERN.matcher(payload.getFirstName()).matches()) {
-                log.warn("Validation failed: firstName must be 2-50 alphabetic characters | value={}", payload.getFirstName());
+                logValidationFailure(operation, actor, existingClientId, "firstName", "name_format_2_50_alpha",
+                        LogField.FIRST_NAME, payload.getFirstName());
                 throw new ValidationException("firstName must be 2-50 alphabetic characters");
             }
         }
         if (!partial || !isBlank(payload.getLastName())) {
             if (isBlank(payload.getLastName()) || !NAME_PATTERN.matcher(payload.getLastName()).matches()) {
-                log.warn("Validation failed: lastName must be 2-50 alphabetic characters | value={}", payload.getLastName());
+                logValidationFailure(operation, actor, existingClientId, "lastName", "name_format_2_50_alpha",
+                        LogField.LAST_NAME, payload.getLastName());
                 throw new ValidationException("lastName must be 2-50 alphabetic characters");
             }
         }
         if (!partial || payload.getDateOfBirth() != null) {
             if (payload.getDateOfBirth() == null || !payload.getDateOfBirth().isBefore(LocalDate.now())) {
-                log.warn("Validation failed: dateOfBirth must be a valid past date | value={}", payload.getDateOfBirth());
+                logValidationFailure(operation, actor, existingClientId, "dateOfBirth", "must_be_past_date",
+                        LogField.DATE_OF_BIRTH, payload.getDateOfBirth());
                 throw new ValidationException("dateOfBirth must be a valid past date");
             }
             int age = Period.between(payload.getDateOfBirth(), LocalDate.now()).getYears();
             if (age < 18 || age > 100) {
-                log.warn("Validation failed: Age must be between 18 and 100 | age={} dateOfBirth={}", age, payload.getDateOfBirth());
+                logValidationFailure(operation, actor, existingClientId, "dateOfBirth", "age_out_of_range_18_100", null, age);
                 throw new ValidationException("Age must be between 18 and 100");
             }
         }
         if (!partial || !isBlank(payload.getGender())) {
             if (isBlank(payload.getGender()) || resolveCanonicalGender(payload.getGender()) == null) {
-                log.warn("Validation failed: gender must be one of: Male, Female, Non-binary, prefer not to say | value={}", payload.getGender());
+                logValidationFailure(operation, actor, existingClientId, "gender", "unsupported_value", null, null);
                 throw new ValidationException("gender must be one of: Male, Female, Non-binary, prefer not to say");
             }
         }
@@ -384,71 +393,74 @@ public class ClientApplicationService {
             if (isBlank(payload.getEmail())
                     || payload.getEmail().length() > 254
                     || !EMAIL_PATTERN.matcher(payload.getEmail()).matches()) {
-                log.warn("Validation failed: email must be a valid format | value={}", payload.getEmail());
+                logValidationFailure(operation, actor, existingClientId, "email", "invalid_format_or_length",
+                        LogField.EMAIL, payload.getEmail());
                 throw new ValidationException("email must be a valid format");
             }
             if (isDuplicateEmail(payload.getEmail(), existingClientId)) {
-                log.warn("Validation failed: duplicate email | email={} existingClientId={}", payload.getEmail(), existingClientId);
+                logValidationFailure(operation, actor, existingClientId, "email", "duplicate",
+                        LogField.EMAIL, payload.getEmail());
                 throw new ValidationException("email must be unique");
             }
         }
         if (!partial || !isBlank(payload.getPhone())) {
             if (isBlank(payload.getPhone()) || !PHONE_PATTERN.matcher(payload.getPhone()).matches()) {
-                log.warn("Validation failed: phone must be 10-15 digits (allows +, spaces) | value={}",
-                        payload.getPhone());
+                logValidationFailure(operation, actor, existingClientId, "phone", "invalid_format",
+                        LogField.PHONE, payload.getPhone());
                 throw new ValidationException("phone must be 10-15 digits (e.g. +1234567890, +12 34567890)");
             }
             CountryValidationRules.CountryRule countryRule = resolveCountryRuleOrThrow(effectiveCountry, "phone");
             if (!payload.getPhone().startsWith(countryRule.dialingCode())) {
-                log.warn("Validation failed: phone country code mismatch | phone={} country={}",
-                        payload.getPhone(), effectiveCountry);
+                logValidationFailure(operation, actor, existingClientId, "phone", "country_code_mismatch",
+                        LogField.PHONE, payload.getPhone());
                 throw new ValidationException(
                         "phone must start with country code " + countryRule.dialingCode() + " for country "
                                 + countryRule.iso2());
             }
             int phoneLength = payload.getPhone().length();
             if (phoneLength < countryRule.phoneMinDigits() || phoneLength > countryRule.phoneMaxDigits()) {
-                log.warn("Validation failed: phone length outside country range | phone={} length={} country={} expected={}-{}",
-                        payload.getPhone(), phoneLength, countryRule.iso2(),
-                        countryRule.phoneMinDigits(), countryRule.phoneMaxDigits());
+                logValidationFailure(operation, actor, existingClientId, "phone", "length_outside_country_range",
+                        null, phoneLength);
                 throw new ValidationException(
                         "phone length must be between " + countryRule.phoneMinDigits() + " and "
                                 + countryRule.phoneMaxDigits() + " digits for country " + countryRule.iso2());
             }
             if (isDuplicatePhone(payload.getPhone(), existingClientId)) {
-                log.warn("Validation failed: duplicate phone | phone={} existingClientId={}", payload.getPhone(), existingClientId);
+                logValidationFailure(operation, actor, existingClientId, "phone", "duplicate",
+                        LogField.PHONE, payload.getPhone());
                 throw new ValidationException("phone must be unique");
             }
         }
         if (!partial || !isBlank(payload.getAddress())) {
             if (isBlank(payload.getAddress()) || !ADDRESS_PATTERN.matcher(payload.getAddress()).matches()) {
-                log.warn("Validation failed: address must use allowed characters and be 5-120 characters | value={} length={}",
-                        payload.getAddress(), payload.getAddress() != null ? payload.getAddress().length() : 0);
+                logValidationFailure(operation, actor, existingClientId, "address", "invalid_format_or_length",
+                        null, payload.getAddress() != null ? payload.getAddress().length() : 0);
                 throw new ValidationException("address must use allowed characters and be 5-120 characters");
             }
             if (CONTROL_OR_NEWLINE_PATTERN.matcher(payload.getAddress()).find()) {
-                log.warn("Validation failed: address contains control characters/newlines | value={}", payload.getAddress());
+                logValidationFailure(operation, actor, existingClientId, "address", "contains_control_or_newline",
+                        null, null);
                 throw new ValidationException("address contains unsupported control characters");
             }
         }
         if (!partial || !isBlank(payload.getCity())) {
             if (isBlank(payload.getCity()) || !CITY_PATTERN.matcher(payload.getCity()).matches()) {
-                log.warn("Validation failed: city must use letters and common separators, max 80 chars | value={} length={}",
-                        payload.getCity(), payload.getCity() != null ? payload.getCity().length() : 0);
+                logValidationFailure(operation, actor, existingClientId, "city", "invalid_format_or_length",
+                        null, payload.getCity() != null ? payload.getCity().length() : 0);
                 throw new ValidationException("city must use letters and common separators, max 80 chars");
             }
         }
         if (!partial || !isBlank(payload.getState())) {
             if (isBlank(payload.getState()) || !STATE_PATTERN.matcher(payload.getState()).matches()) {
-                log.warn("Validation failed: state must use allowed characters, max 60 chars | value={} length={}",
-                        payload.getState(), payload.getState() != null ? payload.getState().length() : 0);
+                logValidationFailure(operation, actor, existingClientId, "state", "invalid_format_or_length",
+                        null, payload.getState() != null ? payload.getState().length() : 0);
                 throw new ValidationException("state must use allowed characters, max 60 chars");
             }
         }
         if (!partial || !isBlank(payload.getCountry())) {
             if (isBlank(payload.getCountry()) || !COUNTRY_PATTERN.matcher(payload.getCountry()).matches()) {
-                log.warn("Validation failed: country must use letters and common separators, 2-56 chars | value={} length={}",
-                        payload.getCountry(), payload.getCountry() != null ? payload.getCountry().length() : 0);
+                logValidationFailure(operation, actor, existingClientId, "country", "invalid_format_or_length",
+                        null, payload.getCountry() != null ? payload.getCountry().length() : 0);
                 throw new ValidationException("country must use letters and common separators, 2-56 chars");
             }
         }
@@ -456,12 +468,38 @@ public class ClientApplicationService {
             CountryValidationRules.CountryRule countryRule = resolveCountryRuleOrThrow(effectiveCountry, "postalCode");
             if (isBlank(payload.getPostalCode())
                     || !countryRule.postalPattern().matcher(payload.getPostalCode().trim()).matches()) {
-                log.warn("Validation failed: postalCode format mismatch | postalCode={} country={}",
-                        payload.getPostalCode(), effectiveCountry);
+                logValidationFailure(operation, actor, existingClientId, "postalCode", "country_format_mismatch",
+                        LogField.POSTAL_CODE, payload.getPostalCode());
                 throw new ValidationException("postalCode must match " + countryRule.iso2()
                         + " format (" + countryRule.postalFormatDescription() + ")");
             }
         }
+    }
+
+    private static String actorId(RequestActor actor) {
+        if (actor == null || actor.subject() == null || actor.subject().isBlank()) {
+            return "unknown";
+        }
+        return actor.subject();
+    }
+
+    private void logValidationFailure(String operation,
+                                      RequestActor actor,
+                                      Long clientId,
+                                      String field,
+                                      String rule,
+                                      LogField logField,
+                                      Object rawValue) {
+        String maskedValue = rawValue == null ? null : PiiMasker.mask(logField, rawValue);
+        log.warn(
+                "Validation failed service=client-service operation={} field={} rule={} clientId={} actorId={} requestId={} maskedValue={}",
+                operation,
+                field,
+                rule,
+                clientId,
+                actorId(actor),
+                "n/a",
+                maskedValue);
     }
 
     /**
