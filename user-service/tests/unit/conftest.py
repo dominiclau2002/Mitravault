@@ -56,11 +56,6 @@ def dynamodb_table():
                 }
             ],
         )
-        ddb_client.update_time_to_live(
-            TableName="users",
-            TimeToLiveSpecification={"Enabled": True, "AttributeName": "ttl"},
-        )
-
         # ── Cognito ───────────────────────────────────────────────────────────
         # Create a user pool in moto; moto generates the pool ID.
         # Override COGNITO_USER_POOL_ID so user_service._get_pool_id() reads

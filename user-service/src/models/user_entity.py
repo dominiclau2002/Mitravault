@@ -44,6 +44,5 @@ class User(BaseModel):
     status: UserStatus
     createdAt: str      # ISO 8601
     updatedAt: str      # ISO 8601
-    ttl: int            # Unix epoch — GDPR Article 5 retention (auto-deleted by DynamoDB TTL)
     # Cognito sub of ROOT_ADMIN/ADMIN who created this user via API (agents scoped to their creator).
     createdByUserId: Optional[str] = None

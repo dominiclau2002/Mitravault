@@ -1,5 +1,5 @@
 import pytest
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from fastapi import HTTPException
 from src.models.user_entity import UserRole, UserStatus, User
 from src.models.user_schemas import CreateUserRequest, UpdateUserRequest, ChangeRoleRequest, TokenClaims
@@ -26,7 +26,6 @@ def _seed_root_admin(user_id: str = "root-id") -> None:
         userId=user_id, email="root@example.com", firstName="Root", lastName="Admin",
         role=UserRole.ROOT_ADMIN, status=UserStatus.ACTIVE,
         createdAt=now, updatedAt=now,
-        ttl=int((datetime.now(timezone.utc) + timedelta(days=730)).timestamp()),
     )
     user_repo.create(root)
 
@@ -229,7 +228,6 @@ def _seed_admin(user_id: str = "admin-id", email: str = "admin@example.com") -> 
         userId=user_id, email=email, firstName="Test", lastName="Admin",
         role=UserRole.ADMIN, status=UserStatus.ACTIVE,
         createdAt=now, updatedAt=now,
-        ttl=int((datetime.now(timezone.utc) + timedelta(days=730)).timestamp()),
     )
     user_repo.create(admin)
 

@@ -4,7 +4,7 @@ import os
 import secrets
 import string
 import uuid
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from typing import Any
 
 import boto3
@@ -25,17 +25,8 @@ from src.models.user_schemas import (
 from src.repository import user_repo
 from src import config
 
-# GDPR Article 5: retain user profiles for 2 years
-_RETENTION_YEARS = 2
-
-
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-def _ttl() -> int:
-    expiry = datetime.now(timezone.utc) + timedelta(days=365 * _RETENTION_YEARS)
-    return int(expiry.timestamp())
 
 
 def _require_roles(caller: TokenClaims, *allowed: UserRole) -> None:
@@ -298,7 +289,6 @@ def create_user(body: CreateUserRequest, caller: TokenClaims) -> UserResponse:
         status=UserStatus.ACTIVE,
         createdAt=now,
         updatedAt=now,
-        ttl=_ttl(),
         createdByUserId=caller.userId,
     )
     user_repo.create(user)
