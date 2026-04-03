@@ -1023,6 +1023,7 @@ resource "aws_ecs_task_definition" "client" {
           { name = "COGNITO_ISSUER_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}" },
           { name = "COGNITO_JWKS_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}/.well-known/jwks.json" },
           { name = "CORS_ALLOWED_ORIGINS", value = var.cors_allowed_origins },
+          { name = "GDPR_ALERT_EMAIL", value = var.gdpr_alert_email },
         ],
         # Only inject RDS env vars when cluster exists (null when create_rds_cluster = false)
         var.rds_cluster_endpoint != null ? [
