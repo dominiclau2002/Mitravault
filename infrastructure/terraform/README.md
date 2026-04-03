@@ -390,7 +390,7 @@ All tables: `PAY_PER_REQUEST` billing, PITR enabled, KMS encryption, deletion pr
 | `account` | Account Service cache | `cache.t3.micro` | 64-char AUTH token (Secrets Manager) | None (single-node) |
 | `client` | Client Service cache | `cache.t3.micro` | 64-char AUTH token (Secrets Manager) | None (single-node) |
 
-Both clusters: transit encryption enabled, at-rest encryption with `kms_elasticache`, snapshot retention configurable.
+Both clusters: transit encryption enabled, at-rest encryption with `kms_elasticache`, snapshot retention configurable, and Redis eviction policy set via custom parameter group to `maxmemory-policy=allkeys-lru`.
 
 #### Inputs
 

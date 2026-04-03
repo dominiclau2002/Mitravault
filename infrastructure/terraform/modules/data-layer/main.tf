@@ -562,6 +562,24 @@ resource "aws_secretsmanager_secret_version" "redis_client_auth" {
   secret_string = random_password.redis_client_auth.result
 }
 
+# Shared Redis parameter group for both cache clusters.
+# Use LRU eviction across all keys when memory pressure occurs.
+resource "aws_elasticache_parameter_group" "redis_cache" {
+  name        = "${var.project_name}-${var.environment}-redis7-cache-params"
+  family      = "redis7"
+  description = "Redis 7 cache parameters: allkeys-lru eviction policy"
+
+  parameter {
+    name  = "maxmemory-policy"
+    value = "allkeys-lru"
+  }
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-redis7-cache-params"
+    Component = "elasticache"
+  }
+}
+
 # Account Redis Replication Group
 # Single-node (primary only, AZ-1a). No automatic failover  -  ECS services must
 # handle cache unavailability gracefully by falling back to DynamoDB directly.
@@ -579,8 +597,9 @@ resource "aws_elasticache_replication_group" "account" {
 
   preferred_cache_cluster_azs = [var.availability_zones[0]]
 
-  subnet_group_name  = aws_elasticache_subnet_group.main.name
-  security_group_ids = [var.sg_elasticache_account_id]
+  subnet_group_name    = aws_elasticache_subnet_group.main.name
+  security_group_ids   = [var.sg_elasticache_account_id]
+  parameter_group_name = aws_elasticache_parameter_group.redis_cache.name
 
   at_rest_encryption_enabled = true
   kms_key_id                 = var.kms_elasticache_arn
@@ -616,8 +635,9 @@ resource "aws_elasticache_replication_group" "client" {
 
   preferred_cache_cluster_azs = [var.availability_zones[0]]
 
-  subnet_group_name  = aws_elasticache_subnet_group.main.name
-  security_group_ids = [var.sg_elasticache_client_id]
+  subnet_group_name    = aws_elasticache_subnet_group.main.name
+  security_group_ids   = [var.sg_elasticache_client_id]
+  parameter_group_name = aws_elasticache_parameter_group.redis_cache.name
 
   at_rest_encryption_enabled = true
   kms_key_id                 = var.kms_elasticache_arn
