@@ -81,7 +81,7 @@ export const apiRequest = async (path, options = {}) => {
 
         if (!response.ok) {
             const error = createServiceError(
-                parsed?.detail || parsed?.message || 'Request failed.',
+                parsed?.detail || parsed?.message || parsed?.error || 'Request failed.',
                 response.status,
                 parsed?.details || parsed
             );
