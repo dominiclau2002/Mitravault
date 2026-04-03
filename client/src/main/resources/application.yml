@@ -104,7 +104,7 @@ client-service:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   gdpr:
     account-service-url: ${ACCOUNT_SERVICE_URL:http://localhost:8082}
-    transaction-service-url: ${TRANSACTION_SERVICE_URL:http://localhost:7000}
+    transaction-service-url: ${TRANSACTION_SERVICE_URL:http://localhost:7001}
     dynamodb-logs-table: ${DYNAMODB_TABLE_LOGS:}
     dynamodb-region: ${AWS_REGION:ap-southeast-1}
     dynamodb-endpoint: ${DYNAMODB_ENDPOINT:}

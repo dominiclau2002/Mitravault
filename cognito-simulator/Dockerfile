@@ -3,6 +3,7 @@ WORKDIR /app
 COPY --chown=node:node package*.json ./
 RUN npm ci --omit=dev
 COPY --chown=node:node server.js ./
+RUN chown -R node:node /app
 EXPOSE 9999
 ENV PORT=9999 HOST=0.0.0.0
 USER node

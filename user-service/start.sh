@@ -4,7 +4,7 @@
 # 2. Creates the DynamoDB table.
 # 3. Seeds the ROOT_ADMIN DynamoDB record (Cognito user already exists in real AWS).
 # 4. Starts uvicorn.
-set -e
+set -eu
 
 # ── Wait helpers (Python-based — no nc/curl needed in slim image) ────────────
 wait_for() {

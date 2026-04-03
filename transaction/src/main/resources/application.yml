@@ -16,7 +16,8 @@ transaction-service:
       audience: ${COGNITO_AUDIENCE:transaction-service}
       jwks-uri: ${COGNITO_JWKS_URI:https://example.auth.us-east-1.amazoncognito.com/.well-known/jwks.json}
   client-service:
-    base-url: ${CLIENT_SERVICE_BASE_URL:http://localhost:8080}
+    # Default matches client-service published port in client/docker-compose (8082:8080). Override if you run client on 8080 via Maven only.
+    base-url: ${CLIENT_SERVICE_BASE_URL:http://localhost:8082}
     clients-path: ${CLIENT_SERVICE_CLIENTS_PATH:/api/v1/clients}
     timeout-ms: ${CLIENT_SERVICE_TIMEOUT_MS:5000}
 
@@ -56,8 +57,17 @@ spring:
     activate:
       on-profile: prod
 
+# Host dev (mvn spring-boot:run) uses prod + port 7001 to match Vite proxy and docker-compose host mapping.
+# In a container without compose, set SERVER_PORT=8080 if the image expects 8080.
+server:
+  port: ${SERVER_PORT:7001}
+
 aws:
   region: ${AWS_REGION:ap-southeast-1}
+  # Optional local DynamoDB (e.g. transaction/docker-compose maps dynamodb-local to host port 8100).
+  # Leave DYNAMODB_ENDPOINT_URL unset to use real AWS with default credentials.
+  access-key: ${DYNAMODB_ACCESS_KEY:}
+  secret-key: ${DYNAMODB_SECRET_KEY:}
   dynamodb:
-    endpoint:
+    endpoint: ${DYNAMODB_ENDPOINT_URL:}
     table-name: ${DYNAMODB_TABLE_NAME:itsa-testing-setup-dev-table-transactions}

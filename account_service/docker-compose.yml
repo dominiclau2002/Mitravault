@@ -47,7 +47,7 @@ services:
       AWS_SECRET_ACCESS_KEY: test
       AWS_REGION: ap-southeast-1
     ports:
-      - "8082:8080"
+      - "8083:8080"
     depends_on:
       dynamodb-local:
         condition: service_started

@@ -69,7 +69,7 @@ services:
       redis:
         condition: service_healthy
     ports:
-      - "8080:8080"
+      - "8082:8080"
     environment:
       # Override for Docker network (hostnames differ from localhost)
       DB_URL: jdbc:postgresql://postgres:5432/scrooge_bank

@@ -5,25 +5,27 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.dev
-    command: ["sh", "start.sh"]
+    # Windows checkouts may produce CRLF line endings; normalise before running.
+    command:
+      [
+        "sh",
+        "-c",
+        "python -c \"from pathlib import Path; p=Path('start.sh'); p.write_text(p.read_text().replace('\\\\r\\\\n','\\\\n'))\" && sh start.sh",
+      ]
     ports:
       - "8000:8000"
     volumes:
       - .:/app                  # live reload — code changes reflected immediately
+      # Allow boto3 to use your AWS_PROFILE locally (Windows -> Linux container)
+      - ${USERPROFILE}/.aws:/home/app/.aws:ro
+    env_file:
+      - .env
     environment:
-      DYNAMODB_ENDPOINT: http://dynamodb-local:8000
-      COGNITO_JWKS_URI: https://cognito-idp.ap-southeast-1.amazonaws.com/ap-southeast-1_4LBje245x/.well-known/jwks.json
-      COGNITO_ISSUER_URI: https://cognito-idp.ap-southeast-1.amazonaws.com/ap-southeast-1_4LBje245x
-      COGNITO_USER_POOL_ID: ap-southeast-1_4LBje245x
-      COGNITO_AUDIENCE: 3qvqmrrhofsfcjom1ct1keutio
-      ROOT_ADMIN_COGNITO_SUB: 194a55fc-8051-7035-e2e5-7cd4c9afedf9
+      # Most config comes from .env (env_file above). Only keep docker-specific bits here.
       CORS_ORIGINS: http://localhost:5173,http://localhost:3000
-      AWS_REGION: ap-southeast-1
-      DYNAMODB_TABLE_NAME: users
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
-      AWS_DEFAULT_REGION: ap-southeast-1
       SQS_ENDPOINT: http://host.docker.internal:4566
       SQS_REGION: ap-southeast-1
       REASSIGNMENT_SQS_QUEUE_URL: http://localhost.localstack.cloud:4566/000000000000/client-agent-reassignment
@@ -44,7 +46,7 @@ services:
       context: ../cognito-simulator
       dockerfile: Dockerfile
     ports:
-      - "9999:9999"
+      - "10000:9999"
     environment:
       ISSUER: http://cognito-simulator:9999
       AUDIENCE: user-service

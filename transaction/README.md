@@ -25,7 +25,7 @@ docker compose up --build
 ```
 
 Services started:
-- `transaction-service` on `http://localhost:7000` (container port `8080`)
+- `transaction-service` on `http://localhost:7001` (host maps to container port `8080`)
 - `dynamodb-local` on `http://localhost:8100`
 - `localstack` (SQS + EventBridge) on `http://localhost:4666`
 - init containers that create the DynamoDB table, SQS queue, and EventBridge bus
@@ -37,7 +37,7 @@ docker compose down
 ```
 
 ## API Endpoints
-Base URL (docker-compose local): `http://localhost:7000`
+Base URL (docker-compose local): `http://localhost:7001`
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
@@ -188,4 +188,4 @@ From `transaction/`:
 ./test-fraud.ps1
 ```
 
-Note: the script defaults to `http://localhost:8080`. If you use docker-compose mapping (`7000:8080`), update `BASE` in the script to `http://localhost:7000` before running.
+Note: the script defaults to `http://localhost:8080`. If you use docker-compose mapping (`7001:8080`), update `BASE` in the script to `http://localhost:7001` before running.

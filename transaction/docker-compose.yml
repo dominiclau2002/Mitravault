@@ -63,7 +63,8 @@ services:
       SPRING_PROFILES_ACTIVE: local
       SQS_QUEUE_URL: http://sqs.ap-southeast-1.localhost.localstack.cloud:4566/000000000000/FraudReviewQueue
       SQS_ENDPOINT: http://localstack:4566
-      CLIENT_SERVICE_BASE_URL: ${CLIENT_SERVICE_BASE_URL:-http://host.docker.internal:8080}
+      # Client app is published on host 8082 (see client/docker-compose.yml). From this container, reach it via the host.
+      CLIENT_SERVICE_BASE_URL: ${CLIENT_SERVICE_BASE_URL:-http://host.docker.internal:8082}
       COGNITO_ISSUER_URI: ${COGNITO_ISSUER_URI}
       COGNITO_JWKS_URI: ${COGNITO_JWKS_URI}
       COGNITO_AUDIENCE: ${COGNITO_AUDIENCE}

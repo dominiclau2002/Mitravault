@@ -80,25 +80,6 @@ function SortIcon({ active, direction }) {
   );
 }
 
-function ViewIcon() {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      fill="none"
-      viewBox="0 0 24 24"
-      strokeWidth={1.7}
-      stroke="currentColor"
-      className="h-4 w-4"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75"
-      />
-    </svg>
-  );
-}
-
 function MoreIcon() {
   return (
     <svg
@@ -214,7 +195,7 @@ function UserListTable({
           Create New User
         </Button>
 
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
           <form
             className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5"
             onSubmit={handleSearchSubmit}
@@ -233,16 +214,6 @@ function UserListTable({
             </Button>
           </form>
 
-          <div className="flex justify-start xl:justify-end">
-            <button
-              type="button"
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-crm-border bg-crm-surface px-4 text-sm font-semibold text-crm-text transition-colors hover:bg-crm-surfaceAlt"
-              aria-label="View options"
-            >
-              <ViewIcon />
-              <span>View</span>
-            </button>
-          </div>
         </div>
       </div>
 
