@@ -5,7 +5,7 @@ import secrets
 import string
 import uuid
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable, TypeVar
 
 import boto3
 from botocore.exceptions import ClientError
@@ -25,6 +25,11 @@ from src.models.user_schemas import (
 from src.repository import user_repo
 from src import config
 
+# GDPR Article 5: retain user profiles for 2 years
+_RETENTION_YEARS = 2
+T = TypeVar("T")
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -35,7 +40,7 @@ def _require_roles(caller: TokenClaims, *allowed: UserRole) -> None:
 
 
 def _get_or_404(user_id: str) -> User:
-    user = user_repo.get_by_id(user_id)
+    user = _repo_call_or_500(f"get_by_id user_id={user_id}", lambda: user_repo.get_by_id(user_id))
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     return user
@@ -49,6 +54,14 @@ def _guard_caller_scope(caller: TokenClaims, target: User, action: str) -> None:
         raise HTTPException(status_code=403, detail=f"Admins can only {action} agents")
 
 
+
+
+def _repo_call_or_500(operation: str, call: Callable[[], T]) -> T:
+    try:
+        return call()
+    except user_repo.DataIntegrityError as exc:
+        _log.exception("Repository data integrity error during %s: %s", operation, exc)
+        raise HTTPException(status_code=500, detail="Data integrity error in user records")
 
 
 def _generate_temp_password() -> str:
@@ -170,7 +183,15 @@ def _publish_reassignment_event(disabled_agent_id: str, caller_id: str) -> None:
         return
 
     # get all other active agents as possible replacement agents
-    active_agents = user_repo.get_active_agents()
+    try:
+        active_agents = user_repo.get_active_agents()
+    except user_repo.DataIntegrityError as exc:
+        _log.exception(
+            "Repository data integrity error while preparing reassignment for disabled_agent_id=%s: %s",
+            disabled_agent_id,
+            exc,
+        )
+        return
     replacements = [u for u in active_agents if u.userId != disabled_agent_id]
 
     if not replacements:
@@ -229,7 +250,7 @@ def create_user(body: CreateUserRequest, caller: TokenClaims) -> UserResponse:
     if caller.role == UserRole.ADMIN and body.role != UserRole.AGENT:
         raise HTTPException(status_code=403, detail="Admins can only create agents")
 
-    if user_repo.get_by_email(body.email):
+    if _repo_call_or_500(f"get_by_email email={body.email}", lambda: user_repo.get_by_email(body.email)):
         raise HTTPException(status_code=409, detail="Email already in use")
 
     # ── Cognito: create identity + assign role group ──────────────────────────
@@ -323,7 +344,7 @@ def list_managed_agent_ids(caller: TokenClaims) -> ManagedAgentIdsResponse:
 def list_users(caller: TokenClaims) -> list[UserResponse]:
     _log.info("list_users caller=%s", caller.userId)
     _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
-    users = user_repo.get_all()
+    users = _repo_call_or_500("get_all users", user_repo.get_all)
     if caller.role == UserRole.ROOT_ADMIN:
         # ROOT_ADMIN manages ADMINs only
         users = [u for u in users if u.role == UserRole.ADMIN]
@@ -345,7 +366,7 @@ def update_user(user_id: str, body: UpdateUserRequest, caller: TokenClaims) -> U
     if body.lastName is not None:
         updates["lastName"] = body.lastName
 
-    updated = user_repo.update(user_id, updates)
+    updated = _repo_call_or_500(f"update user_id={user_id}", lambda: user_repo.update(user_id, updates))
     if not updated:
         raise HTTPException(status_code=404, detail="User not found")
     return UserResponse.from_user(updated)
@@ -371,7 +392,7 @@ def change_role(user_id: str, body: ChangeRoleRequest, caller: TokenClaims) -> U
     )
 
     updates = {"role": body.role.value, "updatedAt": _now_iso()}
-    updated = user_repo.update(user_id, updates)
+    updated = _repo_call_or_500(f"update user_id={user_id}", lambda: user_repo.update(user_id, updates))
     if not updated:
         raise HTTPException(status_code=404, detail="User not found")
     return UserResponse.from_user(updated)
@@ -388,7 +409,7 @@ def disable_user(user_id: str, caller: TokenClaims) -> UserResponse:
     cognito.admin_disable_user(UserPoolId=_get_pool_id(), Username=target.email)
 
     updates = {"status": UserStatus.DISABLED.value, "updatedAt": _now_iso()}
-    updated = user_repo.update(user_id, updates)
+    updated = _repo_call_or_500(f"update user_id={user_id}", lambda: user_repo.update(user_id, updates))
     if not updated:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -410,7 +431,7 @@ def enable_user(user_id: str, caller: TokenClaims) -> UserResponse:
     cognito.admin_enable_user(UserPoolId=_get_pool_id(), Username=target.email)
 
     updates = {"status": UserStatus.ACTIVE.value, "updatedAt": _now_iso()}
-    updated = user_repo.update(user_id, updates)
+    updated = _repo_call_or_500(f"update user_id={user_id}", lambda: user_repo.update(user_id, updates))
     if not updated:
         raise HTTPException(status_code=404, detail="User not found")
     return UserResponse.from_user(updated)

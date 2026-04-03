@@ -130,6 +130,14 @@ def test_get_user_not_found(dynamodb_table: None) -> None:
     assert exc.value.status_code == 404
 
 
+def test_get_user_malformed_record_returns_500(dynamodb_table: None) -> None:
+    table = user_repo._get_table()
+    table.put_item(Item={"userId": "broken-1", "email": "broken@example.com"})
+    with pytest.raises(HTTPException) as exc:
+        user_service.get_user("broken-1", _caller(UserRole.ADMIN))
+    assert exc.value.status_code == 500
+
+
 def test_get_root_admin_as_admin_forbidden(dynamodb_table: None) -> None:
     _seed_root_admin()
     with pytest.raises(HTTPException) as exc:
@@ -154,6 +162,28 @@ def test_list_users_forbidden_for_agent(dynamodb_table: None) -> None:
     with pytest.raises(HTTPException) as exc:
         user_service.list_users(_caller(UserRole.AGENT))
     assert exc.value.status_code == 403
+
+
+def test_list_users_malformed_record_returns_500(dynamodb_table: None) -> None:
+    table = user_repo._get_table()
+    now = datetime.now(timezone.utc).isoformat()
+    table.put_item(
+        Item={
+            "userId": "ok-agent",
+            "email": "ok@example.com",
+            "firstName": "Ok",
+            "lastName": "Agent",
+            "role": "AGENT",
+            "status": "ACTIVE",
+            "createdAt": now,
+            "updatedAt": now,
+            "ttl": int((datetime.now(timezone.utc) + timedelta(days=730)).timestamp()),
+        }
+    )
+    table.put_item(Item={"userId": "broken-2", "email": "broken2@example.com", "role": "AGENT"})
+    with pytest.raises(HTTPException) as exc:
+        user_service.list_users(_caller(UserRole.ADMIN))
+    assert exc.value.status_code == 500
 
 
 def test_update_user_name(dynamodb_table: None) -> None:

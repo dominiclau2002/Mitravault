@@ -50,6 +50,30 @@ def test_get_all(dynamodb_table: None) -> None:
     assert len(all_users) == 2
 
 
+def test_get_by_id_raises_on_missing_essential_fields(dynamodb_table: None) -> None:
+    table = user_repo._get_table()
+    table.put_item(Item={"userId": "u-missing", "email": "missing@example.com"})
+
+    with pytest.raises(user_repo.DataIntegrityError):
+        user_repo.get_by_id("u-missing")
+
+
+def test_get_all_raises_on_invalid_essential_fields(dynamodb_table: None) -> None:
+    table = user_repo._get_table()
+    table.put_item(
+        Item={
+            "userId": "u-invalid",
+            "email": "invalid@example.com",
+            "role": "NOT_A_ROLE",
+            "status": "NOT_A_STATUS",
+            "ttl": "bad-ttl",
+        }
+    )
+
+    with pytest.raises(user_repo.DataIntegrityError):
+        user_repo.get_all()
+
+
 def test_update(dynamodb_table: None) -> None:
     user_repo.create(_sample_user())
     updated = user_repo.update("u1", {"firstName": "Alicia", "updatedAt": "2025-01-01T00:00:00+00:00"})

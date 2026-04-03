@@ -1,5 +1,5 @@
-from typing import Optional
-from pydantic import BaseModel, field_validator
+from typing import Optional, Annotated
+from pydantic import BaseModel, field_validator, ConfigDict, StringConstraints
 from src.models.user_entity import UserRole, UserStatus, User
 
 
@@ -12,15 +12,20 @@ FastAPI reads these type annotations and automatically:
 """
 
 
+NonEmptyStrictStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, strict=True)]
+
+
 class CreateUserRequest(BaseModel):
     """
     Shape of the JSON body for POST /users.
     Frontend must send: email, firstName, lastName, role.
     ROOT_ADMIN cannot be created via API — it is seeded once via script.
     """
-    email: str
-    firstName: str
-    lastName: str
+    model_config = ConfigDict(extra="forbid")
+
+    email: NonEmptyStrictStr
+    firstName: NonEmptyStrictStr
+    lastName: NonEmptyStrictStr
     role: UserRole
 
     # run the custom validator on the role field after Pydantic's built-in type check.

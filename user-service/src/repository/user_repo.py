@@ -1,10 +1,17 @@
 import os
+import logging
 import boto3
 from boto3.dynamodb.conditions import Key, Attr
 from botocore.exceptions import ClientError
 from typing import Optional
 from src.models.user_entity import User, UserRole, UserStatus
 from src import config
+
+_log = logging.getLogger(__name__)
+
+
+class DataIntegrityError(Exception):
+    """Raised when a stored user record is malformed and cannot be mapped safely."""
 
 
 def _get_table():  # type: ignore[return]
@@ -36,15 +43,51 @@ def _to_item(user: User) -> dict:
 
 
 def _from_item(item: dict) -> User:
+    user_id_raw = item.get("userId")
+    email_raw = item.get("email")
+    role_raw = item.get("role")
+    status_raw = item.get("status")
+    ttl_raw = item.get("ttl")
+
+    user_id = str(user_id_raw or "").strip()
+    email = str(email_raw or "").strip()
+    if not user_id:
+        raise DataIntegrityError("Malformed user record: missing required field 'userId'")
+    if not email:
+        raise DataIntegrityError(f"Malformed user record userId={user_id}: missing required field 'email'")
+
+    try:
+        role = UserRole(str(role_raw))
+    except (ValueError, TypeError):
+        raise DataIntegrityError(
+            f"Malformed user record userId={user_id}: invalid required field 'role' value={role_raw!r}"
+        )
+
+    try:
+        status = UserStatus(str(status_raw))
+    except (ValueError, TypeError):
+        raise DataIntegrityError(
+            f"Malformed user record userId={user_id}: invalid required field 'status' value={status_raw!r}"
+        )
+
+    try:
+        ttl = int(ttl_raw)
+    except (ValueError, TypeError):
+        ttl = 0
+
+    created_at = str(item.get("createdAt", ""))
+    updated_at = str(item.get("updatedAt", created_at))
+
     return User(
-        userId=item["userId"],
-        email=item["email"],
-        firstName=item["firstName"],
-        lastName=item["lastName"],
-        role=UserRole(item["role"]),
-        status=UserStatus(item["status"]),
-        createdAt=item["createdAt"],
-        updatedAt=item["updatedAt"],
+        userId=user_id,
+        email=email,
+        firstName=str(item.get("firstName", "")),
+        lastName=str(item.get("lastName", "")),
+        role=role,
+        status=status,
+        createdAt=created_at,
+        updatedAt=updated_at,
+        ttl=ttl,
         createdByUserId=item.get("createdByUserId"),
     )
 
@@ -59,7 +102,13 @@ def get_by_id(user_id: str) -> Optional[User]:
     table = _get_table()
     result = table.get_item(Key={"userId": user_id})
     item = result.get("Item")
-    return _from_item(item) if item else None
+    if not item:
+        return None
+    try:
+        return _from_item(item)
+    except DataIntegrityError as exc:
+        _log.error("Data integrity error in get_by_id user_id=%s: %s", user_id, exc)
+        raise
 
 
 def get_by_email(email: str) -> Optional[User]:
@@ -70,13 +119,26 @@ def get_by_email(email: str) -> Optional[User]:
         Limit=1,
     )
     items = result.get("Items", [])
-    return _from_item(items[0]) if items else None
+    if not items:
+        return None
+    try:
+        return _from_item(items[0])
+    except DataIntegrityError as exc:
+        _log.error("Data integrity error in get_by_email email=%s: %s", email, exc)
+        raise
 
 
 def get_all() -> list[User]:
     table = _get_table()
     result = table.scan()
-    return [_from_item(item) for item in result.get("Items", [])]
+    users: list[User] = []
+    for idx, item in enumerate(result.get("Items", [])):
+        try:
+            users.append(_from_item(item))
+        except DataIntegrityError as exc:
+            _log.error("Data integrity error in get_all at index=%d: %s", idx, exc)
+            raise
+    return users
 
 
 def update(user_id: str, updates: dict) -> Optional[User]:
@@ -107,7 +169,11 @@ def update(user_id: str, updates: dict) -> Optional[User]:
         ConditionExpression="attribute_exists(userId)",
         ReturnValues="ALL_NEW",
     )
-    return _from_item(result["Attributes"])
+    try:
+        return _from_item(result["Attributes"])
+    except DataIntegrityError as exc:
+        _log.error("Data integrity error after update user_id=%s: %s", user_id, exc)
+        raise
 
 
 def get_active_agents() -> list[User]:
@@ -116,7 +182,14 @@ def get_active_agents() -> list[User]:
     result = table.scan(
         FilterExpression=Attr("role").eq(UserRole.AGENT.value) & Attr("status").eq(UserStatus.ACTIVE.value)
     )
-    return [_from_item(item) for item in result.get("Items", [])]
+    users: list[User] = []
+    for idx, item in enumerate(result.get("Items", [])):
+        try:
+            users.append(_from_item(item))
+        except DataIntegrityError as exc:
+            _log.error("Data integrity error in get_active_agents at index=%d: %s", idx, exc)
+            raise
+    return users
 
 
 def list_agent_ids_created_by(admin_user_id: str) -> list[str]:
