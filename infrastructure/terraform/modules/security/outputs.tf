@@ -52,6 +52,11 @@ output "sg_ecr_endpoint_id" {
   value       = aws_security_group.ecr_endpoint.id
 }
 
+output "sg_ecs_k6_id" {
+  description = "Security group ID for the k6 load-test ECS task"
+  value       = aws_security_group.ecs_k6.id
+}
+
 # =============================================================================
 # KMS Key ARN Outputs
 # =============================================================================

@@ -20,8 +20,10 @@
 locals {
   ecr_repo_account_name = "${var.project_name}-${var.environment}-account-service"
   ecr_repo_client_name  = "${var.project_name}-${var.environment}-client-service"
+  ecr_repo_k6_name      = "${var.project_name}-${var.environment}-k6"
   log_group_ecs_account = "/ecs/${var.project_name}-${var.environment}-account-service"
   log_group_ecs_client  = "/ecs/${var.project_name}-${var.environment}-client-service"
+  log_group_ecs_k6      = "/ecs/${var.project_name}-${var.environment}-k6"
   ecs_cluster_name      = "${var.project_name}-${var.environment}-ecs-cluster"
   alb_name              = "${var.project_name}-${var.environment}-alb"
 }
@@ -133,6 +135,29 @@ resource "aws_ecr_lifecycle_policy" "client_service" {
   })
 }
 
+# k6 load-test container image registry
+# MUTABLE tags so `latest` can be re-pushed each time the stress-test script changes.
+resource "aws_ecr_repository" "k6" {
+  name                 = local.ecr_repo_k6_name
+  image_tag_mutability = "MUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  encryption_configuration {
+    encryption_type = "KMS"
+    kms_key         = var.kms_s3_arn
+  }
+
+  force_delete = true # Safe to delete — image is rebuilt from k6/Dockerfile on demand
+
+  tags = {
+    Name      = local.ecr_repo_k6_name
+    Component = "ecr"
+  }
+}
+
 
 # =============================================================================
 # CloudWatch Log Groups
@@ -162,6 +187,18 @@ resource "aws_cloudwatch_log_group" "ecs_client" {
 
   tags = {
     Name      = local.log_group_ecs_client
+    Component = "ecs-logs"
+  }
+}
+
+# Log group for k6 load-test task stdout (k6 summary + JSON metrics)
+resource "aws_cloudwatch_log_group" "ecs_k6" {
+  name              = local.log_group_ecs_k6
+  retention_in_days = var.ecs_log_retention_days
+  kms_key_id        = var.kms_cloudwatch_arn
+
+  tags = {
+    Name      = local.log_group_ecs_k6
     Component = "ecs-logs"
   }
 }
@@ -1357,5 +1394,63 @@ resource "aws_appautoscaling_policy" "client_secondary_cpu" {
     target_value       = 60.0
     scale_in_cooldown  = 300
     scale_out_cooldown = 60
+  }
+}
+
+# =============================================================================
+# k6 Load-Test ECS Task Definition
+#
+# One-shot Fargate task — no ECS Service. Launched on demand with:
+#   aws ecs run-task --task-definition <family> --launch-type FARGATE ...
+#
+# The k6 script is baked into a custom Docker image (k6/Dockerfile) pushed to
+# the ECR repo above. Metrics are written as JSON to stdout and captured by
+# CloudWatch Logs (awslogs driver).
+#
+# CPU/Memory: 2 vCPU / 4 GB — sufficient for 100 concurrent VUs.
+# Execution role: reuses the client execution role (ECR pull + CloudWatch Logs).
+# =============================================================================
+
+resource "aws_ecs_task_definition" "k6" {
+  family                   = "${var.project_name}-${var.environment}-k6"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = "2048"
+  memory                   = "4096"
+  execution_role_arn       = var.iam_role_ecs_client_execution_arn
+
+  container_definitions = jsonencode([
+    {
+      name      = "k6"
+      image     = var.k6_container_image
+      essential = true
+
+      command = [
+        "run",
+        "--out", "json=/dev/stdout",
+        "/scripts/stress-test.js"
+      ]
+
+      environment = [
+        { name = "K6_COGNITO_CLIENT_ID",     value = var.k6_cognito_client_id },
+        { name = "K6_COGNITO_REGION",        value = var.aws_region },
+        { name = "K6_COGNITO_USER_PASSWORD", value = var.k6_cognito_user_password },
+        { name = "K6_CLIENT_BASE_URL",       value = "https://api-origin.${var.domain_name}" },
+      ]
+
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = local.log_group_ecs_k6
+          "awslogs-region"        = var.aws_region
+          "awslogs-stream-prefix" = "ecs"
+        }
+      }
+    }
+  ])
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-k6"
+    Component = "k6"
   }
 }
