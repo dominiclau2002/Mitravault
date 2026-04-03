@@ -31,8 +31,8 @@ elasticache_snapshot_retention_days = 7
 
 # --- Authentication (Phase 6) ---
 # cognito_domain_prefix = null  # Defaults to ${project_name}-${environment}
-callback_urls    = ["https://crm.itsag1t2.com/auth/callback", "http://localhost:5173/auth/callback"]
-logout_urls      = ["https://crm.itsag1t2.com/logout", "http://localhost:5173/login"]
+callback_urls    = ["https://itsag1t2.com/auth/callback", "http://localhost:5173/auth/callback"]
+logout_urls      = ["https://itsag1t2.com/logout", "http://localhost:5173/login"]
 ses_sender_email = "dominic.lau.2023@scis.smu.edu.sg" # Must verify in SES after first apply
 
 # --- Compute (Phase 7) ---
@@ -62,7 +62,7 @@ sftp_ec2_key_name = "cs301-itsa-g1t2-sftpserver-key"
 sftp_ec2_ssh_cidr = "116.14.61.140/32"
 
 # --- Frontend & CDN (Phase 9) ---
-domain_name            = "crm.itsag1t2.com" # Subdomain served by CloudFront + ALB HTTPS listeners
+domain_name            = "itsag1t2.com" # Custom domain served by CloudFront + ALB HTTPS listeners
 route53_zone_name      = "itsag1t2.com"     # Root hosted zone; domain_name is a subdomain of this
 cloudfront_price_class = "PriceClass_All"
 
@@ -83,6 +83,6 @@ ecs_min_capacity             = 0
 ecs_max_capacity             = 1
 enable_autoscaling           = false
 cloudfront_distribution_id   = "E2CWYBEKUPESMA"
-cors_allowed_origins         = "https://crm.itsag1t2.com"
-client_service_url           = "https://crm.itsag1t2.com/api/v1/clients"
-user_service_url             = "https://crm.itsag1t2.com"
+cors_allowed_origins         = "https://itsag1t2.com"
+client_service_url           = "https://itsag1t2.com/api/v1/clients"
+user_service_url             = "https://itsag1t2.com"
