@@ -30,8 +30,8 @@ elasticache_node_type               = "cache.r6g.large"
 elasticache_snapshot_retention_days = 7
 
 # --- Authentication ---
-callback_urls    = ["https://<prod-domain>/callback"] # TODO: replace with real domain
-logout_urls      = ["https://<prod-domain>/logout"]   # TODO: replace with real domain
+callback_urls    = ["https://cs301g1t2.com/auth/callback"]
+logout_urls      = ["https://cs301g1t2.com/logout"]
 ses_sender_email = "noreply@<prod-domain>"            # TODO: replace with real email
 
 # --- Compute ---
@@ -50,10 +50,10 @@ sftp_transfer_user_name   = "bankupload"
 sftp_user_ssh_public_key  = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID+9lS15OnWuz7thhswYHVHGhNVt0K0ZocjrFclVVpgC bankupload-prod"
 
 # --- Frontend & CDN ---
-domain_name            = "crm.cs301g1t2.com" # Subdomain served by CloudFront + ALB HTTPS listeners
+domain_name            = "cs301g1t2.com" # Custom domain served by CloudFront + ALB HTTPS listeners
 route53_zone_name      = "cs301g1t2.com"     # Root hosted zone; domain_name is a subdomain of this
 cloudfront_price_class = "PriceClass_200"
-cors_allowed_origins   = "https://crm.itsag1t2.com"
+cors_allowed_origins   = "https://cs301g1t2.com"
 
 # --- Monitoring ---
 alarm_emails = []      # TODO: add developer emails when prod is live

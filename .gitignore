@@ -87,6 +87,7 @@ node_modules/
 infrastructure/terraform/*.json
 infrastructure/terraform/import-preserved-resources.sh
 infrastructure/terraform/tfplan
+infrastructure/terraform/tfplan-domain-change
 infrastructure/terraform/tfplan*.out
 .env
 # Ignore generated transaction CSV docs
