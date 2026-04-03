@@ -199,8 +199,10 @@ export default function (data) {
     doDelete(headers);
   }
 
+  sleep(Math.random() * 4 + 1);  // 1–5 seconds between actions
+
   // Small pacing pause — prevents thundering-herd on the first tick
-  sleep(0.05);
+ // sleep(0.05);
 }
 
 // ---------------------------------------------------------------------------
