@@ -27,9 +27,11 @@ import { Trend, Counter, Rate } from 'k6/metrics';
 // Custom metrics — each shows up as its own series in Grafana/InfluxDB
 // ---------------------------------------------------------------------------
 const createDuration = new Trend('tx_create_duration_ms', true);
+const readDuration   = new Trend('tx_read_duration_ms',   true);
 const updateDuration = new Trend('tx_update_duration_ms', true);
 const deleteDuration = new Trend('tx_delete_duration_ms', true);
 const createTotal    = new Counter('tx_create_total');
+const readTotal      = new Counter('tx_read_total');
 const updateTotal    = new Counter('tx_update_total');
 const deleteTotal    = new Counter('tx_delete_total');
 const txFailRate     = new Rate('tx_fail_rate');
@@ -70,6 +72,7 @@ export const options = {
 
     // Per-transaction-type latency
     tx_create_duration_ms: ['p(95)<2000'],
+    tx_read_duration_ms:   ['p(95)<500'],
     tx_update_duration_ms: ['p(95)<1000'],
     tx_delete_duration_ms: ['p(95)<1000'],
 
@@ -182,13 +185,15 @@ export default function (data) {
     'Authorization': `Bearer ${token}`,
   };
 
-  // Distribution: 40% create, 35% update, 25% delete.
+  // Distribution: 30% create, 30% read, 25% update, 15% delete.
   // Always create when no local clients exist yet.
   const roll = Math.random();
 
-  if (createdClients.length === 0 || roll < 0.40) {
+  if (createdClients.length === 0 || roll < 0.30) {
     doCreate(headers);
-  } else if (roll < 0.75) {
+  } else if (roll < 0.60) {
+    doRead(headers);
+  } else if (roll < 0.85) {
     doUpdate(headers);
   } else {
     doDelete(headers);
@@ -210,10 +215,10 @@ export default function (data) {
 function buildClientPayload() {
   const ts = Date.now();
   return JSON.stringify({
-    firstName:   `LoadAgent`,
-    lastName:    `VU${__VU}T${ts}`,
+    firstName:   `Load`,
+    lastName:    `Agent`,
     dateOfBirth: '1990-06-15',
-    gender:      'M',
+    gender:      'Male',
     email:       `load.vu${__VU}.${ts}@test.invalid`,
     phone:       `+6591${String(600000 + __VU * 1000 + (ts % 1000)).padStart(6, '0')}`,
     address:     `${__VU} Stress Test Road`,
@@ -223,6 +228,7 @@ function buildClientPayload() {
     postalCode:  String(100000 + (__VU * 1000 % 700000)),
   });
 }
+
 
 function doCreate(headers) {
   const res = http.post(
@@ -244,6 +250,21 @@ function doCreate(headers) {
       createdClients.push(body.clientId);
     }
   }
+}
+
+function doRead(headers) {
+  const clientId = createdClients[Math.floor(Math.random() * createdClients.length)];
+
+  const res = http.get(
+    `${CLIENT_BASE_URL}/api/v1/clients/${clientId}`,
+    { headers, tags: { transaction: 'read' } },
+  );
+
+  const ok = check(res, { 'read → 200': (r) => r.status === 200 });
+
+  readDuration.add(res.timings.duration, { transaction: 'read' });
+  readTotal.add(1);
+  txFailRate.add(!ok);
 }
 
 function doUpdate(headers) {
