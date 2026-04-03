@@ -12,6 +12,7 @@ import com.scrooge.clientservice.entity.GdprErasureJobEntity;
 import com.scrooge.clientservice.entity.GdprErasureStatus;
 import com.scrooge.clientservice.repository.ClientRepository;
 import com.scrooge.clientservice.repository.GdprErasureJobRepository;
+import com.scrooge.clientservice.service.ClientWriteService;
 import com.scrooge.clientservice.service.GdprErasureOrchestrator;
 import com.scrooge.clientservice.service.GdprService;
 import java.time.Instant;
@@ -33,6 +34,8 @@ class GdprErasureOrchestratorTest {
     private ClientRepository clientRepository;
     @Mock
     private GdprService gdprService;
+    @Mock
+    private ClientWriteService clientWriteService;
 
     private GdprErasureOrchestrator orchestrator;
 
@@ -44,7 +47,12 @@ class GdprErasureOrchestratorTest {
         properties.setBackoffBaseMs(10);
         properties.setBackoffMaxMs(100);
         properties.setBackoffJitterRatio(0);
-        orchestrator = new GdprErasureOrchestrator(jobRepository, clientRepository, gdprService, properties);
+        orchestrator = new GdprErasureOrchestrator(
+                jobRepository,
+                clientRepository,
+                clientWriteService,
+                gdprService,
+                properties);
     }
 
     @Test
@@ -90,5 +98,25 @@ class GdprErasureOrchestratorTest {
         assertEquals(GdprErasureStatus.DEAD_LETTER, finalSaved.getStatus());
         assertEquals(true, finalSaved.isDeadLettered());
         assertEquals(2, finalSaved.getAttemptCount());
+    }
+
+    @Test
+    void processDueJobsEvictsCachesWhenClientRowStepRuns() {
+        GdprErasureJobEntity job = new GdprErasureJobEntity();
+        job.setErasureRequestId("req-ok");
+        job.setClientId(88L);
+        job.setAgentId("agent-88");
+        job.setStatus(GdprErasureStatus.PENDING);
+        job.setAttemptCount(0);
+        job.setJwtToken("jwt");
+        job.setCreatedAt(Instant.now());
+        job.setUpdatedAt(Instant.now());
+
+        when(jobRepository.findNextDueBatch(25)).thenReturn(List.of(job));
+        when(jobRepository.save(any(GdprErasureJobEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        orchestrator.processDueJobs();
+
+        verify(clientWriteService, times(1)).deleteWithAssignmentHistory(88L, "agent-88");
     }
 }

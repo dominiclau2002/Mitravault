@@ -22,6 +22,7 @@ import com.scrooge.clientservice.service.ClientCommand;
 import com.scrooge.clientservice.service.GdprErasureOrchestrator;
 import com.scrooge.clientservice.service.ClientListCache;
 import com.scrooge.clientservice.service.ClientReadCache;
+import com.scrooge.clientservice.service.ClientWriteService;
 import com.scrooge.clientservice.service.EmailOutboxService;
 import com.scrooge.clientservice.service.GdprService;
 import com.scrooge.clientservice.service.LogService;
@@ -42,6 +43,9 @@ abstract class ClientApplicationServiceTestSupport {
     protected ClientListCache clientListCache;
 
     @Mock
+    protected ClientWriteService clientWriteService;
+
+    @Mock
     protected EmailOutboxService emailOutboxService;
 
     @Mock
@@ -60,6 +64,7 @@ abstract class ClientApplicationServiceTestSupport {
                 logService,
                 clientReadCache,
                 clientListCache,
+                clientWriteService,
                 emailOutboxService,
                 gdprService,
                 gdprErasureOrchestrator);
@@ -97,7 +102,7 @@ abstract class ClientApplicationServiceTestSupport {
 
     @SuppressWarnings("null")
     protected void stubSaveAndAssignId(Long id) {
-        when(clientRepository.saveAndFlush(any(ClientEntity.class))).thenAnswer(invocation -> {
+        when(clientWriteService.saveAndFlush(any(ClientEntity.class))).thenAnswer(invocation -> {
             ClientEntity entity = Objects.requireNonNull(
                     invocation.getArgument(0, ClientEntity.class), "saved entity");
             entity.setClientId(id);

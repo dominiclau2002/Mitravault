@@ -31,10 +31,9 @@ public class ClientReassignmentService {
     private static final String DEFAULT_CHANGED_BY = "user-service";
 
     private final ClientRepository clientRepository;
+    private final ClientWriteService clientWriteService;
     private final ClientAgentAssignmentHistoryRepository assignmentHistoryRepository;
     private final LogService logService;
-    private final ClientReadCache clientReadCache;
-    private final ClientListCache clientListCache;
     private final EmailNotificationPublisher emailPublisher;
     private final EmailOutboxService emailOutboxService;
 
@@ -82,11 +81,6 @@ public class ClientReassignmentService {
             // Update in-memory owner; saveAll() persists all changes at the end.
             client.setAgentId(targetAgent);
 
-            // Invalidate old owner cache entry to prevent stale ownership reads.
-            clientReadCache.evictOwnedClient(fromAgent, client.getClientId());
-            clientListCache.removeClient(fromAgent, client.getClientId());
-            clientListCache.upsertClient(targetAgent, client);
-
             // Maintain assignment timeline: close previous open row, insert new open row.
             assignmentHistoryRepository.closeOpenAssignment(client.getClientId(), now);
             assignmentHistoryRepository.save(newAssignment(client.getClientId(), targetAgent, now, reason, changedBy, eventId));
@@ -109,7 +103,7 @@ public class ClientReassignmentService {
         }
 
         // Persist all client owner changes in a single batch for efficiency.
-        clientRepository.saveAll(clients);
+        clientWriteService.saveReassignments(clients, disabledAgentId);
 
         // Enqueue summary notification for each agent that received clients.
         Map<String, String> agentEmails = event.agentEmails();

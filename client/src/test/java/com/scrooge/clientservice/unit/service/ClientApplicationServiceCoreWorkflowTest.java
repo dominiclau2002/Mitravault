@@ -42,11 +42,10 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         assertEquals(42L, id);
 
         ArgumentCaptor<ClientEntity> captor = ArgumentCaptor.forClass(ClientEntity.class);
-        verify(clientRepository).saveAndFlush(captor.capture());
+        verify(clientWriteService).saveAndFlush(captor.capture());
         ClientEntity saved = captor.getValue();
         assertEquals("agent-123", saved.getAgentId());
         assertEquals(VerificationStatus.NOT_VERIFIED, saved.getVerificationStatus());
-        verify(clientListCache).upsertClient("agent-123", saved);
         verify(logService).log(
                 LogCrudType.CREATE,
                 List.of(),
@@ -109,7 +108,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         existing.setPostalCode("123456");
 
         when(clientRepository.findByClientIdAndAgentId(5L, "agent-123")).thenReturn(Optional.of(existing));
-        when(clientRepository.save(any(ClientEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(clientWriteService.save(any(ClientEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         ClientCommand request = new ClientCommand();
         request.setClientId(5L);
@@ -119,8 +118,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         assertEquals(5L, id);
         assertEquals("Janet", existing.getFirstName());
         assertEquals("Doe", existing.getLastName());
-        verify(clientReadCache).evictOwnedClient("agent-123", 5L);
-        verify(clientListCache).upsertClient("agent-123", existing);
+        verify(clientWriteService).save(existing);
         verify(emailOutboxService).enqueueClientLifecycleEmail(
                 5L,
                 "jane.doe@example.com",
@@ -249,12 +247,11 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         existing.setEmail("jane.doe@example.com");
         existing.setVerificationStatus(VerificationStatus.PENDING);
         when(clientRepository.findByClientIdAndAgentId(13L, "agent-123")).thenReturn(Optional.of(existing));
-        when(clientRepository.save(any(ClientEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(clientWriteService.save(any(ClientEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         service.updateVerificationStatus(13L, VerificationStatus.VERIFIED, actor);
 
-        verify(clientReadCache).evictOwnedClient("agent-123", 13L);
-        verify(clientListCache).upsertClient("agent-123", existing);
+        verify(clientWriteService).save(existing);
         verify(emailOutboxService).enqueueClientLifecycleEmail(
                 13L,
                 "jane.doe@example.com",
@@ -278,8 +275,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         boolean deleted = service.deleteClient(14L, actor);
 
         assertEquals(true, deleted);
-        verify(clientReadCache).evictOwnedClient("agent-123", 14L);
-        verify(clientListCache).removeClient("agent-123", 14L);
+        verify(clientWriteService).delete(existing);
         verify(logService).log(
                 LogCrudType.DELETE,
                 List.of(),
@@ -367,7 +363,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         existing.setPostalCode("123456");
 
         when(clientRepository.findByClientIdAndAgentId(15L, "agent-123")).thenReturn(Optional.of(existing));
-        when(clientRepository.save(any(ClientEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(clientWriteService.save(any(ClientEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         ClientCommand request = new ClientCommand();
         request.setClientId(15L);
@@ -403,7 +399,7 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
         existing.setPostalCode("123456");
 
         when(clientRepository.findByClientIdAndAgentId(16L, "agent-123")).thenReturn(Optional.of(existing));
-        when(clientRepository.save(any(ClientEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(clientWriteService.save(any(ClientEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         ClientCommand request = new ClientCommand();
         request.setClientId(16L);

@@ -26,9 +26,8 @@ import com.scrooge.clientservice.repository.ClientAgentAssignmentHistoryReposito
 import com.scrooge.clientservice.repository.ClientRepository;
 import com.scrooge.clientservice.entity.ClientEntity;
 import com.scrooge.clientservice.service.AgentDisabledReassignmentEvent;
-import com.scrooge.clientservice.service.ClientListCache;
-import com.scrooge.clientservice.service.ClientReadCache;
 import com.scrooge.clientservice.service.ClientReassignmentService;
+import com.scrooge.clientservice.service.ClientWriteService;
 import com.scrooge.clientservice.service.EmailNotificationPublisher;
 import com.scrooge.clientservice.service.EmailOutboxService;
 import com.scrooge.clientservice.service.LogField;
@@ -48,10 +47,7 @@ class ClientReassignmentServiceTest {
     private LogService logService;
 
     @Mock
-    private ClientReadCache clientReadCache;
-
-    @Mock
-    private ClientListCache clientListCache;
+    private ClientWriteService clientWriteService;
 
     @Mock
     private EmailNotificationPublisher emailPublisher;
@@ -65,10 +61,9 @@ class ClientReassignmentServiceTest {
     void setUp() {
         service = new ClientReassignmentService(
                 clientRepository,
+                clientWriteService,
                 assignmentHistoryRepository,
                 logService,
-                clientReadCache,
-                clientListCache,
                 emailPublisher,
                 emailOutboxService);
     }
@@ -97,12 +92,9 @@ class ClientReassignmentServiceTest {
         assertEquals("agent-A", c1.getAgentId());
         assertEquals("agent-A", c2.getAgentId());
         assertEquals("agent-B", c3.getAgentId());
-        verify(clientRepository).saveAll(List.of(c1, c2, c3));
+        verify(clientWriteService).saveReassignments(List.of(c1, c2, c3), "agent-disabled");
         verify(assignmentHistoryRepository, times(3)).closeOpenAssignment(anyLong(), any());
         verify(assignmentHistoryRepository, times(3)).save(any(ClientAgentAssignmentHistoryEntity.class));
-        verify(clientListCache, times(3)).removeClient(eq("agent-disabled"), anyLong());
-        verify(clientListCache, times(2)).upsertClient(eq("agent-A"), any(ClientEntity.class));
-        verify(clientListCache, times(1)).upsertClient(eq("agent-B"), any(ClientEntity.class));
         ArgumentCaptor<List<LogMessage.Change>> changesCaptor = ArgumentCaptor.forClass(List.class);
         verify(logService, times(3)).log(eq(LogCrudType.UPDATE), changesCaptor.capture(), anyString(), eq("admin-1"), anyLong());
         long toAgentACount = changesCaptor.getAllValues().stream()
@@ -229,12 +221,9 @@ class ClientReassignmentServiceTest {
         int reassigned = service.reassign(event);
 
         assertEquals(0, reassigned);
-        verify(clientRepository).saveAll(List.of());
+        verify(clientWriteService).saveReassignments(List.of(), "agent-disabled");
         verify(assignmentHistoryRepository, never()).save(any());
         verify(logService, never()).log(any(), any(), any(), any(), anyLong());
-        verify(clientReadCache, never()).evictOwnedClient(any(), anyLong());
-        verify(clientListCache, never()).removeClient(anyString(), anyLong());
-        verify(clientListCache, never()).upsertClient(anyString(), any());
     }
 
     @Test

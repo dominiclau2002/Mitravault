@@ -2,7 +2,6 @@ package com.scrooge.clientservice.service;
 
 import com.scrooge.clientservice.api.GdprErasureJobResponse;
 import com.scrooge.clientservice.config.GdprErasureProperties;
-import com.scrooge.clientservice.entity.ClientEntity;
 import com.scrooge.clientservice.entity.GdprErasureJobEntity;
 import com.scrooge.clientservice.entity.GdprErasureStatus;
 import com.scrooge.clientservice.entity.GdprErasureStepStatus;
@@ -26,6 +25,7 @@ public class GdprErasureOrchestrator {
 
     private final GdprErasureJobRepository jobRepository;
     private final ClientRepository clientRepository;
+    private final ClientWriteService clientWriteService;
     private final GdprService gdprService;
     private final GdprErasureProperties properties;
 
@@ -131,11 +131,7 @@ public class GdprErasureOrchestrator {
     }
 
     private void deleteLocalClientData(Long clientId, String agentId) {
-        ClientEntity client = clientRepository.findByClientIdAndAgentId(clientId, agentId).orElse(null);
-        clientRepository.deleteAssignmentHistoryByClientId(clientId);
-        if (client != null) {
-            clientRepository.delete(client);
-        }
+        clientWriteService.deleteWithAssignmentHistory(clientId, agentId);
     }
 
     private long computeBackoffDelayMillis(int retryCount) {

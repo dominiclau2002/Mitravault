@@ -41,7 +41,7 @@ class ClientApplicationServiceNormalizationTest extends ClientApplicationService
         service.createClient(request, agentActor());
 
         ArgumentCaptor<ClientEntity> captor = ArgumentCaptor.forClass(ClientEntity.class);
-        verify(clientRepository).saveAndFlush(captor.capture());
+        verify(clientWriteService).saveAndFlush(captor.capture());
         ClientEntity saved = captor.getValue();
         assertEquals("Jane", saved.getFirstName());
         assertEquals("Doe", saved.getLastName());
@@ -97,7 +97,7 @@ class ClientApplicationServiceNormalizationTest extends ClientApplicationService
         existing.setPostalCode("123456");
 
         when(clientRepository.findByClientIdAndAgentId(9L, "agent-123")).thenReturn(Optional.of(existing));
-        when(clientRepository.save(existing)).thenReturn(existing);
+        when(clientWriteService.save(existing)).thenReturn(existing);
 
         ClientCommand request = new ClientCommand();
         request.setClientId(9L);

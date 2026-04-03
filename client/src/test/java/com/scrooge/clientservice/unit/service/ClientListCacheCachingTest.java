@@ -55,33 +55,18 @@ class ClientListCacheCachingTest {
     }
 
     @Test
-    void upsertUpdatesExistingCachedEntry() {
+    void evictForcesReloadFromRepository() {
         clientListCache.getClientsByAgent("agent-2");
-        ClientEntity updated = client(7L, "agent-2");
-        updated.setFirstName("Updated");
+        clientListCache.evictAgentList("agent-2");
 
-        clientListCache.upsertClient("agent-2", updated);
-
-        List<ClientEntity> current = clientListCache.getClientsByAgent("agent-2");
-        assertEquals(1, current.size());
-        assertEquals("Updated", current.get(0).getFirstName());
+        List<ClientEntity> reloaded = clientListCache.getClientsByAgent("agent-2");
+        assertEquals(1, reloaded.size());
+        verify(clientRepository, times(2)).findByAgentIdOrderByClientIdAsc("agent-2");
     }
 
     @Test
-    void removeDeletesCachedEntryByClientId() {
-        clientListCache.getClientsByAgent("agent-3");
-
-        clientListCache.removeClient("agent-3", 11L);
-
-        List<ClientEntity> current = clientListCache.getClientsByAgent("agent-3");
-        assertEquals(1, current.size());
-        assertEquals(12L, current.get(0).getClientId());
-    }
-
-    @Test
-    void upsertAndRemoveNoopWhenAgentCacheNotLoaded() {
-        clientListCache.upsertClient("agent-4", client(99L, "agent-4"));
-        clientListCache.removeClient("agent-4", 99L);
+    void evictNoopWhenAgentCacheNotLoaded() {
+        clientListCache.evictAgentList("agent-4");
 
         Cache cache = cacheManager.getCache(ClientListCache.AGENT_CLIENT_LIST_CACHE);
         Cache.ValueWrapper wrapper = cache.get(ClientListCache.keyForAgent("agent-4"));
@@ -105,8 +90,6 @@ class ClientListCacheCachingTest {
             ClientRepository repository = mock(ClientRepository.class);
             when(repository.findByAgentIdOrderByClientIdAsc("agent-2"))
                     .thenReturn(List.of(client(7L, "agent-2")));
-            when(repository.findByAgentIdOrderByClientIdAsc("agent-3"))
-                    .thenReturn(List.of(client(11L, "agent-3"), client(12L, "agent-3")));
             return repository;
         }
 
