@@ -1066,6 +1066,10 @@ resource "aws_ecs_task_definition" "client" {
     Name      = "${var.project_name}-${var.environment}-client-service"
     Component = "ecs-task"
   }
+
+  lifecycle {
+    ignore_changes = [container_definitions] # image tag managed by CI/CD; Terraform must not replace the task definition after every deploy
+  }
 }
 
 
@@ -1180,7 +1184,7 @@ resource "aws_ecs_service" "client_primary" {
   depends_on = [aws_lb_listener.http, aws_lb_listener.https]
 
   lifecycle {
-    ignore_changes = [desired_count]
+    ignore_changes = [desired_count, task_definition] # task_definition managed by CI/CD; Terraform must not revert to its own revision
   }
 
   tags = {
@@ -1214,7 +1218,7 @@ resource "aws_ecs_service" "client_secondary" {
   depends_on = [aws_lb_listener.http, aws_lb_listener.https]
 
   lifecycle {
-    ignore_changes = [desired_count]
+    ignore_changes = [desired_count, task_definition] # task_definition managed by CI/CD; Terraform must not revert to its own revision
   }
 
   tags = {

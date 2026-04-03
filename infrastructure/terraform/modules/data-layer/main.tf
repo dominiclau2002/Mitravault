@@ -10,10 +10,11 @@
 # Module-Level Locals
 # =============================================================================
 locals {
-  dynamodb_table_accounts_name     = "${var.project_name}-${var.environment}-table-accounts"
-  dynamodb_table_logs_name         = "${var.project_name}-${var.environment}-table-logs"
-  dynamodb_table_users_name        = "${var.project_name}-${var.environment}-table-users"
-  dynamodb_table_transactions_name = "${var.project_name}-${var.environment}-table-transactions"
+  dynamodb_table_accounts_name         = "${var.project_name}-${var.environment}-table-accounts"
+  dynamodb_table_logs_name             = "${var.project_name}-${var.environment}-table-logs"
+  dynamodb_table_users_name            = "${var.project_name}-${var.environment}-table-users"
+  dynamodb_table_transactions_name     = "${var.project_name}-${var.environment}-table-transactions"
+  dynamodb_table_transaction_outbox_name = "${var.project_name}-${var.environment}-table-transaction-outbox"
   secrets_prefix_client            = "${var.project_name}/${var.environment}/client-service"
   secrets_prefix_account           = "${var.project_name}/${var.environment}/account-service"
 }
@@ -453,6 +454,51 @@ resource "aws_dynamodb_table" "transactions" {
   tags = {
     Name      = local.dynamodb_table_transactions_name
     Component = "dynamodb-transactions"
+  }
+}
+
+resource "aws_dynamodb_table" "transaction_outbox" {
+  name         = local.dynamodb_table_transaction_outbox_name
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "outbox_id"
+  range_key    = "created_at"
+
+  server_side_encryption {
+    enabled     = true
+    kms_key_arn = var.kms_dynamodb_arn
+  }
+
+  point_in_time_recovery {
+    enabled = true
+  }
+
+  deletion_protection_enabled = var.dynamodb_deletion_protection
+
+  attribute {
+    name = "outbox_id"
+    type = "S"
+  }
+
+  attribute {
+    name = "created_at"
+    type = "S"
+  }
+
+  attribute {
+    name = "status"
+    type = "S"
+  }
+
+  global_secondary_index {
+    name            = "StatusCreatedAtIndex"
+    hash_key        = "status"
+    range_key       = "created_at"
+    projection_type = "ALL"
+  }
+
+  tags = {
+    Name      = local.dynamodb_table_transaction_outbox_name
+    Component = "dynamodb-transaction-outbox"
   }
 }
 

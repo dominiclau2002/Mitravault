@@ -65,7 +65,9 @@ abstract class ClientApplicationServiceTestSupport {
                 clientReadCache,
                 clientListCache,
                 emailOutboxService,
-                gdprService);
+                gdprService,
+                emailNotificationPublisher,
+                gdprProperties);
         lenient().when(clientReadCache.getOwnedClient(anyString(), anyLong())).thenAnswer(invocation -> {
             String agentId = invocation.getArgument(0, String.class);
             Long clientId = invocation.getArgument(1, Long.class);
