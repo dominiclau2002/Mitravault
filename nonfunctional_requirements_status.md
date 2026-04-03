@@ -13,9 +13,12 @@
 - **`LogService.log()`** uses `@Transactional(propagation = REQUIRES_NEW)` — it runs in its own independent transaction so a logging failure does not roll back the parent business operation.
 - **Transactional Outbox Pattern** — the client and email outbox entries are written in the same DB transaction as the business data. If SQS is down, the outbox entry stays in Postgres and retried automatically. Data is never lost mid-flight.
 
+### Now Implemented
+
+- **Transactional Outbox Pattern for transaction service** — `TransactionService.createTransaction()` now calls `transactionRepository.saveWithOutbox()`, which uses DynamoDB `TransactWriteItems` to atomically write the transaction record and an outbox entry to the `transaction_outbox` table in a single all-or-nothing operation. A new `OutboxPollerHandler` Lambda drains `PENDING` outbox entries to the SQS logging queue and marks them `PROCESSED`. If SQS is unavailable, entries remain `PENDING` and are retried on the next invocation (up to 5 attempts). The `transaction_outbox` table is provisioned in both `docker-compose.yml` (local dev) and via the `DYNAMODB_OUTBOX_TABLE_NAME` environment variable (prod).
+
 ### Not Implemented / Gaps
 
-- **Transaction service has no atomic write** — `TransactionService.createTransaction()` calls `transactionRepository.save()` with no transaction boundary. DynamoDB does not support multi-item ACID transactions by default. The fix would require using `TransactWriteItems` (DynamoDB Transactions API) to atomically write across tables, which is a significant restructure of the service.
 - **No Saga / compensating actions for cross-service failures** — if account creation succeeds but the downstream audit log write fails, there is no compensating action (e.g., delete the account). The Outbox pattern partially mitigates this for the client service but is not applied everywhere. Implementing this properly requires a Saga orchestrator or choreography pattern across all services, which is a multi-sprint architectural change.
 
 ---
@@ -51,9 +54,13 @@
 - **Flyway database migrations** (client service) — schema changes are versioned and applied incrementally. The convention is to add new columns as nullable (additive, non-breaking) rather than dropping or renaming existing ones.
 - **SOAP WSDL contracts** (client and account services) — adding optional elements to a WSDL is backward compatible. SOAP's strongly typed schema prevents silent breaking changes.
 
+### Now Implemented
+
+- **API versioning on all REST endpoints** — every REST service now exposes paths under a `/v1/` prefix. All 8 services/lambdas updated simultaneously: account service (`/api/v1/accounts`), client service (`/api/v1/clients`), transaction service (`/api/v1/transactions`, `/api/v1/fraud`), user service (`/api/v1/users`), audit-query lambda (`/api/v1/logs`, `/api/v1/clients/*/activity`). All frontend service files, Vite proxy config, Terraform ALB path-pattern rules, cross-service callers (`GdprService.java`, `audit-query-lambda/handler.py`), and integration tests updated in the same change. Old unversioned paths return 404.
+- **OpenAPI specifications** — springdoc-openapi 2.8.3 added to transaction service (`pom.xml`). `@Tag`, `@Operation`, `@ApiResponses`, `@Parameter`, `@Schema` annotations added to all controllers and DTOs. Swagger UI accessible at `/swagger-ui.html`. FastAPI user service auto-generates OpenAPI from Pydantic models; all 11 routes annotated with tags, summaries, and error response schemas. Both services expose `/v3/api-docs`.
+
 ### Not Implemented / Gaps
 
-- **No API versioning on REST endpoints** — the transaction service and user Lambda expose paths like `/transactions/...` with no version prefix. If a response field is renamed, the frontend breaks immediately. The standard fix is `/v1/transactions/...` → `/v2/transactions/...` so both can coexist during a transition period. This change requires simultaneous updates to all frontend API calls and cannot be done safely without coordinating both sides.
 - **No contract tests enforced in CI** — `ClientControllerContractTest.java` exists but does not enforce a published schema that downstream consumers are validated against automatically.
 - **DynamoDB has no migration framework** — DynamoDB is schemaless. If a new field is added to the `accounts` table, old records do not have it. Code that assumes the field exists will throw a NullPointerException or return incorrect data. Mitigation is defensive null-handling in all model deserialization code, but no systematic framework enforces this.
 
@@ -141,9 +148,9 @@ The existing setup **comfortably meets 12-hour RTO/RPO for single-AZ or single-s
 - **S3 versioning** — object overwrites are recoverable.
 - **DynamoDB deletion protection** — tables cannot be accidentally dropped.
 
-### Not Implemented / Gaps
+### Now Implemented
 
-- **Transaction service has no outbox pattern** — the client service outbox works because Postgres supports ACID transactions: the business row and the outbox row are written in a single `BEGIN/COMMIT` so either both land or neither does. DynamoDB has no equivalent. Fixing this would require: (1) a new `transaction_outbox` DynamoDB table, (2) using `TransactWriteItems` to atomically write to both `transactions` and `transaction_outbox`, and (3) a new poller Lambda that reads from the outbox and publishes to SQS. That is a standalone feature, not a quick fix.
+- **Transactional Outbox Pattern for transaction service** — `TransactWriteItems` atomically writes to both `transactions` and `transaction_outbox` tables. The `OutboxPollerHandler` Lambda drains pending entries to SQS with retry logic. See Section 1 for full details.
 
 ---
 
@@ -209,7 +216,7 @@ The existing setup **comfortably meets 12-hour RTO/RPO for single-AZ or single-s
 
 ### Not Implemented / Gaps
 
-- **No OpenAPI specifications** — the briefing requires all APIs to be designed to OpenAPI standards. No `openapi.yaml`, `swagger.yaml`, or Springdoc/Swagger annotations (`@OpenAPI`, `@Operation`) exist in any service. The SOAP services have WSDL contracts, but the REST services (user service, transaction service) have no machine-readable API contract.
+- ~~**No OpenAPI specifications**~~ — **DONE.** Transaction service and user service now have full OpenAPI specs. See Section 3.
 - **MFA / TOTP not implemented** — the briefing lists MFA as a good-to-have. Cognito supports TOTP but it is not configured or enforced in the user service or cognito-simulator. The MFA enrolment and verification flow is absent from both the backend and the frontend.
 - **No formal penetration testing** — the briefing calls for regular security audits. No pen-test reports, OWASP ZAP configs, or scheduled audit processes are documented.
 

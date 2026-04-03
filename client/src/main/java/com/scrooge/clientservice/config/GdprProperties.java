@@ -13,4 +13,5 @@ public class GdprProperties {
     private String dynamodbLogsTable;
     private String dynamodbRegion = "ap-southeast-1";
     private String dynamodbEndpoint;
+    private String alertEmail;
 }
