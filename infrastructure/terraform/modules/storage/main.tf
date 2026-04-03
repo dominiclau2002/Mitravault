@@ -259,15 +259,30 @@ resource "aws_s3_bucket_policy" "alb_logs" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Sid    = "AllowELBServiceAccountPut"
-      Effect = "Allow"
-      Principal = {
-        AWS = data.aws_elb_service_account.main.arn
+    Statement = [
+      {
+        Sid    = "AllowELBServiceAccountPut"
+        Effect = "Allow"
+        Principal = {
+          AWS = data.aws_elb_service_account.main.arn
+        }
+        Action   = "s3:PutObject"
+        Resource = "${aws_s3_bucket.alb_logs.arn}/*"
+      },
+      {
+        Sid       = "DenyNonTLS"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:*"
+        Resource = [
+          aws_s3_bucket.alb_logs.arn,
+          "${aws_s3_bucket.alb_logs.arn}/*"
+        ]
+        Condition = {
+          Bool = { "aws:SecureTransport" = "false" }
+        }
       }
-      Action   = "s3:PutObject"
-      Resource = "${aws_s3_bucket.alb_logs.arn}/*"
-    }]
+    ]
   })
 
   depends_on = [aws_s3_bucket_public_access_block.alb_logs]
