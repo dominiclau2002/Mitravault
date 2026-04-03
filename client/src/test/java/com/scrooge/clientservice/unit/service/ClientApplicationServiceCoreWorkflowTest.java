@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.scrooge.clientservice.api.GdprErasureJobResponse;
 import com.scrooge.clientservice.entity.ClientEntity;
 import com.scrooge.clientservice.entity.LogCrudType;
 import com.scrooge.clientservice.entity.VerificationStatus;
@@ -293,6 +294,35 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
                         + "Your client profile has been removed from our CRM system.\n"
                         + "If this was unexpected, please contact support.\n\n"
                         + "Regards,\nScrooge Global Bank");
+    }
+
+    @Test
+    void gdprDeleteClientEnqueuesErasureJob() {
+        RequestActor actor = new RequestActor("agent-123", EnumSet.of(UserRole.AGENT));
+        ClientEntity existing = new ClientEntity();
+        existing.setClientId(21L);
+        existing.setAgentId("agent-123");
+        when(clientRepository.findByClientIdAndAgentId(21L, "agent-123")).thenReturn(Optional.of(existing));
+        GdprErasureJobResponse queued = new GdprErasureJobResponse(
+                "req-123",
+                21L,
+                "PENDING",
+                "PENDING",
+                "PENDING",
+                "PENDING",
+                "PENDING",
+                0,
+                null,
+                false,
+                "2026-04-03T10:00:00Z",
+                "2026-04-03T10:00:00Z",
+                null);
+        when(gdprErasureOrchestrator.enqueue(21L, "agent-123", "jwt-token")).thenReturn(queued);
+
+        GdprErasureJobResponse response = service.gdprDeleteClient(21L, actor, "jwt-token");
+
+        assertEquals("req-123", response.erasureRequestId());
+        verify(gdprErasureOrchestrator).enqueue(21L, "agent-123", "jwt-token");
     }
 
     @Test

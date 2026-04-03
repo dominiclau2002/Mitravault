@@ -10,6 +10,34 @@ Your Service → SQS (logging queue) → Lambda → DynamoDB (itsa-testing-setup
 
 The Lambda is triggered automatically by SQS — you do not invoke it directly. Your service only needs to publish a message to the SQS queue.
 
+## Local Docker Compose usage
+
+In local development, SQS does not auto-trigger Lambda. The root `docker-compose.yml`
+runs a `logging-worker` container that polls the `logs` SQS queue and calls
+`handler.py` (`local_consumer.py`) to persist records into DynamoDB `logs`.
+
+Start or refresh the local logging pipeline:
+
+```bash
+docker compose up -d logs-dynamodb-init logging-worker audit-query
+```
+
+Check queue depth and logs table count:
+
+```bash
+aws sqs get-queue-attributes \
+  --queue-url http://localhost:4566/000000000000/logs \
+  --attribute-names ApproximateNumberOfMessages \
+  --endpoint-url http://localhost:4566 \
+  --region ap-southeast-1
+
+aws dynamodb scan \
+  --table-name logs \
+  --select COUNT \
+  --endpoint-url http://localhost:8001 \
+  --region ap-southeast-1
+```
+
 ## DynamoDB Schema
 
 | Attribute   | Type | Description                                      |
@@ -110,6 +138,7 @@ sqs.send_message(
 | Variable             | Description                          |
 |----------------------|--------------------------------------|
 | `DYNAMODB_TABLE_LOGS`| DynamoDB table name to write logs to |
+| `DYNAMODB_ENDPOINT_URL` | Optional local DynamoDB endpoint (for docker-compose/local dev) |
 
 ## Running tests locally
 

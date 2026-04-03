@@ -4,6 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scrooge.clientservice.config.GdprProperties;
 import com.scrooge.clientservice.entity.ClientEntity;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpEntity;
@@ -15,30 +21,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
-import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
-import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
-import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
-import software.amazon.awssdk.services.dynamodb.model.DeleteItemRequest;
-import software.amazon.awssdk.services.dynamodb.model.QueryRequest;
-import software.amazon.awssdk.services.dynamodb.model.QueryResponse;
-
-import java.io.ByteArrayOutputStream;
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.util.List;
-import java.util.Map;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 /**
  * Orchestrates GDPR Article 17 (Right to be Forgotten) cascade deletes
  * and Article 20 (Right to Data Portability) exports.
  *
  * Calls account-service and transaction-service via REST (forwarding the user JWT).
- * Deletes audit logs directly from DynamoDB using the ClientIndex GSI.
- * DynamoDB log deletion is skipped if DYNAMODB_TABLE_LOGS is not configured
- * (safe for local dev where the logs table is remote).
+ * Calls audit-query service for audit-log deletion to preserve service boundaries.
  */
 @Slf4j
 @Service
@@ -52,77 +41,75 @@ public class GdprService {
     // ── Article 17 — cascade delete ──────────────────────────────────────────
 
     public void deleteAllClientData(Long clientId, String jwtToken) {
+        String requestId = "sync-" + clientId;
+        deleteAccounts(clientId, jwtToken, requestId);
+        deleteTransactions(clientId, jwtToken, requestId);
+        deleteAuditLogs(clientId, jwtToken, requestId);
+    }
+
+    public void deleteAccounts(Long clientId, String jwtToken, String erasureRequestId) {
         String clientIdStr = String.valueOf(clientId);
-        deleteAccounts(clientIdStr, jwtToken);
-        deleteTransactions(clientIdStr, jwtToken);
-        deleteAuditLogs(clientIdStr);
-    }
-
-    private void deleteAccounts(String clientId, String jwtToken) {
-        String url = gdprProperties.getAccountServiceUrl() + "/api/v1/accounts/client/" + clientId;
+        String url = gdprProperties.getAccountServiceUrl() + "/api/v1/accounts/client/" + clientIdStr;
         try {
-            restTemplate.exchange(url, HttpMethod.DELETE, bearerEntity(jwtToken), Void.class);
-            log.info("GDPR: deleted accounts for clientId={}", clientId);
+            restTemplate.exchange(url, HttpMethod.DELETE, bearerEntityWithErasureId(jwtToken, erasureRequestId), Void.class);
+            log.info("GDPR: deleted accounts for clientId={} requestId={}", clientIdStr, erasureRequestId);
         } catch (HttpClientErrorException e) {
             if (e.getStatusCode() == HttpStatus.NOT_FOUND) {
-                log.info("GDPR: no accounts found for clientId={}, skipping", clientId);
+                log.info("GDPR: no accounts found for clientId={}, skipping requestId={}", clientIdStr, erasureRequestId);
             } else {
-                log.error("GDPR: failed to delete accounts for clientId={}: {}", clientId, e.getMessage());
-                throw new RuntimeException("Failed to delete accounts for client " + clientId, e);
+                log.error("GDPR: failed to delete accounts for clientId={} requestId={}: {}",
+                        clientIdStr, erasureRequestId, e.getMessage());
+                throw new RuntimeException("Failed to delete accounts for client " + clientIdStr, e);
             }
         } catch (Exception e) {
-            log.error("GDPR: failed to delete accounts for clientId={}: {}", clientId, e.getMessage());
-            throw new RuntimeException("Failed to delete accounts for client " + clientId, e);
+            log.error("GDPR: failed to delete accounts for clientId={} requestId={}: {}",
+                    clientIdStr, erasureRequestId, e.getMessage());
+            throw new RuntimeException("Failed to delete accounts for client " + clientIdStr, e);
         }
     }
 
-    private void deleteTransactions(String clientId, String jwtToken) {
-        String url = gdprProperties.getTransactionServiceUrl() + "/api/v1/transactions/client/" + clientId;
+    public void deleteTransactions(Long clientId, String jwtToken, String erasureRequestId) {
+        String clientIdStr = String.valueOf(clientId);
+        String url = gdprProperties.getTransactionServiceUrl() + "/api/v1/transactions/client/" + clientIdStr;
         try {
-            restTemplate.exchange(url, HttpMethod.DELETE, bearerEntity(jwtToken), Void.class);
-            log.info("GDPR: deleted transactions for clientId={}", clientId);
+            restTemplate.exchange(url, HttpMethod.DELETE, bearerEntityWithErasureId(jwtToken, erasureRequestId), Void.class);
+            log.info("GDPR: deleted transactions for clientId={} requestId={}", clientIdStr, erasureRequestId);
         } catch (HttpClientErrorException e) {
             if (e.getStatusCode() == HttpStatus.NOT_FOUND) {
-                log.info("GDPR: no transactions found for clientId={}, skipping", clientId);
+                log.info("GDPR: no transactions found for clientId={}, skipping requestId={}", clientIdStr, erasureRequestId);
             } else {
-                log.error("GDPR: failed to delete transactions for clientId={}: {}", clientId, e.getMessage());
-                throw new RuntimeException("Failed to delete transactions for client " + clientId, e);
+                log.error("GDPR: failed to delete transactions for clientId={} requestId={}: {}",
+                        clientIdStr, erasureRequestId, e.getMessage());
+                throw new RuntimeException("Failed to delete transactions for client " + clientIdStr, e);
             }
         } catch (Exception e) {
-            log.error("GDPR: failed to delete transactions for clientId={}: {}", clientId, e.getMessage());
-            throw new RuntimeException("Failed to delete transactions for client " + clientId, e);
+            log.error("GDPR: failed to delete transactions for clientId={} requestId={}: {}",
+                    clientIdStr, erasureRequestId, e.getMessage());
+            throw new RuntimeException("Failed to delete transactions for client " + clientIdStr, e);
         }
     }
 
-    private void deleteAuditLogs(String clientId) {
-        String table = gdprProperties.getDynamodbLogsTable();
-        if (!StringUtils.hasText(table)) {
-            log.warn("GDPR: DYNAMODB_TABLE_LOGS not configured — skipping audit log deletion for clientId={}", clientId);
-            return;
+    public void deleteAuditLogs(Long clientId, String jwtToken, String erasureRequestId) {
+        String clientIdStr = String.valueOf(clientId);
+        if (!StringUtils.hasText(gdprProperties.getAuditServiceUrl())) {
+            throw new RuntimeException("AUDIT_SERVICE_URL is not configured");
         }
-        try (DynamoDbClient ddb = buildDynamoDbClient()) {
-            QueryResponse response = ddb.query(QueryRequest.builder()
-                    .tableName(table)
-                    .indexName("ClientIndex")
-                    .keyConditionExpression("client_id = :cid")
-                    .expressionAttributeValues(Map.of(":cid", AttributeValue.fromS(clientId)))
-                    .projectionExpression("log_id, #dt")
-                    .expressionAttributeNames(Map.of("#dt", "datetime"))
-                    .build());
-
-            for (Map<String, AttributeValue> item : response.items()) {
-                ddb.deleteItem(DeleteItemRequest.builder()
-                        .tableName(table)
-                        .key(Map.of(
-                                "log_id",   item.get("log_id"),
-                                "datetime", item.get("datetime")
-                        ))
-                        .build());
+        String url = gdprProperties.getAuditServiceUrl() + "/api/v1/logs/client/" + clientIdStr;
+        try {
+            restTemplate.exchange(url, HttpMethod.DELETE, bearerEntityWithErasureId(jwtToken, erasureRequestId), Void.class);
+            log.info("GDPR: requested audit-log delete for clientId={} requestId={}", clientIdStr, erasureRequestId);
+        } catch (HttpClientErrorException e) {
+            if (e.getStatusCode() == HttpStatus.NOT_FOUND) {
+                log.info("GDPR: no audit logs found for clientId={}, skipping requestId={}", clientIdStr, erasureRequestId);
+            } else {
+                log.error("GDPR: failed to delete audit logs for clientId={} requestId={}: {}",
+                        clientIdStr, erasureRequestId, e.getMessage());
+                throw new RuntimeException("Failed to delete audit logs for client " + clientIdStr, e);
             }
-            log.info("GDPR: deleted {} audit logs for clientId={}", response.count(), clientId);
         } catch (Exception e) {
-            log.error("GDPR: failed to delete audit logs for clientId={}: {}", clientId, e.getMessage());
-            throw new RuntimeException("Failed to delete audit logs for client " + clientId, e);
+            log.error("GDPR: failed to delete audit logs for clientId={} requestId={}: {}",
+                    clientIdStr, erasureRequestId, e.getMessage());
+            throw new RuntimeException("Failed to delete audit logs for client " + clientIdStr, e);
         }
     }
 
@@ -132,7 +119,7 @@ public class GdprService {
         try {
             String clientIdStr = String.valueOf(client.getClientId());
 
-            String profileJson  = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(toProfileMap(client));
+            String profileJson = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(toProfileMap(client));
             String accountsJson = fetchJson(gdprProperties.getAccountServiceUrl()
                     + "/api/v1/accounts/" + clientIdStr, jwtToken);
             String transactionsJson = fetchJson(gdprProperties.getTransactionServiceUrl()
@@ -148,7 +135,8 @@ public class GdprService {
             log.info("GDPR export: built ZIP for clientId={}", client.getClientId());
             return baos.toByteArray();
         } catch (Exception e) {
-            log.error("GDPR export failed for clientId={}: [{}] {}", client.getClientId(), e.getClass().getSimpleName(), e.getMessage(), e);
+            log.error("GDPR export failed for clientId={}: [{}] {}", client.getClientId(),
+                    e.getClass().getSimpleName(), e.getMessage(), e);
             throw new RuntimeException("Export failed for client " + client.getClientId(), e);
         }
     }
@@ -176,7 +164,9 @@ public class GdprService {
             sb.append(String.join(",", fields)).append("\n");
             for (JsonNode row : arr) {
                 for (int i = 0; i < fields.size(); i++) {
-                    if (i > 0) sb.append(",");
+                    if (i > 0) {
+                        sb.append(",");
+                    }
                     JsonNode val = row.get(fields.get(i));
                     sb.append(val != null && !val.isNull() ? csvEscape(val.asText()) : "");
                 }
@@ -190,7 +180,9 @@ public class GdprService {
     }
 
     private static String csvEscape(String value) {
-        if (value == null) return "";
+        if (value == null) {
+            return "";
+        }
         if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
             return "\"" + value.replace("\"", "\"\"") + "\"";
         }
@@ -203,18 +195,18 @@ public class GdprService {
 
     private static Map<String, Object> toProfileMap(ClientEntity c) {
         return Map.ofEntries(
-                Map.entry("clientId",           c.getClientId()),
-                Map.entry("firstName",          str(c.getFirstName())),
-                Map.entry("lastName",           str(c.getLastName())),
-                Map.entry("dateOfBirth",        String.valueOf(c.getDateOfBirth())),
-                Map.entry("gender",             str(c.getGender())),
-                Map.entry("email",              str(c.getEmail())),
-                Map.entry("phone",              str(c.getPhone())),
-                Map.entry("address",            str(c.getAddress())),
-                Map.entry("city",               str(c.getCity())),
-                Map.entry("state",              str(c.getState())),
-                Map.entry("country",            str(c.getCountry())),
-                Map.entry("postalCode",         str(c.getPostalCode())),
+                Map.entry("clientId", c.getClientId()),
+                Map.entry("firstName", str(c.getFirstName())),
+                Map.entry("lastName", str(c.getLastName())),
+                Map.entry("dateOfBirth", String.valueOf(c.getDateOfBirth())),
+                Map.entry("gender", str(c.getGender())),
+                Map.entry("email", str(c.getEmail())),
+                Map.entry("phone", str(c.getPhone())),
+                Map.entry("address", str(c.getAddress())),
+                Map.entry("city", str(c.getCity())),
+                Map.entry("state", str(c.getState())),
+                Map.entry("country", str(c.getCountry())),
+                Map.entry("postalCode", str(c.getPostalCode())),
                 Map.entry("verificationStatus", c.getVerificationStatus() != null ? c.getVerificationStatus().name() : "")
         );
     }
@@ -227,17 +219,18 @@ public class GdprService {
 
     private static HttpEntity<Void> bearerEntity(String jwtToken) {
         HttpHeaders headers = new HttpHeaders();
-        headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + jwtToken);
+        if (StringUtils.hasText(jwtToken)) {
+            headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + jwtToken);
+        }
         return new HttpEntity<>(headers);
     }
 
-    private DynamoDbClient buildDynamoDbClient() {
-        var builder = DynamoDbClient.builder()
-                .credentialsProvider(DefaultCredentialsProvider.create())
-                .region(Region.of(gdprProperties.getDynamodbRegion()));
-        if (StringUtils.hasText(gdprProperties.getDynamodbEndpoint())) {
-            builder.endpointOverride(URI.create(gdprProperties.getDynamodbEndpoint()));
+    private static HttpEntity<Void> bearerEntityWithErasureId(String jwtToken, String erasureRequestId) {
+        HttpHeaders headers = new HttpHeaders();
+        if (StringUtils.hasText(jwtToken)) {
+            headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + jwtToken);
         }
-        return builder.build();
+        headers.set("X-Erasure-Request-Id", erasureRequestId);
+        return new HttpEntity<>(headers);
     }
 }

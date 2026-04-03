@@ -42,14 +42,26 @@ _PASSTHROUGH_FIELDS = {
     "CLIENT_ID",
 }
 
+def _dynamodb_resource() -> Any:
+    """Build DynamoDB resource from env (supports local endpoint for docker-compose)."""
+    region = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "ap-southeast-1"
+    endpoint = os.environ.get("DYNAMODB_ENDPOINT_URL", "").strip() or None
+    kwargs: dict[str, Any] = {"region_name": region}
+    if endpoint:
+        kwargs["endpoint_url"] = endpoint
+        kwargs["aws_access_key_id"] = os.environ.get("AWS_ACCESS_KEY_ID", "test")
+        kwargs["aws_secret_access_key"] = os.environ.get("AWS_SECRET_ACCESS_KEY", "test")
+    return boto3.resource("dynamodb", **kwargs)
+
 
 def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     """SQS event handler — processes up to 10 audit log records per invocation."""
     # Read env var inside handler so tests can set it via monkeypatch/fixture
     # before the function runs, without failing at import/collection time.
     table_name = os.environ["DYNAMODB_TABLE_LOGS"]
-    table = boto3.resource("dynamodb").Table(table_name)
+    table = _dynamodb_resource().Table(table_name)
     records = event.get("Records", [])
+    failed = 0
 
     for record in records:
         try:
@@ -65,8 +77,9 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
                 type(exc).__name__,
                 exc,
             )
+            failed += 1
 
-    return {}
+    return {"processed": len(records) - failed, "failed": failed}
 
 
 def _write_log(table: Any, body: dict[str, Any]) -> None:

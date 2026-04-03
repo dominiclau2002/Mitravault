@@ -46,7 +46,12 @@ const BASE_URL = process.env.BASE_URL || process.env.ISSUER || `http://localhost
 const DEFAULT_AUDIENCE = process.env.AUDIENCE || 'client-service';
 const TOKEN_TTL_SEC = parseInt(process.env.TOKEN_TTL_SEC || '3600', 10);
 const DEFAULT_CLIENT_ID = process.env.CLIENT_CREDENTIALS_CLIENT_ID || 'metrics-checker-local';
-const DEFAULT_CLIENT_SECRET = process.env.CLIENT_CREDENTIALS_SECRET || 'metrics-checker-local-secret';
+// Keep backward compatibility:
+// - preferred: CLIENT_CREDENTIALS_CLIENT_SECRET (matches README/.env.example)
+// - legacy: CLIENT_CREDENTIALS_SECRET
+const DEFAULT_CLIENT_SECRET = process.env.CLIENT_CREDENTIALS_CLIENT_SECRET
+  || process.env.CLIENT_CREDENTIALS_SECRET
+  || 'metrics-checker-local-secret';
 const DEFAULT_SERVICE_SCOPE = process.env.CLIENT_CREDENTIALS_SCOPE || 'monitoring.inbox.read';
 
 /** moto-server base URL – set in docker-compose. Empty = skip user validation. */

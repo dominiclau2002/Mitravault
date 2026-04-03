@@ -45,15 +45,17 @@ class InboxMetricsEndpointSecurityTest {
     @Test
     void monitoringEndpointWithValidTokenReturnsMetrics() throws Exception {
         when(metricsService.snapshot()).thenReturn(
-                new InboxMetricsResponse(3L, 42L, 1L, "2026-03-15T10:00:00Z"));
+                new InboxMetricsResponse(3L, 2L, 5L, 42L, 1L, "2026-03-15T10:00:00Z"));
         when(jwtDecoder.decode("service-token")).thenReturn(serviceJwt());
 
         mockMvc.perform(get("/api/v1/monitoring/inbox")
                         .header("Authorization", "Bearer service-token"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.deadLetterCount").value(3))
-                .andExpect(jsonPath("$.oldestDeadLetterAgeMinutes").value(42))
-                .andExpect(jsonPath("$.failedDueCount").value(1))
+                .andExpect(jsonPath("$.reassignmentDeadLetterCount").value(3))
+                .andExpect(jsonPath("$.gdprDeadLetterCount").value(2))
+                .andExpect(jsonPath("$.totalDeadLetterCount").value(5))
+                .andExpect(jsonPath("$.oldestReassignmentDeadLetterAgeMinutes").value(42))
+                .andExpect(jsonPath("$.reassignmentFailedDueCount").value(1))
                 .andExpect(jsonPath("$.observedAt").value("2026-03-15T10:00:00Z"));
     }
 

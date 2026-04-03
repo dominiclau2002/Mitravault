@@ -32,6 +32,7 @@ Access behavior:
 - `PATCH|PUT|DELETE /api/v1/clients/{clientId}`: `AGENT` owner-only
 - `PATCH /api/v1/clients/{clientId}/verify`: `AGENT` owner-only
 - `DELETE /api/v1/clients/{clientId}/gdpr`: `AGENT` owner-only
+- `GET /api/v1/clients/{clientId}/gdpr/{erasureRequestId}`: `AGENT` owner-only
 - `GET /api/v1/clients/{clientId}/export`: `AGENT` owner-only
 - `POST /api/v1/monitoring/test-email`: `ADMIN` only
 - `GET /api/v1/monitoring/inbox`: any authenticated token (user or service token)
@@ -63,9 +64,11 @@ Error codes:
 - Success: `200 OK`
 
 Response model (`InboxMetricsResponse`):
-- `deadLetterCount` (long)
-- `oldestDeadLetterAgeMinutes` (long)
-- `failedDueCount` (long)
+- `reassignmentDeadLetterCount` (long)
+- `gdprDeadLetterCount` (long)
+- `totalDeadLetterCount` (long)
+- `oldestReassignmentDeadLetterAgeMinutes` (long)
+- `reassignmentFailedDueCount` (long)
 - `observedAt` (ISO-8601 string)
 
 ## 1) Send Test Email (Admin)
@@ -213,12 +216,35 @@ All other transitions are rejected with `400 VALIDATION_ERROR`.
 - Method: `DELETE`
 - Path: `/api/v1/clients/{clientId}/gdpr`
 - Auth: required, `AGENT` owner-only
-- Success: `204 No Content`
+- Success: `202 Accepted`
 
 Behavior:
-- calls downstream account and transaction delete endpoints
-- deletes audit logs from DynamoDB (when configured)
-- deletes local assignment history and client row
+- enqueues a GDPR erasure job and returns an `erasureRequestId`
+- background orchestrator executes steps with retry/backoff+jitter:
+  - account delete
+  - transaction delete
+  - audit log delete (via audit-query service endpoint)
+  - local assignment history/client row delete
+- on retry exhaustion, job is marked `DEAD_LETTER`
+
+Response model (`GdprErasureJobResponse`):
+- `erasureRequestId` (string)
+- `clientId` (long)
+- `status` (`PENDING|IN_PROGRESS|FAILED|DEAD_LETTER|COMPLETED`)
+- `accountsStatus`, `transactionsStatus`, `auditLogsStatus`, `clientStatus` (`PENDING|FAILED|SUCCEEDED`)
+- `attemptCount` (int)
+- `lastError` (string|null)
+- `deadLettered` (boolean)
+- `createdAt`, `updatedAt`, `completedAt` (ISO-8601 string|null)
+
+## 9a) GDPR Erasure Status (Article 17)
+
+- Method: `GET`
+- Path: `/api/v1/clients/{clientId}/gdpr/{erasureRequestId}`
+- Auth: required, `AGENT` owner-only
+- Success: `200 OK`
+
+Returns the same `GdprErasureJobResponse` shape as enqueue.
 
 ## 10) GDPR Export Client Data (Article 20)
 

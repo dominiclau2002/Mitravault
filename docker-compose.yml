@@ -1,0 +1,336 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: scrooge_bank
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  adminer:
+    image: adminer:latest
+    ports:
+      - "8081:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+      ADMINER_DESIGN: dracula
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  dynamodb-local:
+    image: amazon/dynamodb-local:latest
+    user: root
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "/data"]
+    ports:
+      - "8001:8000"
+    volumes:
+      - dynamodb-data:/data
+
+  localstack:
+    image: localstack/localstack:3.4
+    ports:
+      - "4566:4566"
+    environment:
+      SERVICES: sqs,ses,events
+      AWS_DEFAULT_REGION: ap-southeast-1
+      SQS_ENDPOINT_STRATEGY: off
+      DEBUG: "0"
+      LS_LOG: warn   # or error
+    volumes:
+      - ./client/localstack/init:/etc/localstack/init/ready.d
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  localstack-init:
+    image: amazon/aws-cli:2.15.0
+    depends_on:
+      localstack:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: ap-southeast-1
+    entrypoint:
+      [
+        "/bin/sh",
+        "-c",
+        "aws sqs create-queue --queue-name FraudReviewQueue --attributes VisibilityTimeout=1800,MessageRetentionPeriod=1209600 --endpoint-url http://localstack:4566 || true && aws events create-event-bus --name scrooge-transactions --endpoint-url http://localstack:4566 || true",
+      ]
+    restart: "no"
+
+  transaction-dynamodb-init:
+    image: amazon/aws-cli:2.15.0
+    depends_on:
+      - dynamodb-local
+    environment:
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      AWS_DEFAULT_REGION: ap-southeast-1
+    entrypoint:
+      [
+        "/bin/sh",
+        "-c",
+        "sleep 10 && (aws dynamodb create-table --table-name transactions --attribute-definitions AttributeName=transaction_id,AttributeType=S AttributeName=client_id,AttributeType=S AttributeName=timestamp,AttributeType=S --key-schema AttributeName=transaction_id,KeyType=HASH AttributeName=timestamp,KeyType=RANGE --global-secondary-indexes '[{\"IndexName\":\"ClientTimeIndex\",\"KeySchema\":[{\"AttributeName\":\"client_id\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"timestamp\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"},\"ProvisionedThroughput\":{\"ReadCapacityUnits\":5,\"WriteCapacityUnits\":5}}]' --provisioned-throughput ReadCapacityUnits=5,WriteCapacityUnits=5 --endpoint-url http://dynamodb-local:8000 || true) && (aws dynamodb create-table --table-name transaction_outbox --attribute-definitions AttributeName=outbox_id,AttributeType=S AttributeName=created_at,AttributeType=S --key-schema AttributeName=outbox_id,KeyType=HASH AttributeName=created_at,KeyType=RANGE --provisioned-throughput ReadCapacityUnits=5,WriteCapacityUnits=5 --endpoint-url http://dynamodb-local:8000 || true)",
+      ]
+    restart: "no"
+
+  logs-dynamodb-init:
+    image: amazon/aws-cli:2.15.0
+    depends_on:
+      - dynamodb-local
+    environment:
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      AWS_DEFAULT_REGION: ap-southeast-1
+    entrypoint:
+      [
+        "/bin/sh",
+        "-c",
+        "sleep 10 && aws dynamodb create-table --table-name logs --attribute-definitions AttributeName=log_id,AttributeType=S AttributeName=datetime,AttributeType=S AttributeName=client_id,AttributeType=S AttributeName=agent_id,AttributeType=S AttributeName=scope_pk,AttributeType=S --key-schema AttributeName=log_id,KeyType=HASH AttributeName=datetime,KeyType=RANGE --global-secondary-indexes '[{\"IndexName\":\"ClientIndex\",\"KeySchema\":[{\"AttributeName\":\"client_id\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"datetime\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"},\"ProvisionedThroughput\":{\"ReadCapacityUnits\":5,\"WriteCapacityUnits\":5}},{\"IndexName\":\"AgentIndex\",\"KeySchema\":[{\"AttributeName\":\"agent_id\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"datetime\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"},\"ProvisionedThroughput\":{\"ReadCapacityUnits\":5,\"WriteCapacityUnits\":5}},{\"IndexName\":\"AllIndex\",\"KeySchema\":[{\"AttributeName\":\"scope_pk\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"datetime\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"},\"ProvisionedThroughput\":{\"ReadCapacityUnits\":5,\"WriteCapacityUnits\":5}}]' --provisioned-throughput ReadCapacityUnits=5,WriteCapacityUnits=5 --endpoint-url http://dynamodb-local:8000 || true",
+      ]
+    restart: "no"
+
+  account-dynamodb-init:
+    image: amazon/aws-cli:2.15.0
+    depends_on:
+      - dynamodb-local
+    environment:
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      AWS_DEFAULT_REGION: ap-southeast-1
+    entrypoint:
+      [
+        "/bin/sh",
+        "-c",
+        "sleep 10 && aws dynamodb create-table --table-name Account --attribute-definitions AttributeName=accountID,AttributeType=S AttributeName=clientID,AttributeType=S AttributeName=accountType,AttributeType=S AttributeName=accountStatus,AttributeType=S AttributeName=branchID,AttributeType=N AttributeName=openingDate,AttributeType=S AttributeName=agentID,AttributeType=S --key-schema AttributeName=accountID,KeyType=HASH --global-secondary-indexes '[{\"IndexName\":\"clientID-index\",\"KeySchema\":[{\"AttributeName\":\"clientID\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"openingDate\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"},\"ProvisionedThroughput\":{\"ReadCapacityUnits\":5,\"WriteCapacityUnits\":5}},{\"IndexName\":\"accountType-index\",\"KeySchema\":[{\"AttributeName\":\"accountType\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"openingDate\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"},\"ProvisionedThroughput\":{\"ReadCapacityUnits\":5,\"WriteCapacityUnits\":5}},{\"IndexName\":\"accountStatus-index\",\"KeySchema\":[{\"AttributeName\":\"accountStatus\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"openingDate\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"},\"ProvisionedThroughput\":{\"ReadCapacityUnits\":5,\"WriteCapacityUnits\":5}},{\"IndexName\":\"branchID-index\",\"KeySchema\":[{\"AttributeName\":\"branchID\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"openingDate\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"},\"ProvisionedThroughput\":{\"ReadCapacityUnits\":5,\"WriteCapacityUnits\":5}},{\"IndexName\":\"agentID-index\",\"KeySchema\":[{\"AttributeName\":\"agentID\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"openingDate\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"},\"ProvisionedThroughput\":{\"ReadCapacityUnits\":5,\"WriteCapacityUnits\":5}}]' --provisioned-throughput ReadCapacityUnits=5,WriteCapacityUnits=5 --endpoint-url http://dynamodb-local:8000 || true",
+      ]
+    restart: "no"
+
+  client-service:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    env_file:
+      - ./client/.env
+    ports:
+      - "8082:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      DB_URL: jdbc:postgresql://postgres:5432/scrooge_bank
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: ap-southeast-1
+      SQS_ENDPOINT: http://localstack:4566
+      LOG_SQS_QUEUE_URL: http://localstack:4566/000000000000/logs
+      LOG_SQS_DLQ_QUEUE_URL: http://localstack:4566/000000000000/logs-dlq
+      REASSIGNMENT_SQS_QUEUE_URL: http://localstack:4566/000000000000/client-agent-reassignment
+      EMAIL_SQS_QUEUE_URL: http://localstack:4566/000000000000/email-notifications
+      CACHE_TYPE: redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_SSL: "false"
+      ACCOUNT_SERVICE_URL: http://account-service:8080
+      TRANSACTION_SERVICE_URL: http://transaction-service:8080
+      AUDIT_SERVICE_URL: http://audit-query:9000
+
+  account-service:
+    build:
+      context: ./account_service
+      dockerfile: Dockerfile
+    env_file:
+      - ./account_service/.env
+    ports:
+      - "8083:8080"
+    depends_on:
+      - dynamodb-local
+      - localstack
+    environment:
+      DYNAMODB_TESTING: "true"
+      DYNAMODB_ENDPOINT: http://dynamodb-local
+      DYNAMODB_PORT: "8000"
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: ap-southeast-1
+      LOG_SQS_QUEUE_URL: http://localstack:4566/000000000000/logs
+      LOG_SQS_ENDPOINT: http://localstack:4566
+  transaction-service:
+    build:
+      context: ./transaction
+      dockerfile: Dockerfile
+    env_file:
+      - ./transaction/.env
+    ports:
+      - "7001:8080"
+    depends_on:
+      - dynamodb-local
+      - localstack
+      - transaction-dynamodb-init
+      - client-service
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      DYNAMODB_ENDPOINT: http://dynamodb-local
+      DYNAMODB_PORT: "8000"
+      SQS_ENDPOINT: http://localstack:4566
+      SQS_QUEUE_URL: http://localstack:4566/000000000000/FraudReviewQueue
+      CLIENT_SERVICE_BASE_URL: http://client-service:8080
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: ap-southeast-1
+
+  user-service:
+    build:
+      context: ./user-service
+      dockerfile: Dockerfile.dev
+    env_file:
+      - ./user-service/.env
+    command:
+      [
+        "sh",
+        "-c",
+        "python -c \"from pathlib import Path; p=Path('start.sh'); p.write_text(p.read_text().replace('\\\\r\\\\n','\\\\n'))\" && sh start.sh",
+      ]
+    ports:
+      - "8000:8000"
+    depends_on:
+      - dynamodb-local
+      - localstack
+    environment:
+      DYNAMODB_ENDPOINT: http://dynamodb-local:8000
+      DYNAMODB_TABLE_NAME: users
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: ap-southeast-1
+      COGNITO_ENDPOINT: ""
+      CORS_ORIGINS: http://localhost:5173,http://localhost:3000
+      SQS_ENDPOINT: http://localstack:4566
+      SQS_REGION: ap-southeast-1
+      REASSIGNMENT_SQS_QUEUE_URL: http://localstack:4566/000000000000/client-agent-reassignment
+
+  email-worker:
+    build:
+      context: ./email-service
+      dockerfile: Dockerfile
+    depends_on:
+      - localstack
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: ap-southeast-1
+      SQS_REGION: ap-southeast-1
+      SQS_ENDPOINT: http://localstack:4566
+      EMAIL_QUEUE_URL: http://localstack:4566/000000000000/email-notifications
+      EMAIL_QUEUE_NAME: email-notifications
+      SES_ENDPOINT: http://localstack:4566
+      SES_REGION: ap-southeast-1
+      EMAIL_FROM: noreply@scroogebank.com
+
+  audit-query:
+    image: python:3.12-slim
+    working_dir: /app
+    env_file:
+      - ./client/.env
+    command: ["sh", "-c", "pip install --no-cache-dir -r requirements.txt && python local_server.py"]
+    volumes:
+      - ./audit-query-lambda:/app
+    ports:
+      - "9000:9000"
+    depends_on:
+      - client-service
+      - user-service
+      - logs-dynamodb-init
+    environment:
+      HOST: 0.0.0.0
+      PORT: "9000"
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: ap-southeast-1
+      DYNAMODB_TABLE_LOGS: ${DYNAMODB_TABLE_LOGS:-logs}
+      DYNAMODB_ENDPOINT_URL: http://dynamodb-local:8000
+      CLIENT_SERVICE_URL: http://client-service:8080
+      USER_SERVICE_URL: http://user-service:8000
+      AWS_DEFAULT_REGION: ap-southeast-1
+
+  logging-worker:
+    image: python:3.12-slim
+    working_dir: /app
+    command: ["sh", "-c", "pip install --no-cache-dir -r requirements.txt && python local_consumer.py"]
+    volumes:
+      - ./logging-lambda:/app
+    depends_on:
+      - localstack
+      - logs-dynamodb-init
+      - dynamodb-local
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: ap-southeast-1
+      AWS_DEFAULT_REGION: ap-southeast-1
+      SQS_ENDPOINT: http://localstack:4566
+      LOG_SQS_QUEUE_URL: http://localstack:4566/000000000000/logs
+      DYNAMODB_TABLE_LOGS: ${DYNAMODB_TABLE_LOGS:-logs}
+      DYNAMODB_ENDPOINT_URL: http://dynamodb-local:8000
+
+
+  frontend:
+    image: node:20-alpine
+    working_dir: /app
+    env_file:
+      - ./frontend/.env
+    command: ["sh", "-c", "npm install && npm run dev -- --host 0.0.0.0 --port 5173"]
+    volumes:
+      - ./frontend:/app
+      - frontend-node-modules:/app/node_modules
+    ports:
+      - "5173:5173"
+    depends_on:
+      - user-service
+      - transaction-service
+      - account-service
+      - client-service
+      - audit-query
+    environment:
+      VITE_PROXY_USERS: http://user-service:8000
+      VITE_PROXY_TRANSACTIONS: http://transaction-service:8080
+      VITE_PROXY_FRAUD: http://transaction-service:8080
+      VITE_PROXY_AUDIT: http://audit-query:9000
+      VITE_PROXY_ACCOUNTS: http://account-service:8080
+      VITE_PROXY_CLIENT: http://client-service:8080
+      VITE_PROXY_COGNITO: ${VITE_PROXY_COGNITO:-https://itsa-testing-setup-dev.auth.ap-southeast-1.amazoncognito.com}
+      VITE_COGNITO_ISSUER: ${VITE_COGNITO_ISSUER:-https://cognito-idp.ap-southeast-1.amazonaws.com/ap-southeast-1_4LBje245x}
+      VITE_COGNITO_AUDIENCE: ${VITE_COGNITO_AUDIENCE:-3qvqmrrhofsfcjom1ct1keutio}
+
+volumes:
+  dynamodb-data:
+  frontend-node-modules:

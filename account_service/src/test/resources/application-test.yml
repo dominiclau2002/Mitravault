@@ -44,4 +44,5 @@ account-service:
     accessKeyId: dummyID
   
   test: 
-    jwt-issue-url: http://localhost:9999/token?sub=agent-1&groups=AGENT&issuer=http://localhost:9999
+    # jwt-issue-url: http://localhost:9999/token?sub=agent-1&groups=AGENT&issuer=http://localhost:9999
+    jwt-issue-url: http://localhost:9999/token?sub=agent-1&groups=AGENT&issuer=http://localhost:9999&aud=account-service

@@ -16,21 +16,25 @@ Scope: Entire repository except `cognito-simulator` (excluded by request)
 ## Architecture and Data Flow (Derived)
 
 1. Edge and ingress
+
 - Users access the SPA via CloudFront.
 - CloudFront forwards API traffic to ALB.
 - ALB routes `/api/v1/clients*` and `/api/v1/accounts*` to ECS services, and `/api/v1/users*`, `/api/v1/transactions*`, `/api/v1/fraud*`, `/api/v1/logs*` to Lambda targets.
 
 2. Identity and authentication
+
 - Cognito is the IdP for user authentication/JWT issuance.
 - Most services validate Cognito JWTs; notable exceptions are listed in findings.
 
 3. Service and data plane
+
 - `client` service (ECS) uses Aurora PostgreSQL + Redis.
 - `account_service` (ECS) uses DynamoDB + Redis.
 - `transaction_query` and `audit_query` use Lambda + DynamoDB.
 - `user-service` Lambda manages users and Cognito admin operations.
 
 4. Eventing and audit pipeline
+
 - Application events are sent to SQS logging queue.
 - `logging-lambda` consumes queue records and writes audit logs to DynamoDB Logs table.
 - GDPR erasure flow is orchestrated in `client` service and calls downstream services + DynamoDB log deletion.
@@ -42,7 +46,7 @@ Scope: Entire repository except `cognito-simulator` (excluded by request)
 ### F-001: Unauthenticated transaction and fraud query endpoints exposed via ALB
 
 - Severity: **Critical**
-- OWASP vulnerability mapping: 
+- OWASP vulnerability mapping:
   - API2:2023 Broken Authentication
   - API5:2023 Broken Function Level Authorization
   - API6:2023 Unrestricted Access to Sensitive Business Flows
@@ -161,7 +165,7 @@ Scope: Entire repository except `cognito-simulator` (excluded by request)
   2. Implement paginated DynamoDB query deletion using `LastEvaluatedKey`.
   3. Fail erasure job if log-delete prerequisites are missing.
 
-### F-006: PII is logged in plaintext in multiple services
+### (DONE) F-006: PII is logged in plaintext in multiple services
 
 - Severity: **High**
 - OWASP vulnerability mapping:
@@ -190,7 +194,7 @@ Scope: Entire repository except `cognito-simulator` (excluded by request)
   3. Sanitize audit `changes` payload before persistence.
   4. Never log raw SQS/email payload bodies containing personal content.
 
-### F-007: User-service role authorization allows ADMIN to mutate non-AGENT users
+### (DONE) F-007: User-service role authorization allows ADMIN to mutate non-AGENT users
 
 - Severity: **High**
 - OWASP vulnerability mapping:
@@ -247,7 +251,7 @@ Scope: Entire repository except `cognito-simulator` (excluded by request)
   1. Move tokens to secure httpOnly cookies where feasible.
   2. Tighten CSP and XSS defenses if localStorage approach is retained short-term.
 
-### F-010: WAF logging disabled due org SCP constraint
+### (NOT DOING, region restricted) F-010: WAF logging disabled due org SCP constraint
 
 - Severity: **Medium**
 - OWASP vulnerability mapping:
@@ -262,7 +266,7 @@ Scope: Entire repository except `cognito-simulator` (excluded by request)
   1. Request SCP exception for required WAF log resources.
   2. Re-enable WAF logging once exception exists.
 
-### F-011: S3 bucket policies do not explicitly enforce TLS-only transport
+### (DONE) F-011: S3 bucket policies do not explicitly enforce TLS-only transport
 
 - Severity: **Medium**
 - OWASP vulnerability mapping:
@@ -361,14 +365,17 @@ Scope: Entire repository except `cognito-simulator` (excluded by request)
 ## Prioritized Remediation Plan
 
 1. P0 (immediate)
+
 - Fix transaction-query endpoint authentication and JWT verification (F-001, F-002).
 - Stop plaintext PII logging (F-006).
 
 2. P1 (next sprint)
+
 - Fix account/user authorization boundaries (F-003, F-007).
 - Make GDPR erasure atomic/retriable and complete (F-004, F-005).
 
 3. P2 (hardening)
+
 - Enable Cognito MFA (F-008).
 - Re-enable WAF logging (F-010).
 - Enforce TLS-only S3 bucket policies (F-011).

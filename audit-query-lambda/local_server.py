@@ -15,7 +15,7 @@ def _cors_headers() -> dict[str, str]:
     origin = os.environ.get("CORS_ALLOW_ORIGIN", "*")
     return {
         "Access-Control-Allow-Origin": origin,
-        "Access-Control-Allow-Methods": "GET,OPTIONS",
+        "Access-Control-Allow-Methods": "GET,DELETE,OPTIONS",
         "Access-Control-Allow-Headers": "Authorization,Content-Type,Accept",
         "Access-Control-Max-Age": "600",
     }
@@ -30,13 +30,13 @@ class AuditQueryHandler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
 
-    def do_GET(self) -> None:
+    def _dispatch(self, method: str) -> None:
         parsed = urlparse(self.path)
         query = {k: v[0] for k, v in parse_qs(parsed.query).items()}
 
         # Build a minimal ALB-Lambda-like event.
         event = {
-            "httpMethod": "GET",
+            "httpMethod": method,
             "path": parsed.path,
             "queryStringParameters": query or None,
             "headers": {k: v for k, v in self.headers.items()},
@@ -61,6 +61,12 @@ class AuditQueryHandler(BaseHTTPRequestHandler):
         if body is None:
             body = ""
         self.wfile.write(body.encode("utf-8"))
+
+    def do_GET(self) -> None:
+        self._dispatch("GET")
+
+    def do_DELETE(self) -> None:
+        self._dispatch("DELETE")
 
     def log_message(self, fmt: str, *args) -> None:
         # Quiet default HTTPServer logging.

@@ -8,7 +8,7 @@
 
 ### Already Implemented
 
-- **`@Transactional` on all client service DB operations** — `ClientApplicationService.createClient()`, `updateClient()`, `deleteClient()`, `gdprDeleteClient()` etc. are all marked `@Transactional`. If any step within the method throws an exception, Spring automatically rolls back the entire database transaction. The change either fully commits or fully reverts.
+- **`@Transactional` on client write operations** — `ClientApplicationService.createClient()`, `updateClient()`, and `deleteClient()` use transactional DB boundaries for local consistency. GDPR erasure now uses an asynchronous orchestrator with persisted job state and retries instead of a single synchronous transaction.
 - **`ClientReassignmentService.reassign()`** is `@Transactional` with the explicit comment: _"ensures that if any db operations fail, then the whole function fails collectively — enforce atomicity"_.
 - **`LogService.log()`** uses `@Transactional(propagation = REQUIRES_NEW)` — it runs in its own independent transaction so a logging failure does not roll back the parent business operation.
 - **Transactional Outbox Pattern** — the client and email outbox entries are written in the same DB transaction as the business data. If SQS is down, the outbox entry stays in Postgres and retried automatically. Data is never lost mid-flight.
@@ -212,7 +212,7 @@ The existing setup **comfortably meets 12-hour RTO/RPO for single-AZ or single-s
 - **Cognito OAuth 2.0 + RBAC** — authentication delegated to Cognito. Group membership (`admin`, `agent`) controls access; enforced in every service's authorization layer.
 - **CloudTrail audit logging** — 365-day retention, all API calls logged. Tamper-evident with log file validation.
 - **Trivy CVE scanning in CI** — `client-service-ci.yml` and `cicd.yml` run Trivy on every PR. Build fails on unfixed HIGH/CRITICAL vulnerabilities.
-- **GDPR right-to-erasure** — `gdprDeleteClient()` in `ClientApplicationService` permanently deletes all client PII and triggers downstream cleanup.
+- **GDPR right-to-erasure** — `DELETE /api/v1/clients/{clientId}/gdpr` returns `202 Accepted` and enqueues an erasure job. The orchestrator performs downstream deletion steps with retry/backoff and marks exhausted jobs as `DEAD_LETTER` for monitoring and remediation.
 
 ### Not Implemented / Gaps
 

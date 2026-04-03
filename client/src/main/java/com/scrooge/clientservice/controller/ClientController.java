@@ -3,6 +3,7 @@ package com.scrooge.clientservice.controller;
 import com.scrooge.clientservice.api.ClientResponse;
 import com.scrooge.clientservice.api.ClientWriteRequest;
 import com.scrooge.clientservice.api.DeleteResponse;
+import com.scrooge.clientservice.api.GdprErasureJobResponse;
 import com.scrooge.clientservice.api.IdResponse;
 import com.scrooge.clientservice.api.UpdateVerificationStatusRequest;
 import com.scrooge.clientservice.entity.ClientEntity;
@@ -88,16 +89,24 @@ public class ClientController {
         boolean deleted = applicationService.deleteClient(clientId, actor);
         return new DeleteResponse(deleted);
     }
-
-    /** GDPR Article 17 — cascade delete all client data. ADMIN only. */
+    /** GDPR Article 17 - cascade delete all client data. */
     @DeleteMapping("/{clientId}/gdpr")
-    public ResponseEntity<Void> gdprDeleteClient(
+    public ResponseEntity<GdprErasureJobResponse> gdprDeleteClient(
             @PathVariable Long clientId,
             JwtAuthenticationToken authentication) {
         RequestActor actor = actorFrom(authentication);
         String jwt = rawToken(authentication);
-        applicationService.gdprDeleteClient(clientId, actor, jwt);
-        return ResponseEntity.noContent().build();
+        GdprErasureJobResponse response = applicationService.gdprDeleteClient(clientId, actor, jwt);
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
+    }
+
+    @GetMapping("/{clientId}/gdpr/{erasureRequestId}")
+    public GdprErasureJobResponse gdprDeleteStatus(
+            @PathVariable Long clientId,
+            @PathVariable String erasureRequestId,
+            JwtAuthenticationToken authentication) {
+        RequestActor actor = actorFrom(authentication);
+        return applicationService.getGdprDeleteStatus(clientId, erasureRequestId, actor);
     }
 
     /** GDPR Article 20 — export all client data as ZIP. AGENT only (own clients). */

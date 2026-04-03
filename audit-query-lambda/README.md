@@ -2,8 +2,9 @@
 
 This folder contains the audit-log read API used by the frontend dashboards:
 
-- `GET /api/logs/recent?limit=20`
-- `GET /api/clients/{clientId}/activity?limit=50`
+- `GET /api/v1/logs/recent?limit=20`
+- `GET /api/v1/clients/{clientId}/activity?limit=50`
+- `DELETE /api/v1/logs/client/{clientId}` (GDPR audit-log erasure)
 
 For local development we run the Lambda handler via a tiny HTTP wrapper (`local_server.py`) on `http://localhost:9000`.
 
@@ -34,6 +35,18 @@ Audit-query local server listens on `http://localhost:9000`.
 cd "frontend"
 npm install
 npm run dev
+```
+
+### Run tests (PowerShell)
+
+```powershell
+cd "audit-query-lambda"
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+deactivate
 ```
 
 ### Critical prerequisite (AGENT flow)

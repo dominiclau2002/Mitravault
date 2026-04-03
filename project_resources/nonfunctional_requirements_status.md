@@ -8,7 +8,7 @@
 
 ### Already Implemented
 
-- **`@Transactional` on all client service DB operations** — `ClientApplicationService.createClient()`, `updateClient()`, `deleteClient()`, `gdprDeleteClient()` etc. are all marked `@Transactional`. If any step within the method throws an exception, Spring automatically rolls back the entire database transaction. The change either fully commits or fully reverts.
+- **`@Transactional` on client write operations** — `ClientApplicationService.createClient()`, `updateClient()`, and `deleteClient()` use transactional DB boundaries for local consistency. GDPR erasure now uses an asynchronous orchestrator with persisted job state and retries instead of a single synchronous transaction.
 - **`ClientReassignmentService.reassign()`** is `@Transactional` with the explicit comment: *"ensures that if any db operations fail, then the whole function fails collectively — enforce atomicity"*.
 - **`LogService.log()`** uses `@Transactional(propagation = REQUIRES_NEW)` — it runs in its own independent transaction so a logging failure does not roll back the parent business operation.
 - **Transactional Outbox Pattern** — the client and email outbox entries are written in the same DB transaction as the business data. If SQS is down, the outbox entry stays in Postgres and retried automatically. Data is never lost mid-flight.

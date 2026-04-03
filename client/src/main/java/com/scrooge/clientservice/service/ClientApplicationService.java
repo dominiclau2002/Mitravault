@@ -1,6 +1,6 @@
 package com.scrooge.clientservice.service;
 
-import com.scrooge.clientservice.config.GdprProperties;
+import com.scrooge.clientservice.api.GdprErasureJobResponse;
 import com.scrooge.clientservice.entity.LogCrudType;
 import com.scrooge.clientservice.entity.ClientEntity;
 import com.scrooge.clientservice.entity.VerificationStatus;
@@ -67,8 +67,7 @@ public class ClientApplicationService {
     private final ClientListCache clientListCache;
     private final EmailOutboxService emailOutboxService;
     private final GdprService gdprService;
-    private final EmailNotificationPublisher emailNotificationPublisher;
-    private final GdprProperties gdprProperties;
+    private final GdprErasureOrchestrator gdprErasureOrchestrator;
 
 
     @Transactional
@@ -251,37 +250,25 @@ public class ClientApplicationService {
      * Restricted to AGENT role (own clients only).
      */
     @Transactional
-    public void gdprDeleteClient(Long clientId, RequestActor actor, String jwtToken) {
+    public GdprErasureJobResponse gdprDeleteClient(Long clientId, RequestActor actor, String jwtToken) {
         if (clientId == null) {
             throw new ValidationException("clientId is required");
         }
-    String agentId = requireAgent(actor);
-        ClientEntity client = loadOwnedClientFromDb(clientId, agentId);
-        try {
-            gdprService.deleteAllClientData(clientId, jwtToken);
-        } catch (Exception e) {
-            log.error("GDPR cascade delete partially failed for clientId={}: {}", clientId, e.getMessage(), e);
-            String alertEmail = gdprProperties.getAlertEmail();
-            if (alertEmail != null && !alertEmail.isBlank()) {
-                String subject = "GDPR Delete Partial Failure — clientId=" + clientId;
-                String body = "GDPR cascade delete for clientId=" + clientId + " failed mid-way.\n\n" +
-                        "Error: " + e.getMessage() + "\n\n" +
-                        "The client record has been deleted from Postgres. " +
-                        "Please manually verify and clean up any remaining data " +
-                        "(accounts, transactions, audit logs) for this client.";
-                for (String recipient : alertEmail.split(",")) {
-                    String trimmed = recipient.trim();
-                    if (!trimmed.isBlank()) {
-                        emailNotificationPublisher.publish(trimmed, subject, body);
-                    }
-                }
-            }
+        String agentId = requireAgent(actor);
+        loadOwnedClientFromDb(clientId, agentId);
+        return gdprErasureOrchestrator.enqueue(clientId, agentId, jwtToken);
+    }
+
+    @Transactional(readOnly = true)
+    public GdprErasureJobResponse getGdprDeleteStatus(Long clientId, String erasureRequestId, RequestActor actor) {
+        if (clientId == null) {
+            throw new ValidationException("clientId is required");
         }
-        clientRepository.deleteAssignmentHistoryByClientId(clientId);
-        clientRepository.delete(client);
-        clientReadCache.evictOwnedClient(agentId, clientId);
-        clientListCache.removeClient(agentId, clientId);
-        logService.log(LogCrudType.DELETE, List.of(), actor.subject(), effectiveAdminId(actor), clientId);
+        if (erasureRequestId == null || erasureRequestId.isBlank()) {
+            throw new ValidationException("erasureRequestId is required");
+        }
+        String agentId = requireAgent(actor);
+        return gdprErasureOrchestrator.getStatus(clientId, agentId, erasureRequestId);
     }
 
     /**

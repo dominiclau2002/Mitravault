@@ -71,6 +71,14 @@ EMAIL_OUTBOX_BACKOFF_MAX_MS=60000
 EMAIL_OUTBOX_BACKOFF_JITTER_RATIO=0.2
 EMAIL_FROM_ADDRESS=noreply@scroogebank.com
 
+# GDPR erasure orchestration tuning
+GDPR_ERASURE_BATCH_SIZE=100
+GDPR_ERASURE_INTERVAL_MS=1000
+GDPR_ERASURE_MAX_RETRIES=8
+GDPR_ERASURE_BACKOFF_BASE_MS=500
+GDPR_ERASURE_BACKOFF_MAX_MS=60000
+GDPR_ERASURE_BACKOFF_JITTER_RATIO=0.2
+
 # Redis cache
 CACHE_TYPE=redis
 REDIS_HOST=localhost
@@ -84,8 +92,7 @@ CLIENT_CACHE_TTL=300s
 # GDPR downstream endpoints
 ACCOUNT_SERVICE_URL=http://localhost:8082
 TRANSACTION_SERVICE_URL=http://localhost:7001
-DYNAMODB_TABLE_LOGS=
-DYNAMODB_ENDPOINT=http://localhost:4566
+AUDIT_SERVICE_URL=http://localhost:9000
 ```
 
 ## Start local dependencies and app
@@ -178,10 +185,18 @@ curl http://localhost:8080/api/v1/monitoring/inbox -H "Authorization: Bearer $SE
 ```
 
 Expected fields:
-- `deadLetterCount`
-- `oldestDeadLetterAgeMinutes`
-- `failedDueCount`
+- `reassignmentDeadLetterCount`
+- `gdprDeadLetterCount`
+- `totalDeadLetterCount`
+- `oldestReassignmentDeadLetterAgeMinutes`
+- `reassignmentFailedDueCount`
 - `observedAt`
+
+Optional DB visibility for GDPR erasure jobs:
+
+```powershell
+docker compose exec postgres psql -U postgres -d scrooge_bank -c "SELECT erasure_request_id, client_id, status, accounts_status, transactions_status, audit_logs_status, client_status, attempt_count, dead_lettered, next_attempt_at, updated_at FROM gdpr_erasure_job ORDER BY updated_at DESC LIMIT 20;"
+```
 
 ## Validate email pipeline locally
 
@@ -263,10 +278,7 @@ Flyway runs on startup; deployment DB user must have required DDL/DML permission
 Set:
 - `ACCOUNT_SERVICE_URL`
 - `TRANSACTION_SERVICE_URL`
-- optional DynamoDB cleanup settings:
-  - `DYNAMODB_TABLE_LOGS`
-  - `DYNAMODB_ENDPOINT` (usually empty in AWS)
-  - `AWS_REGION`
+- `AUDIT_SERVICE_URL` (audit-query endpoint exposing `DELETE /api/v1/logs/client/{clientId}`)
 
 ## F) Post-deploy verification checklist
 
@@ -276,7 +288,7 @@ Set:
 4. `/api/v1/monitoring/inbox` returns valid metrics with service token.
 5. Log outbox publishes to logs queue and handles retries correctly.
 6. Email outbox delivers and tracks retries/dead-lettered rows.
-7. Reassignment inbox processes events and surfaces dead letters in metrics.
+7. Reassignment inbox and GDPR erasure jobs surface dead letters in metrics.
 
 ## G) Metrics checker Lambda authentication
 
@@ -285,5 +297,5 @@ Use machine credentials (`client_credentials`) to fetch token and call:
 
 Recommended alarms:
 - non-2xx from metrics endpoint
-- sustained `deadLetterCount > 0`
-- increasing `failedDueCount`
+- sustained `totalDeadLetterCount > 0`
+- increasing `reassignmentFailedDueCount`

@@ -11,7 +11,8 @@ REST-based Spring Boot microservice for Scrooge Global Bank client profile manag
 - Enqueues client lifecycle emails via transactional outbox
 - Exposes inbox monitoring metrics
 - Supports GDPR workflows:
-  - Article 17 delete: `DELETE /api/v1/clients/{clientId}/gdpr`
+  - Article 17 delete (async enqueue): `DELETE /api/v1/clients/{clientId}/gdpr`
+  - Article 17 status: `GET /api/v1/clients/{clientId}/gdpr/{erasureRequestId}`
   - Article 20 export: `GET /api/v1/clients/{clientId}/export`
 
 ## Access model (current implementation)
@@ -41,9 +42,10 @@ REST-based Spring Boot microservice for Scrooge Global Bank client profile manag
 | `PUT` | `/api/v1/clients/{clientId}` | Same service path as PATCH (partial merge) |
 | `PATCH` | `/api/v1/clients/{clientId}/verify` | Verification state transition |
 | `DELETE` | `/api/v1/clients/{clientId}` | Delete client (AGENT owner-only) |
-| `DELETE` | `/api/v1/clients/{clientId}/gdpr` | GDPR Article 17 cascade delete |
+| `DELETE` | `/api/v1/clients/{clientId}/gdpr` | GDPR Article 17 erasure job enqueue (`202 Accepted`) |
+| `GET` | `/api/v1/clients/{clientId}/gdpr/{erasureRequestId}` | GDPR erasure job status |
 | `GET` | `/api/v1/clients/{clientId}/export` | GDPR Article 20 ZIP export |
-| `GET` | `/api/v1/monitoring/inbox` | Reassignment inbox metrics |
+| `GET` | `/api/v1/monitoring/inbox` | Reassignment + GDPR dead-letter metrics |
 | `POST` | `/api/v1/monitoring/test-email` | Admin test email enqueue |
 
 Verification lifecycle:
@@ -82,6 +84,7 @@ Flyway-managed local schema includes:
 - `email_outbox`
 - `client_agent_assignment_history`
 - `client_reassignment_inbox`
+- `gdpr_erasure_job`
 - `flyway_schema_history`
 
 ## Documentation

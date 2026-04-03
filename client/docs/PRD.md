@@ -26,6 +26,7 @@ Local tables:
 - `email_outbox`
 - `client_agent_assignment_history`
 - `client_reassignment_inbox`
+- `gdpr_erasure_job`
 
 External interactions are API- or queue-based:
 - User Service -> reassignment SQS events
@@ -125,6 +126,7 @@ Implemented endpoints:
 - `PATCH /api/v1/clients/{clientId}/verify`
 - `DELETE /api/v1/clients/{clientId}`
 - `DELETE /api/v1/clients/{clientId}/gdpr`
+- `GET /api/v1/clients/{clientId}/gdpr/{erasureRequestId}`
 - `GET /api/v1/clients/{clientId}/export`
 
 ### 4.4 Disabled-agent reassignment workflow
@@ -153,10 +155,13 @@ Retry/dead-letter:
 
 ### 4.5 GDPR workflows
 
-Article 17 endpoint (`DELETE /clients/{id}/gdpr`):
-- invokes account and transaction delete APIs
-- deletes audit logs in DynamoDB when configured
-- removes local assignment history and client row
+Article 17 endpoint (`DELETE /api/v1/clients/{id}/gdpr`):
+- enqueues an asynchronous erasure job (`202 Accepted`) and returns `erasureRequestId`
+- erasure processor executes account delete, transaction delete, audit-log delete via audit-query API, and local row delete steps
+- failed jobs are retried with backoff/jitter and transition to `DEAD_LETTER` after retry exhaustion
+
+Article 17 status endpoint (`GET /api/v1/clients/{id}/gdpr/{erasureRequestId}`):
+- returns current erasure job status and per-step completion/failure state
 
 Article 20 endpoint (`GET /clients/{id}/export`):
 - returns ZIP containing:
@@ -221,6 +226,13 @@ One open row per client (`end_at IS NULL`).
 
 `email_outbox` stores delivery intents with retry scheduling and `dead_lettered` marker on exhaustion.
 
+### 5.6 GDPR erasure jobs
+
+`gdpr_erasure_job` tracks asynchronous Article 17 orchestration:
+- `status` in `PENDING|IN_PROGRESS|FAILED|DEAD_LETTER|COMPLETED`
+- per-step statuses: `accounts_status`, `transactions_status`, `audit_logs_status`, `client_status`
+- retry metadata: `attempt_count`, `next_attempt_at`, `last_error`, `dead_lettered`
+
 ## 6. Non-Functional Requirements
 
 ### 6.1 Security
@@ -232,6 +244,7 @@ One open row per client (`end_at IS NULL`).
 ### 6.2 Reliability
 
 - transactional outbox for logs and emails
+- asynchronous GDPR erasure orchestration with persisted retry/dead-letter state
 - retry with exponential backoff + jitter
 - DLQ/dead-letter handling paths for failure exhaustion
 
@@ -267,5 +280,5 @@ One open row per client (`end_at IS NULL`).
 - Assignment history rows are written for ownership changes.
 - Log events are persisted via transactional outbox and published asynchronously.
 - Email notifications are persisted via transactional outbox and delivered asynchronously.
-- GDPR delete/export endpoints perform implemented cascade and export behaviors.
-- Inbox metrics endpoint reports dead-letter and due-failed snapshot values.
+- GDPR delete/export endpoints perform implemented erasure orchestration and export behaviors.
+- Inbox metrics endpoint reports reassignment dead-letter, GDPR dead-letter, total dead-letter, and due-failed snapshot values.

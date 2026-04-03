@@ -7,7 +7,7 @@ This document captures implementation-level decisions that are active in the cur
 ### DEC-001: Client service owns only client-domain relational data
 - Date: 2026-02-19
 - Status: active
-- Decision: This service owns the `client` schema and related local operational tables (`log_outbox`, `email_outbox`, `client_agent_assignment_history`, `client_reassignment_inbox`).
+- Decision: This service owns the `client` schema and related local operational tables (`log_outbox`, `email_outbox`, `client_agent_assignment_history`, `client_reassignment_inbox`, `gdpr_erasure_job`).
 - Implication:
   - No direct reads/writes to User Service, Account Service, or Transaction Service databases.
 
@@ -112,10 +112,10 @@ This document captures implementation-level decisions that are active in the cur
 - Date: 2026-04-02
 - Status: active
 - Decision:
-  - `DELETE /api/v1/clients/{clientId}/gdpr` executes Article 17 cascade deletes.
+  - `DELETE /api/v1/clients/{clientId}/gdpr` is the Article 17 erasure entry point.
   - `GET /api/v1/clients/{clientId}/export` produces Article 20 ZIP export.
 - Implication:
-  - Service integrates with account/transaction APIs and optional DynamoDB log cleanup.
+  - Service owns GDPR workflows and integrates with account/transaction APIs plus audit-query API for log cleanup.
 
 ### DEC-021: Inbox metrics endpoint is auth-required and role-agnostic
 - Date: 2026-04-02
@@ -130,6 +130,18 @@ This document captures implementation-level decisions that are active in the cur
 - Decision: `POST /api/v1/monitoring/test-email` enqueues a test email through the full outbox/email transport path.
 - Implication:
   - Endpoint is restricted to `ADMIN` role.
+
+### DEC-023: Article 17 delete is asynchronous with persisted retry/dead-letter state
+- Date: 2026-04-04
+- Status: active
+- Supersedes: DEC-020 implementation detail that implied synchronous cascade execution in request path
+- Decision:
+  - `DELETE /api/v1/clients/{clientId}/gdpr` enqueues erasure work and returns `202 Accepted`.
+  - `GET /api/v1/clients/{clientId}/gdpr/{erasureRequestId}` exposes auditable erasure status.
+  - Erasure execution is orchestrated via `gdpr_erasure_job` with retry/backoff and `DEAD_LETTER` terminal state.
+- Implication:
+  - Partial progress is persisted per step and can resume idempotently.
+  - Monitoring must include GDPR dead-letter visibility alongside reassignment inbox metrics.
 
 ## PRD alignment notes
 

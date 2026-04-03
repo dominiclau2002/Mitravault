@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.scrooge.clientservice.controller.ClientController;
 import com.scrooge.clientservice.controller.RestExceptionHandler;
+import com.scrooge.clientservice.api.GdprErasureJobResponse;
 import com.scrooge.clientservice.entity.ClientEntity;
 import com.scrooge.clientservice.entity.VerificationStatus;
 import com.scrooge.clientservice.fault.ForbiddenException;
@@ -115,6 +116,30 @@ class HttpSecurityAndExceptionMappingTest {
         mockMvc.perform(get("/api/v1/clients/1")
                         .header("Authorization", "Bearer agent-token"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void gdprDeleteEnqueueReturnsAccepted() throws Exception {
+        when(jwtDecoder.decode("agent-token")).thenReturn(agentJwt());
+        when(service.gdprDeleteClient(eq(1L), any(), any()))
+                .thenReturn(new GdprErasureJobResponse(
+                        "req-1",
+                        1L,
+                        "PENDING",
+                        "PENDING",
+                        "PENDING",
+                        "PENDING",
+                        "PENDING",
+                        0,
+                        null,
+                        false,
+                        "2026-04-03T10:00:00Z",
+                        "2026-04-03T10:00:00Z",
+                        null));
+
+        mockMvc.perform(delete("/api/v1/clients/1/gdpr")
+                        .header("Authorization", "Bearer agent-token"))
+                .andExpect(status().isAccepted());
     }
 
     @Test

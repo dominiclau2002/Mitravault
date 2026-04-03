@@ -137,17 +137,21 @@ To obtain a token, authenticate through the Cognito provider or use the Cognito 
 
 | Method | Endpoint | Description | Auth Required |
 |--------|----------|-------------|---------------|
-| `POST` | `/api/accounts` | Create a new account | Yes |
-| `DELETE` | `/api/accounts/{accountID}` | Delete an account by ID | Yes |
-| `GET` | `/api/accounts/{clientID}` | Get accounts by client ID | Yes |
-| `GET` | `/api/accounts` | Get all accounts | Yes |
+| `POST` | `/api/v1/accounts` | Create a new account | Yes |
+| `DELETE` | `/api/v1/accounts/{accountID}` | Delete an account by ID | Yes |
+| `GET` | `/api/v1/accounts/{clientID}` | Get accounts by client ID | Yes |
+| `DELETE` | `/api/v1/accounts/client/{clientID}` | GDPR helper: delete all accounts for a client | Yes |
+| `GET` | `/api/v1/accounts` | Get all accounts | Yes |
+
+GDPR helper endpoint notes:
+- Returns `200 OK` with JSON payload containing `deleted` count and `clientID`.
 
 ### Request/Response Examples
 
 #### Create Account
 **Request:**
 ```http
-POST /api/accounts
+POST /api/v1/accounts
 Authorization: Bearer <token>
 Content-Type: application/json
 
@@ -177,7 +181,7 @@ Content-Type: application/json
 #### Get Accounts by Client ID
 **Request:**
 ```http
-GET /api/accounts/CLT-20483
+GET /api/v1/accounts/CLT-20483
 Authorization: Bearer <token>
 ```
 
@@ -279,16 +283,19 @@ The project uses JUnit 5 for testing with Spring Boot Test framework.
   - Test component interactions using Testcontainers
 
 ### Running Tests
-1. first set up cognito-simulator
-    '''
-        npm ci # Install dependencies first
-        npm start & # Run in the background
-    '''
-2. set up dynamodb-local
-    '''
-        docker compose -f docker-compose.test.yml up --build -d
-    '''
-3.  run tests
+1. Start the Cognito simulator (from repo root):
+```bash
+cd cognito-simulator
+npm ci
+npm start
+```
+
+2. Start account-service test dependencies (from `account_service`):
+```bash
+docker compose -f docker-compose.test.yml up --build -d
+```
+
+3. Run tests (from `account_service`):
 ```bash
 # Run all tests
 ./gradlew test
@@ -298,6 +305,11 @@ The project uses JUnit 5 for testing with Spring Boot Test framework.
 
 # Run integration tests only
 ./gradlew test --tests "com.example.account.integration.*"
+```
+
+4. Tear down test dependencies after tests:
+```bash
+docker compose -f docker-compose.test.yml down -v
 ```
 
 ### Test Configuration

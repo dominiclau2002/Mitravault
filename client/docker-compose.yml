@@ -94,3 +94,4 @@ services:
       REDIS_SSL: ${REDIS_SSL:-false}
       ACCOUNT_SERVICE_URL: http://host.docker.internal:8082
       TRANSACTION_SERVICE_URL: http://host.docker.internal:7001
+      AUDIT_SERVICE_URL: http://host.docker.internal:9000

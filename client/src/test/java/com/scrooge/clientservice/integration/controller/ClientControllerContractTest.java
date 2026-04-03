@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.scrooge.clientservice.api.ClientResponse;
 import com.scrooge.clientservice.api.ClientWriteRequest;
 import com.scrooge.clientservice.api.DeleteResponse;
+import com.scrooge.clientservice.api.GdprErasureJobResponse;
 import com.scrooge.clientservice.api.IdResponse;
 import com.scrooge.clientservice.api.UpdateVerificationStatusRequest;
 import com.scrooge.clientservice.entity.ClientEntity;
@@ -162,6 +163,21 @@ class ClientControllerContractTest {
         ClientResponse response = controller.updateVerificationStatus(10L, request, auth);
         assertEquals(10L, response.getClientId());
         assertEquals(VerificationStatus.VERIFIED, response.getVerificationStatus());
+    }
+
+    @Test
+    void gdprDeleteClientReturnsAcceptedWithJobPayload() {
+        ClientController controller = new ClientController(service);
+        JwtAuthenticationToken auth = agentAuth();
+        GdprErasureJobResponse queued = new GdprErasureJobResponse(
+                "req-1", 10L, "PENDING", "PENDING", "PENDING", "PENDING", "PENDING",
+                0, null, false, "2026-04-03T10:00:00Z", "2026-04-03T10:00:00Z", null);
+        when(service.gdprDeleteClient(eq(10L), any(), any())).thenReturn(queued);
+
+        var response = controller.gdprDeleteClient(10L, auth);
+
+        assertEquals(HttpStatus.ACCEPTED, response.getStatusCode());
+        assertEquals("req-1", response.getBody().erasureRequestId());
     }
 
     @Test

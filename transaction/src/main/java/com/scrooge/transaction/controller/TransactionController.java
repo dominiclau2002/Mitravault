@@ -177,9 +177,10 @@ public class TransactionController {
     @DeleteMapping("/client/{clientId}")
     public ResponseEntity<Void> deleteTransactionsByClientId(
             @Parameter(description = "Bank client ID", required = true)
-            @PathVariable String clientId) {
-        log.info("DELETE /api/v1/transactions/client/{}", clientId);
-        transactionService.deleteAllByClientId(clientId);
+            @PathVariable String clientId,
+            @RequestHeader(value = "X-Erasure-Request-Id", required = false) String erasureRequestId) {
+        log.info("DELETE /api/v1/transactions/client/{} erasureRequestId={}", clientId, erasureRequestId);
+        transactionService.deleteAllByClientId(clientId, erasureRequestId);
         return ResponseEntity.noContent().build();
     }
 

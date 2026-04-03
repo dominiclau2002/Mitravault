@@ -10,8 +10,6 @@ import org.springframework.stereotype.Component;
 public class GdprProperties {
     private String accountServiceUrl;
     private String transactionServiceUrl;
-    private String dynamodbLogsTable;
-    private String dynamodbRegion = "ap-southeast-1";
-    private String dynamodbEndpoint;
+    private String auditServiceUrl;
     private String alertEmail;
 }

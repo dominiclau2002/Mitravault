@@ -15,8 +15,11 @@ Client requests deletion of all their data.
 **Implementation:**
 
 ```
-DELETE /api/clients/{id}?reason=gdpr-request
-→ Cascades to delete everything related across all stores
+DELETE /api/v1/clients/{id}/gdpr
+→ Returns 202 + erasureRequestId (async orchestration with retry/dead-letter)
+
+GET /api/v1/clients/{id}/gdpr/{erasureRequestId}
+→ Returns current erasure status and per-step progress
 ```
 
 ---
@@ -34,7 +37,7 @@ Client requests an export of all their data.
 **Implementation:**
 
 ```
-GET /api/clients/{id}/export
+GET /api/v1/clients/{id}/export
 → Returns ZIP: profile.json + transactions.csv + accounts.json
 ```
 
@@ -53,7 +56,7 @@ Client withdraws consent for marketing emails.
 **Implementation:**
 
 ```
-PATCH /api/clients/{id}/consent
+PATCH /api/v1/clients/{id}/consent
 Body: { "marketing": false }
 ```
 

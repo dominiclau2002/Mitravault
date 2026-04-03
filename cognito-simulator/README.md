@@ -69,5 +69,6 @@ curl -X POST "http://localhost:9999/oauth2/token" \
 | `TOKEN_TTL_SEC` | `3600` | Token TTL in seconds |
 | `CLIENT_CREDENTIALS_CLIENT_ID` | `metrics-checker-local` | Default OAuth client id |
 | `CLIENT_CREDENTIALS_CLIENT_SECRET` | `metrics-checker-local-secret` | Default OAuth client secret |
+| `CLIENT_CREDENTIALS_SECRET` | _(optional legacy alias)_ | Backward-compatible alias for `CLIENT_CREDENTIALS_CLIENT_SECRET` |
 | `CLIENT_CREDENTIALS_SCOPE` | `monitoring.inbox.read` | Default scope if request omits one |
 | `CLIENT_CREDENTIALS_MAP_JSON` | empty | Optional JSON map of extra clients (`{"id":"secret"}`) |

@@ -82,6 +82,7 @@ This document describes tests grouped by folder.
 | `endpointWithMissingSubjectClaimReturnsUnauthorized`   | Token missing `sub` is rejected as unauthorized.                        |
 | `forbiddenFromServiceIsMappedTo403`                    | `ForbiddenException` from service maps to HTTP `403`.                   |
 | `notFoundFromServiceIsMappedTo404`                     | `NotFoundException` from service maps to HTTP `404`.                    |
+| `gdprDeleteEnqueueReturnsAccepted`                     | GDPR delete endpoint enqueues an erasure job and responds with HTTP `202`. |
 | `validTokenCanAccessProtectedEndpoint`                 | Valid token can access protected endpoint (`200`).                      |
 | `validTokenCanAccessOwnedListEndpoint`                 | Valid token can access owner-scoped list endpoint (`200`).              |
 | `listForbiddenFromServiceIsMappedTo403`                | `ForbiddenException` from service maps to HTTP `403` for list endpoint. |
@@ -104,7 +105,7 @@ This document describes tests grouped by folder.
 | Test                                             | Description                                                                           |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------- |
 | `monitoringEndpointWithoutTokenIsUnauthorized`   | Inbox metrics endpoint rejects unauthenticated requests with `401`.                   |
-| `monitoringEndpointWithValidTokenReturnsMetrics` | Inbox metrics endpoint accepts valid bearer token and returns expected metric fields. |
+| `monitoringEndpointWithValidTokenReturnsMetrics` | Inbox metrics endpoint accepts valid bearer token and returns reassignment, GDPR, and total dead-letter metric fields with explicit reassignment-prefixed names. |
 
 ### `integration/service`
 
@@ -210,9 +211,20 @@ This document describes tests grouped by folder.
 | `getClientsWithNullActorIsForbidden`                            | Null actor context is rejected for owner-scoped list reads.                                                                              |
 | `updateVerificationStatusEvictsCacheOnSuccess`                  | Verification status update evicts owned-client cache, upserts agent-list cache, and enqueues status email to client.                     |
 | `deleteClientEvictsCache`                                       | Delete operation evicts owned-client cache, removes from agent-list cache, and enqueues client notification email.                        |
+| `gdprDeleteClientEnqueuesErasureJob`                            | GDPR delete request verifies ownership and enqueues an async erasure job via orchestrator.                                                |
 | `deleteClientSkipsEmailWhenClientEmailMissing`                  | Delete operation succeeds and calls email enqueue path with null recipient (enqueue service no-ops safely).                              |
 | `updateClientLogsInteractionEvenWhenNoFieldsChange`             | Update interaction is logged even when payload causes no state change; no email outbox row is enqueued when there are no changed fields. |
 | `updateClientMasksPiiInLoggedChanges`                           | Update logs include changed fields with field-aware masking for PII values.                                                              |
+
+### [`GdprErasureOrchestratorTest`](java/com/scrooge/clientservice/unit/service/GdprErasureOrchestratorTest.java)
+
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/GdprErasureOrchestratorTest.java`](java/com/scrooge/clientservice/unit/service/GdprErasureOrchestratorTest.java)
+- **Purpose:** Validates GDPR erasure enqueue idempotency and dead-letter transition when retry budget is exhausted.
+
+| Test                                                   | Description                                                                                   |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `enqueueReturnsExistingActiveJob`                      | Reuses the latest active erasure job for the same client/agent instead of creating duplicates. |
+| `processDueJobsMarksDeadLetterAfterRetryExhaustion`   | Marks a due erasure job as `DEAD_LETTER` when a retryable step fails at max retry threshold. |
 
 ### [`ClientApplicationServiceNameDobValidationTest`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceNameDobValidationTest.java)
 
@@ -464,7 +476,7 @@ This document describes tests grouped by folder.
 
 | Test                                                        | Description                                                                                    |
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `snapshotComputesDeadLetterCountOldestAgeAndFailedDueCount` | Computes dead-letter total, oldest age in minutes, and due-failed count from repository state. |
+| `snapshotComputesReassignmentAndGdprDeadLetterCounts` | Computes reassignment dead-letter count, GDPR dead-letter count, total dead-letter count, oldest reassignment dead-letter age in minutes, and reassignment due-failed count from repository state. |
 | `snapshotReturnsZeroAgeWhenNoDeadLetterRowsExist`           | Returns zero oldest age when there are no dead-letter rows.                                    |
 
 ### [`OwnershipGuardTest`](java/com/scrooge/clientservice/unit/service/OwnershipGuardTest.java)

@@ -5,6 +5,7 @@ ALB-facing Lambda that exposes read APIs for the audit log stored in DynamoDB.
 Endpoints:
   GET /api/v1/logs/recent?limit=20
   GET /api/v1/clients/{clientId}/activity?limit=50
+  DELETE /api/v1/logs/client/{clientId}
 
 Auth:
   - Requires Authorization: Bearer <Cognito access token>
@@ -447,21 +448,81 @@ def _handle_client_activity(event: dict[str, Any]) -> dict[str, Any]:
     return _json(200, {"items": items, "total": len(items)})
 
 
+def _handle_delete_client_logs(event: dict[str, Any]) -> dict[str, Any]:
+    from boto3.dynamodb.conditions import Key
+
+    token = _get_bearer_token(event)
+    claims = _decode_and_verify_access_token(token)
+    role = _role_from_claims(claims)
+    agent_id = claims.get("sub", "")
+
+    path = (event.get("path") or "").strip()
+    parts = [p for p in path.split("/") if p]
+    try:
+        client_id = parts[4]  # ["api","v1","logs","client","{id}"]
+    except Exception:
+        return _json(400, {"message": "Invalid client log-delete path"})
+
+    if role != "AGENT":
+        return _json(403, {"message": "Role not permitted"})
+
+    visible = set(_resolve_agent_client_ids(agent_id, token))
+    if str(client_id) not in visible:
+        return _json(403, {"message": "Forbidden"})
+
+    table = _ddb()
+    deleted = 0
+    last_evaluated_key: Optional[dict[str, Any]] = None
+    while True:
+        query_kwargs: dict[str, Any] = {
+            "IndexName": "ClientIndex",
+            "KeyConditionExpression": Key("client_id").eq(str(client_id)),
+            "ProjectionExpression": "log_id, #dt",
+            "ExpressionAttributeNames": {"#dt": "datetime"},
+        }
+        if last_evaluated_key:
+            query_kwargs["ExclusiveStartKey"] = last_evaluated_key
+        response = table.query(**query_kwargs)
+        items = response.get("Items") or []
+        for item in items:
+            table.delete_item(Key={"log_id": item["log_id"], "datetime": item["datetime"]})
+            deleted += 1
+        last_evaluated_key = response.get("LastEvaluatedKey")
+        if not last_evaluated_key:
+            break
+
+    erasure_request_id = (
+        (event.get("headers") or {}).get("X-Erasure-Request-Id")
+        or (event.get("headers") or {}).get("x-erasure-request-id")
+    )
+    return _json(
+        200,
+        {
+            "clientId": str(client_id),
+            "deleted": deleted,
+            "erasureRequestId": erasure_request_id,
+        },
+    )
+
+
 def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     try:
         path = (event.get("path") or "").strip()
         method = (event.get("httpMethod") or "GET").upper()
 
-        if method != "GET":
-            return _json(405, {"message": "Method not allowed"})
+        if method == "GET":
+            if path in ("/api/v1/logs/recent", "/api/v1/logs/recent/"):
+                return _handle_recent(event)
+            if path.endswith("/activity") and path.startswith("/api/v1/clients/"):
+                return _handle_client_activity(event)
+            return _json(404, {"message": "Not found"})
 
-        if path in ("/api/v1/logs/recent", "/api/v1/logs/recent/"):
-            return _handle_recent(event)
+        if method == "DELETE":
+            if path.startswith("/api/v1/logs/client/"):
+                return _handle_delete_client_logs(event)
+            return _json(404, {"message": "Not found"})
 
-        if path.endswith("/activity") and path.startswith("/api/v1/clients/"):
-            return _handle_client_activity(event)
-
-        return _json(404, {"message": "Not found"})
+        return _json(405, {"message": "Method not allowed"})
 
     except PermissionError as exc:
         return _json(401, {"message": str(exc) or "Unauthorized"})

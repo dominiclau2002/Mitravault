@@ -105,7 +105,12 @@ client-service:
   gdpr:
     account-service-url: ${ACCOUNT_SERVICE_URL:http://localhost:8082}
     transaction-service-url: ${TRANSACTION_SERVICE_URL:http://localhost:7001}
-    dynamodb-logs-table: ${DYNAMODB_TABLE_LOGS:}
-    dynamodb-region: ${AWS_REGION:ap-southeast-1}
-    dynamodb-endpoint: ${DYNAMODB_ENDPOINT:}
+    audit-service-url: ${AUDIT_SERVICE_URL:http://localhost:9000}
     alert-email: ${GDPR_ALERT_EMAIL:}
+    erasure:
+      batch-size: ${GDPR_ERASURE_BATCH_SIZE:25}
+      interval-ms: ${GDPR_ERASURE_INTERVAL_MS:1000}
+      max-retries: ${GDPR_ERASURE_MAX_RETRIES:8}
+      backoff-base-ms: ${GDPR_ERASURE_BACKOFF_BASE_MS:500}
+      backoff-max-ms: ${GDPR_ERASURE_BACKOFF_MAX_MS:60000}
+      backoff-jitter-ratio: ${GDPR_ERASURE_BACKOFF_JITTER_RATIO:0.2}

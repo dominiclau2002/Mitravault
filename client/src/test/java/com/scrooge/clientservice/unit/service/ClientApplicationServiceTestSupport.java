@@ -12,7 +12,6 @@ import org.mockito.Mock;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
-import com.scrooge.clientservice.config.GdprProperties;
 import com.scrooge.clientservice.entity.ClientEntity;
 import com.scrooge.clientservice.fault.NotFoundException;
 import com.scrooge.clientservice.repository.ClientRepository;
@@ -20,9 +19,9 @@ import com.scrooge.clientservice.security.RequestActor;
 import com.scrooge.clientservice.security.UserRole;
 import com.scrooge.clientservice.service.ClientApplicationService;
 import com.scrooge.clientservice.service.ClientCommand;
+import com.scrooge.clientservice.service.GdprErasureOrchestrator;
 import com.scrooge.clientservice.service.ClientListCache;
 import com.scrooge.clientservice.service.ClientReadCache;
-import com.scrooge.clientservice.service.EmailNotificationPublisher;
 import com.scrooge.clientservice.service.EmailOutboxService;
 import com.scrooge.clientservice.service.GdprService;
 import com.scrooge.clientservice.service.LogService;
@@ -49,10 +48,7 @@ abstract class ClientApplicationServiceTestSupport {
     protected GdprService gdprService;
 
     @Mock
-    protected EmailNotificationPublisher emailNotificationPublisher;
-
-    @Mock
-    protected GdprProperties gdprProperties;
+    protected GdprErasureOrchestrator gdprErasureOrchestrator;
 
     protected ClientApplicationService service;
 
@@ -66,8 +62,7 @@ abstract class ClientApplicationServiceTestSupport {
                 clientListCache,
                 emailOutboxService,
                 gdprService,
-                emailNotificationPublisher,
-                gdprProperties);
+                gdprErasureOrchestrator);
         lenient().when(clientReadCache.getOwnedClient(anyString(), anyLong())).thenAnswer(invocation -> {
             String agentId = invocation.getArgument(0, String.class);
             Long clientId = invocation.getArgument(1, Long.class);

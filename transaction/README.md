@@ -5,8 +5,8 @@ Spring Boot 3 REST service for transaction storage, fraud review operations, and
 
 Current capabilities:
 - Transaction CRUD APIs backed by DynamoDB
-- Global view API (`/api/transactions/global-view`) for cross-client map flow data
-- Fraud review APIs (`/api/fraud/*`) for pending, flag, and resolve workflows
+- Global view API (`/api/v1/transactions/global-view`) for cross-client map flow data
+- Fraud review APIs (`/api/v1/fraud/*`) for pending, flag, and resolve workflows
 - Lambda handlers for S3 ingestion, SFTP to EventBridge publishing, and fraud scoring
 
 ## Tech Stack
@@ -41,18 +41,23 @@ Base URL (docker-compose local): `http://localhost:7001`
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/transactions?clientId={clientId}` | List transactions for one client |
-| GET | `/api/transactions/agent` | List transactions for authenticated agent (`jwt.sub`) |
-| GET | `/api/transactions/{id}` | Get one transaction by ID |
-| POST | `/api/transactions` | Create a transaction |
-| DELETE | `/api/transactions/{id}` | Delete a transaction |
-| GET | `/api/transactions/global-view` | Global flow view across one or more client IDs |
-| GET | `/api/fraud/pending` | List transactions in `PENDING_REVIEW` (risk desc) |
-| POST | `/api/fraud/{id}/flag` | Test endpoint: mark a transaction `PENDING_REVIEW` |
-| POST | `/api/fraud/{id}/resolve` | Resolve flagged transaction with agent action |
+| GET | `/api/v1/transactions?clientId={clientId}` | List transactions for one client |
+| GET | `/api/v1/transactions/agent` | List transactions for authenticated agent (`jwt.sub`) |
+| GET | `/api/v1/transactions/{id}` | Get one transaction by ID |
+| POST | `/api/v1/transactions` | Create a transaction |
+| DELETE | `/api/v1/transactions/{id}` | Delete a transaction |
+| DELETE | `/api/v1/transactions/client/{clientId}` | GDPR helper: delete all transactions for a client |
+| GET | `/api/v1/transactions/global-view` | Global flow view across one or more client IDs |
+| GET | `/api/v1/fraud/pending` | List transactions in `PENDING_REVIEW` (risk desc) |
+| POST | `/api/v1/fraud/{id}/flag` | Test endpoint: mark a transaction `PENDING_REVIEW` |
+| POST | `/api/v1/fraud/{id}/resolve` | Resolve flagged transaction with agent action |
+
+GDPR helper endpoint notes:
+- Accepts optional `X-Erasure-Request-Id` header for idempotent downstream no-op handling.
+- Returns `204 No Content`.
 
 ### Global View Query Parameters
-`GET /api/transactions/global-view`
+`GET /api/v1/transactions/global-view`
 
 - `clientId` (required, repeatable): one or more client IDs
 - `type` (optional): `D`, `W`, aliases like `DEPOSIT`, `WITHDRAWAL`, `ALL`
@@ -61,7 +66,7 @@ Base URL (docker-compose local): `http://localhost:7001`
 - `limit` (optional): defaults to `500`, max `1500`
 
 ### Agent Transactions Endpoint
-`GET /api/transactions/agent`
+`GET /api/v1/transactions/agent`
 
 - Requires `Authorization: Bearer <jwt>`
 - Uses `jwt.sub` as the agent ID

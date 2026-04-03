@@ -164,9 +164,29 @@ curl -X DELETE "http://localhost:8080/api/v1/clients/1/gdpr" \
 ```
 
 Expected:
-- `204 No Content`
+- `202 Accepted`
+- response includes `erasureRequestId` and current job step statuses
 
-## Step 9: Delete client (standard)
+```json
+{
+  "erasureRequestId": "c0ec23d0-0b2c-43f9-a72d-77d6e97fd63e",
+  "clientId": 1,
+  "status": "PENDING"
+}
+```
+
+## Step 9: GDPR erasure status
+
+```bash
+curl -X GET "http://localhost:8080/api/v1/clients/1/gdpr/<erasureRequestId>" \
+  -H "Authorization: Bearer $AGENT_TOKEN"
+```
+
+Expected:
+- `200 OK`
+- status progresses through `PENDING/IN_PROGRESS` to `COMPLETED` (or `DEAD_LETTER` on retry exhaustion)
+
+## Step 10: Delete client (standard)
 
 Use this only if you did not already run GDPR delete for that `clientId`.
 
@@ -182,7 +202,7 @@ Expected:
 {"deleted": true}
 ```
 
-## Step 10: Monitoring endpoints
+## Step 11: Monitoring endpoints
 
 Inbox metrics:
 
@@ -191,7 +211,7 @@ curl -X GET "http://localhost:8080/api/v1/monitoring/inbox" \
   -H "Authorization: Bearer $SERVICE_TOKEN"
 ```
 
-Expected: `200 OK` with `deadLetterCount`, `oldestDeadLetterAgeMinutes`, `failedDueCount`, `observedAt`.
+Expected: `200 OK` with `reassignmentDeadLetterCount`, `gdprDeadLetterCount`, `totalDeadLetterCount`, `oldestReassignmentDeadLetterAgeMinutes`, `reassignmentFailedDueCount`, `observedAt`.
 
 Admin test-email:
 
@@ -240,6 +260,7 @@ Use `docs/RUNBOOK.md` section `Validate reassignment inbox flow locally`.
 | Verify client | `PATCH http://localhost:8080/api/v1/clients/{clientId}/verify` |
 | Export client (GDPR) | `GET http://localhost:8080/api/v1/clients/{clientId}/export` |
 | GDPR delete | `DELETE http://localhost:8080/api/v1/clients/{clientId}/gdpr` |
+| GDPR delete status | `GET http://localhost:8080/api/v1/clients/{clientId}/gdpr/{erasureRequestId}` |
 | Delete client | `DELETE http://localhost:8080/api/v1/clients/{clientId}` |
 | Inbox metrics | `GET http://localhost:8080/api/v1/monitoring/inbox` |
 | Admin test-email | `POST http://localhost:8080/api/v1/monitoring/test-email` |

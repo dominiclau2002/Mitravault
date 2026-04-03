@@ -136,9 +136,11 @@ def _check_endpoint(url: str, token: str, timeout_seconds: float) -> dict[str, A
                 "url": url,
                 "ok": 200 <= response.status < 300,
                 "status": response.status,
-                "deadLetterCount": data.get("deadLetterCount"),
-                "oldestDeadLetterAgeMinutes": data.get("oldestDeadLetterAgeMinutes"),
-                "failedDueCount": data.get("failedDueCount"),
+                "reassignmentDeadLetterCount": data.get("reassignmentDeadLetterCount"),
+                "gdprDeadLetterCount": data.get("gdprDeadLetterCount"),
+                "totalDeadLetterCount": data.get("totalDeadLetterCount"),
+                "oldestReassignmentDeadLetterAgeMinutes": data.get("oldestReassignmentDeadLetterAgeMinutes"),
+                "reassignmentFailedDueCount": data.get("reassignmentFailedDueCount"),
                 "observedAt": data.get("observedAt"),
             }
     except urllib.error.HTTPError as error:
