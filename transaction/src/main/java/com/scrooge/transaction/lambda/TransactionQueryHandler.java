@@ -62,7 +62,7 @@ public class TransactionQueryHandler
     public ApplicationLoadBalancerResponseEvent handleRequest(
             ApplicationLoadBalancerRequestEvent event, Context context) {
 
-        String path   = event.getPath() != null ? event.getPath() : "";
+        String path   = normalizePath(event.getPath());
         String method = event.getHttpMethod() != null ? event.getHttpMethod().toUpperCase() : "GET";
 
         try {
@@ -88,6 +88,11 @@ public class TransactionQueryHandler
                 if (!id.isBlank()) {
                     return handleGetById(id);
                 }
+            }
+
+            // Only the base collection endpoint accepts clientId query filter.
+            if (!path.equals("/api/v1/transactions")) {
+                return response(404, "{\"error\":\"Not found\"}");
             }
 
             // GET /api/v1/transactions?clientId=...
@@ -514,6 +519,26 @@ public class TransactionQueryHandler
     private String queryParam(ApplicationLoadBalancerRequestEvent event, String key) {
         if (event.getQueryStringParameters() == null) return null;
         return event.getQueryStringParameters().get(key);
+    }
+
+    private String normalizePath(String rawPath) {
+        if (rawPath == null || rawPath.isBlank()) return "/";
+
+        String path = rawPath.trim();
+        int queryStart = path.indexOf('?');
+        if (queryStart >= 0) {
+            path = path.substring(0, queryStart);
+        }
+
+        if (!path.startsWith("/")) {
+            path = "/" + path;
+        }
+
+        while (path.length() > 1 && path.endsWith("/")) {
+            path = path.substring(0, path.length() - 1);
+        }
+
+        return path;
     }
 
     private String header(ApplicationLoadBalancerRequestEvent event, String key) {
