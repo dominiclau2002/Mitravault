@@ -38,8 +38,8 @@ ses_sender_email = "dominic.lau.2023@scis.smu.edu.sg" # Must verify in SES after
 # --- Compute (Phase 7) ---
 ecs_task_cpu            = 512 # 0.25 vCPU (dev); 1024+ for prod
 ecs_task_memory         = 1024 # MiB; must be compatible with cpu
-container_image_account = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-account-service:e584f25b86241917843488e06ca0622a9584646a"
-container_image_client  = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-client-service:083aa3677e3aef5d0967a571e16e796101527e72"
+container_image_account = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-account-service:3da33bf73f5392e2c38aba0d71898fc01a2450d8"
+container_image_client  = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-client-service:3da33bf73f5392e2c38aba0d71898fc01a2450d8"
 health_check_path       = "/actuator/health"
 ecs_log_retention_days  = 30    # Dev: 30 days (cost savings). Prod: set 365 (CKV_AWS_338 compliance baseline)
 alb_deletion_protection = true # Set true for prod
