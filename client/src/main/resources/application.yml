@@ -104,3 +104,4 @@ client-service:
     dynamodb-logs-table: ${DYNAMODB_TABLE_LOGS:}
     dynamodb-region: ${AWS_REGION:ap-southeast-1}
     dynamodb-endpoint: ${DYNAMODB_ENDPOINT:}
+    alert-email: ${GDPR_ALERT_EMAIL:}

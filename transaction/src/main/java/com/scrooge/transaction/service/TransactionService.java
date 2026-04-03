@@ -1,11 +1,14 @@
 package com.scrooge.transaction.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scrooge.transaction.dto.TransactionDto.CreateRequest;
 import com.scrooge.transaction.dto.TransactionDto.Response;
 import com.scrooge.transaction.dto.TransactionGlobalViewDto;
 import com.scrooge.transaction.exception.TransactionNotFoundException;
 import com.scrooge.transaction.model.Transaction;
 import com.scrooge.transaction.model.Transaction.TransactionType;
+import com.scrooge.transaction.outbox.OutboxEntry;
 import com.scrooge.transaction.repository.TransactionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,8 +16,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +33,7 @@ public class TransactionService {
     private final TransactionRepository transactionRepository;
     private final CesiumIonService cesiumIonService;
     private final AgentClientLookupService agentClientLookupService;
+    private final ObjectMapper objectMapper;
 
     private static final int DEFAULT_GLOBAL_LIMIT = 500;
     private static final int MAX_GLOBAL_LIMIT = 1500;
@@ -77,9 +83,42 @@ public class TransactionService {
                 .country(StringUtils.hasText(request.getCountry()) ? request.getCountry() : "SG")
                 .build();
 
-        transactionRepository.save(transaction);
+        transactionRepository.saveWithOutbox(transaction, buildOutboxEntry(transaction));
         log.info("Created transaction id={} for clientId={}", transaction.getTransactionId(), transaction.getClientId());
         return toResponse(transaction);
+    }
+
+    private OutboxEntry buildOutboxEntry(Transaction transaction) {
+        String logId     = UUID.randomUUID().toString();
+        String eventTime = Instant.ofEpochMilli(transaction.getTimestamp())
+                .atOffset(ZoneOffset.UTC)
+                .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+        String agentId   = StringUtils.hasText(transaction.getAgentId())
+                ? transaction.getAgentId() : "system";
+        try {
+            String payload = objectMapper.writeValueAsString(Map.of(
+                    "id",             logId,
+                    "eventTimestamp", eventTime,
+                    "clientId",       transaction.getClientId(),
+                    "crudType",       "CREATE",
+                    "agentId",        agentId,
+                    "entityType",     "TRANSACTION",
+                    "changes",        List.of()
+            ));
+            return OutboxEntry.builder()
+                    .outboxId(logId)
+                    .createdAt(String.valueOf(transaction.getTimestamp()))
+                    .transactionId(transaction.getTransactionId())
+                    .clientId(transaction.getClientId())
+                    .agentId(transaction.getAgentId())
+                    .payload(payload)
+                    .status("PENDING")
+                    .attempts(0)
+                    .build();
+        } catch (JsonProcessingException e) {
+            throw new RuntimeException(
+                    "Failed to build outbox payload for transaction " + transaction.getTransactionId(), e);
+        }
     }
 
     public Response getTransactionById(String id) {

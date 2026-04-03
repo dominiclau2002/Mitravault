@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
+import com.scrooge.transaction.outbox.OutboxEntry;
 import software.amazon.awssdk.services.dynamodb.model.*;
 
 import java.math.BigDecimal;
@@ -23,6 +24,9 @@ public class TransactionRepository {
 
     @Value("${aws.dynamodb.table-name}")
     private String tableName;
+
+    @Value("${aws.dynamodb.outbox-table-name:transaction_outbox}")
+    private String outboxTableName;
 
     private static final String ATTR_ID                = "transaction_id";
     private static final String ATTR_CLIENT_ID         = "client_id";
@@ -48,6 +52,34 @@ public class TransactionRepository {
         dynamoDbClient.putItem(PutItemRequest.builder()
                 .tableName(tableName)
                 .item(toAttributeMap(transaction))
+                .build());
+    }
+
+    /**
+     * Atomically writes the transaction record and its outbox entry using
+     * {@code TransactWriteItems}. Either both land in DynamoDB or neither does,
+     * ensuring that every persisted transaction has a corresponding audit-log
+     * event waiting to be published — even if the process crashes immediately
+     * after the write.
+     */
+    public void saveWithOutbox(Transaction transaction, OutboxEntry outboxEntry) {
+        log.debug("Saving transaction id={} with outbox entry outboxId={}",
+                transaction.getTransactionId(), outboxEntry.getOutboxId());
+        dynamoDbClient.transactWriteItems(TransactWriteItemsRequest.builder()
+                .transactItems(
+                        TransactWriteItem.builder()
+                                .put(Put.builder()
+                                        .tableName(tableName)
+                                        .item(toAttributeMap(transaction))
+                                        .build())
+                                .build(),
+                        TransactWriteItem.builder()
+                                .put(Put.builder()
+                                        .tableName(outboxTableName)
+                                        .item(toOutboxAttributeMap(outboxEntry))
+                                        .build())
+                                .build()
+                )
                 .build());
     }
 
@@ -244,6 +276,21 @@ public class TransactionRepository {
             map.put(ATTR_AI_EXPLANATION_GENERATED_AT,
                     AttributeValue.fromN(String.valueOf(t.getAiExplanationGeneratedAt())));
         }
+        return map;
+    }
+
+    private Map<String, AttributeValue> toOutboxAttributeMap(OutboxEntry entry) {
+        Map<String, AttributeValue> map = new HashMap<>();
+        map.put("outbox_id",       AttributeValue.fromS(entry.getOutboxId()));
+        map.put("created_at",      AttributeValue.fromS(entry.getCreatedAt()));
+        map.put("transaction_id",  AttributeValue.fromS(entry.getTransactionId()));
+        map.put("client_id",       AttributeValue.fromS(entry.getClientId()));
+        if (entry.getAgentId() != null && !entry.getAgentId().isBlank()) {
+            map.put("agent_id", AttributeValue.fromS(entry.getAgentId()));
+        }
+        map.put("payload",  AttributeValue.fromS(entry.getPayload()));
+        map.put("status",   AttributeValue.fromS(entry.getStatus()));
+        map.put("attempts", AttributeValue.fromN(String.valueOf(entry.getAttempts())));
         return map;
     }
 

@@ -1,5 +1,6 @@
 package com.scrooge.clientservice.service;
 
+import com.scrooge.clientservice.config.GdprProperties;
 import com.scrooge.clientservice.entity.LogCrudType;
 import com.scrooge.clientservice.entity.ClientEntity;
 import com.scrooge.clientservice.entity.VerificationStatus;
@@ -58,6 +59,8 @@ public class ClientApplicationService {
     private final ClientReadCache clientReadCache;
     private final EmailOutboxService emailOutboxService;
     private final GdprService gdprService;
+    private final EmailNotificationPublisher emailNotificationPublisher;
+    private final GdprProperties gdprProperties;
 
 
     @Transactional
@@ -236,9 +239,28 @@ public class ClientApplicationService {
         if (clientId == null) {
             throw new ValidationException("clientId is required");
         }
-        String agentId = requireAgent(actor);
+    String agentId = requireAgent(actor);
         ClientEntity client = loadOwnedClientFromDb(clientId, agentId);
-        gdprService.deleteAllClientData(clientId, jwtToken);
+        try {
+            gdprService.deleteAllClientData(clientId, jwtToken);
+        } catch (Exception e) {
+            log.error("GDPR cascade delete partially failed for clientId={}: {}", clientId, e.getMessage(), e);
+            String alertEmail = gdprProperties.getAlertEmail();
+            if (alertEmail != null && !alertEmail.isBlank()) {
+                String subject = "GDPR Delete Partial Failure — clientId=" + clientId;
+                String body = "GDPR cascade delete for clientId=" + clientId + " failed mid-way.\n\n" +
+                        "Error: " + e.getMessage() + "\n\n" +
+                        "The client record has been deleted from Postgres. " +
+                        "Please manually verify and clean up any remaining data " +
+                        "(accounts, transactions, audit logs) for this client.";
+                for (String recipient : alertEmail.split(",")) {
+                    String trimmed = recipient.trim();
+                    if (!trimmed.isBlank()) {
+                        emailNotificationPublisher.publish(trimmed, subject, body);
+                    }
+                }
+            }
+        }
         clientRepository.deleteAssignmentHistoryByClientId(clientId);
         clientRepository.delete(client);
         clientReadCache.evictOwnedClient(agentId, clientId);
