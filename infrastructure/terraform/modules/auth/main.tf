@@ -177,3 +177,40 @@ resource "aws_cognito_user_group" "agent" {
 resource "aws_ses_email_identity" "sender" {
   email = var.ses_sender_email
 }
+
+# -----------------------------------------------------------------------------
+# Cognito User Pool Client  -  k6 load-test client (USER_PASSWORD_AUTH, no hosted UI)
+#
+# A separate app client is used so the production SPA client is not modified.
+# USER_PASSWORD_AUTH allows k6's setup() to obtain tokens directly from the
+# Cognito API without a browser-based PKCE flow.
+# This client should only be deployed to non-production environments.
+# -----------------------------------------------------------------------------
+resource "aws_cognito_user_pool_client" "k6_load_test" {
+  name         = "${var.project_name}-${var.environment}-k6-load-test"
+  user_pool_id = aws_cognito_user_pool.main.id
+
+  generate_secret = false
+
+  # No hosted UI / OAuth flows — direct API auth only
+  allowed_oauth_flows_user_pool_client = false
+
+  explicit_auth_flows = [
+    "ALLOW_USER_PASSWORD_AUTH",
+    "ALLOW_REFRESH_TOKEN_AUTH",
+  ]
+
+  access_token_validity  = 1
+  id_token_validity      = 1
+  refresh_token_validity = 1
+
+  token_validity_units {
+    access_token  = "hours"
+    id_token      = "hours"
+    refresh_token = "days"
+  }
+
+  prevent_user_existence_errors = "ENABLED"
+}
+
+

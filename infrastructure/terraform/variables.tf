@@ -419,3 +419,16 @@ variable "cloudfront_distribution_id" {
   description = "CloudFront distribution ID for the frontend — used to scope GitHub Actions invalidation permission"
   type        = string
 }
+
+variable "k6_container_image" {
+  description = "Full ECR image URI for the k6 load-test container (built from k6/Dockerfile). Leave empty until the image is built and pushed."
+  type        = string
+  default     = ""
+}
+
+variable "k6_cognito_user_password" {
+  description = "Password for the 100 k6 load-test Cognito users. Pass via -var flag or TF_VAR_k6_cognito_user_password — never commit to tfvars."
+  type        = string
+  sensitive   = true
+  default     = ""
+}

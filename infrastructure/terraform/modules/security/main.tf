@@ -43,6 +43,7 @@ locals {
   # ECR repository names
   ecr_repo_account_service_name = "${var.project_name}-${var.environment}-account-service"
   ecr_repo_client_service_name  = "${var.project_name}-${var.environment}-client-service"
+  ecr_repo_k6_name              = "${var.project_name}-${var.environment}-k6"
 
   # Secrets Manager path prefixes
   secrets_prefix_account = "${var.project_name}/${var.environment}/account-service"
@@ -52,6 +53,7 @@ locals {
   # CloudWatch log group names  -  ECS
   log_group_ecs_account = "/ecs/${var.project_name}-${var.environment}-account-service"
   log_group_ecs_client  = "/ecs/${var.project_name}-${var.environment}-client-service"
+  log_group_ecs_k6      = "/ecs/${var.project_name}-${var.environment}-k6"
 
   # CloudWatch log group names  -  Lambda
   log_group_lambda_verification = "/aws/lambda/${var.project_name}-${var.environment}-verification"
@@ -164,6 +166,60 @@ resource "aws_security_group_rule" "alb_ingress_http_cloudfront" {
   prefix_list_ids   = [data.aws_ec2_managed_prefix_list.cloudfront.id]
   security_group_id = aws_security_group.alb.id
   description       = "HTTP(80) and HTTPS(443) from CloudFront edge nodes only - WAF bypass prevention"
+}
+
+# =============================================================================
+# k6 Load-Test ECS Task Security Group
+#
+# Dedicated SG for the k6 Fargate task that runs inside the VPC.
+# Egress to the ALB on 443 (VPC-internal — source SG, not CIDR) and to the
+# internet on 443 so k6 can reach the Cognito API for token pre-fetching.
+# The ALB ingress rule below allows this SG as a source, keeping the ALB
+# closed to the public internet while permitting VPC-internal k6 traffic.
+# =============================================================================
+
+resource "aws_security_group" "ecs_k6" {
+  name        = "${var.project_name}-${var.environment}-sg-ecs-k6"
+  description = "k6 load-test ECS task: HTTPS egress to ALB (VPC-internal) and Cognito (internet)"
+  vpc_id      = var.vpc_id
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-sg-ecs-k6"
+    Component = "k6"
+  }
+}
+
+# k6 → ALB HTTPS (VPC-internal, source SG)
+resource "aws_security_group_rule" "ecs_k6_egress_alb" {
+  type                     = "egress"
+  from_port                = 443
+  to_port                  = 443
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.alb.id
+  security_group_id        = aws_security_group.ecs_k6.id
+  description              = "k6 ECS task to ALB HTTPS (VPC-internal)"
+}
+
+# k6 → internet HTTPS — required for Cognito InitiateAuth in setup()
+resource "aws_security_group_rule" "ecs_k6_egress_https_internet" {
+  type              = "egress"
+  from_port         = 443
+  to_port           = 443
+  protocol          = "tcp"
+  cidr_blocks       = ["0.0.0.0/0"]
+  security_group_id = aws_security_group.ecs_k6.id
+  description       = "k6 ECS task to internet HTTPS (Cognito auth)"
+}
+
+# ALB accepts HTTPS from k6 ECS task SG (VPC-internal only — does not open ALB to internet)
+resource "aws_security_group_rule" "alb_ingress_k6_ecs" {
+  type                     = "ingress"
+  from_port                = 443
+  to_port                  = 443
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.ecs_k6.id
+  security_group_id        = aws_security_group.alb.id
+  description              = "ALB accepts HTTPS from k6 ECS task (VPC-internal)"
 }
 
 # =============================================================================
@@ -655,6 +711,37 @@ resource "aws_security_group_rule" "ecs_client_secondary_egress_ecr" {
   description              = "ECR image pulls via PrivateLink (ecr.dkr and ecr.api endpoints)"
 }
 
+resource "aws_security_group_rule" "ecr_endpoint_ingress_k6" {
+  type                     = "ingress"
+  from_port                = 443
+  to_port                  = 443
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.ecs_k6.id
+  security_group_id        = aws_security_group.ecr_endpoint.id
+  description              = "k6 ECS task pulls container image from ECR via PrivateLink"
+}
+
+resource "aws_security_group_rule" "ecs_k6_egress_ecr" {
+  type                     = "egress"
+  from_port                = 443
+  to_port                  = 443
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.ecr_endpoint.id
+  security_group_id        = aws_security_group.ecs_k6.id
+  description              = "k6 ECS task to ECR endpoint via PrivateLink"
+}
+
+# ALB accepts HTTPS from NAT gateway EIPs (k6 task traffic exits VPC via NAT before hitting ALB public IP)
+resource "aws_security_group_rule" "alb_ingress_nat_gw_k6" {
+  type              = "ingress"
+  from_port         = 443
+  to_port           = 443
+  protocol          = "tcp"
+  cidr_blocks       = ["122.248.255.146/32", "54.255.190.17/32"]
+  security_group_id = aws_security_group.alb.id
+  description       = "ALB accepts HTTPS from NAT gateway EIPs (k6 load test egress)"
+}
+
 
 # =============================================================================
 # VPC Endpoint Security Group Associations
@@ -1125,6 +1212,7 @@ data "aws_iam_policy_document" "ecs_execution_policy_client" {
     ]
     resources = [
       "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/${local.ecr_repo_client_service_name}",
+      "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/${local.ecr_repo_k6_name}",
     ]
   }
 
@@ -1138,6 +1226,7 @@ data "aws_iam_policy_document" "ecs_execution_policy_client" {
     ]
     resources = [
       "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:${local.log_group_ecs_client}:*",
+      "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:${local.log_group_ecs_k6}:*",
     ]
   }
 

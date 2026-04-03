@@ -52,3 +52,4 @@ variable "cloudfront_distribution_id" {
   description = "CloudFront distribution ID — used to scope the GitHub Actions CloudFront invalidation permission"
   type        = string
 }
+
