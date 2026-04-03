@@ -48,6 +48,7 @@ aws:
   dynamodb:
     endpoint: ${DYNAMODB_ENDPOINT:http://dynamodb-local}:${DYNAMODB_PORT:8000}
     table-name: ${DYNAMODB_TABLE_NAME:transactions}
+    outbox-table-name: ${DYNAMODB_OUTBOX_TABLE_NAME:transaction_outbox}
   access-key: ${DYNAMODB_ACCESS_KEY:local}
   secret-key: ${DYNAMODB_SECRET_KEY:local}
 
@@ -71,3 +72,4 @@ aws:
   dynamodb:
     endpoint: ${DYNAMODB_ENDPOINT_URL:}
     table-name: ${DYNAMODB_TABLE_NAME:itsa-testing-setup-dev-table-transactions}
+    outbox-table-name: ${DYNAMODB_OUTBOX_TABLE_NAME:itsa-testing-setup-dev-table-transaction-outbox}

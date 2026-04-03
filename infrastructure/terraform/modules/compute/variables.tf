@@ -303,6 +303,12 @@ variable "cors_allowed_origins" {
   default     = "http://localhost:5173"
 }
 
+variable "gdpr_alert_email" {
+  description = "Comma-separated email addresses to notify when a GDPR cascade delete partially fails (GDPR_ALERT_EMAIL env var)"
+  type        = string
+  default     = ""
+}
+
 # =============================================================================
 # Phase 9  -  Domain & HTTPS
 # =============================================================================

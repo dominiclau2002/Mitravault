@@ -24,25 +24,25 @@ create_rds_cluster                  = true # Free-tier account: Aurora requires 
 rds_instance_class                  = "db.t3.medium"
 rds_backup_retention_days           = 7
 rds_database_name                   = "crmdb"
-rds_deletion_protection             = false # Set true for prod
-rds_skip_final_snapshot             = true  # Set false for prod
+rds_deletion_protection             = true # Set true for prod
+rds_skip_final_snapshot             = false  # Set false for prod
 elasticache_node_type               = "cache.t3.micro"
 elasticache_snapshot_retention_days = 7
 
 # --- Authentication (Phase 6) ---
 # cognito_domain_prefix = null  # Defaults to ${project_name}-${environment}
 callback_urls    = ["https://itsag1t2.com/auth/callback", "http://localhost:5173/auth/callback"]
-logout_urls      = ["https://itsag1t2.com/logout", "http://localhost:5173/login"]
+logout_urls      = ["https://itsag1t2.com/logout", "https://itsag1t2.com/login", "http://localhost:5173/login"]
 ses_sender_email = "dominic.lau.2023@scis.smu.edu.sg" # Must verify in SES after first apply
 
 # --- Compute (Phase 7) ---
-ecs_task_cpu            = 256 # 0.25 vCPU (dev); 1024+ for prod
-ecs_task_memory         = 512 # MiB; must be compatible with cpu
-container_image_account = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-account-service:e584f25b86241917843488e06ca0622a9584646a"
-container_image_client  = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-client-service:083aa3677e3aef5d0967a571e16e796101527e72"
+ecs_task_cpu            = 512 # 0.25 vCPU (dev); 1024+ for prod
+ecs_task_memory         = 1024 # MiB; must be compatible with cpu
+container_image_account = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-account-service:3da33bf73f5392e2c38aba0d71898fc01a2450d8"
+container_image_client  = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-client-service:8db6f103a81dcbf04924323cc57344bf1534057c"
 health_check_path       = "/actuator/health"
 ecs_log_retention_days  = 30    # Dev: 30 days (cost savings). Prod: set 365 (CKV_AWS_338 compliance baseline)
-alb_deletion_protection = false # Set true for prod
+alb_deletion_protection = true # Set true for prod
 
 # --- Event-Driven (Phase 8) ---
 lambda_log_retention_days     = 30 # Dev: 30 days (cost savings). Prod: set 365 (CKV_AWS_338 compliance baseline)
@@ -78,10 +78,10 @@ alarm_emails = [
 # --- Multi-Environment Variables ---
 cost_center                  = "CS301"
 created_date                 = "2026-02-21"
-dynamodb_deletion_protection = false
-ecs_min_capacity             = 0
-ecs_max_capacity             = 1
-enable_autoscaling           = false
+dynamodb_deletion_protection = true
+ecs_min_capacity             = 1
+ecs_max_capacity             = 3
+enable_autoscaling           = true
 cloudfront_distribution_id   = "E2CWYBEKUPESMA"
 cors_allowed_origins         = "https://itsag1t2.com"
 client_service_url           = "https://itsag1t2.com/api/v1/clients"

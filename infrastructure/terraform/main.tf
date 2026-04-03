@@ -290,6 +290,10 @@ module "serverless" {
   # Transaction Query Lambda  -  client service URL for the /agent route
   client_service_url = var.client_service_url
   user_service_url   = var.user_service_url
+
+  # Outbox Poller Lambda
+  iam_role_lambda_outbox_poller_arn      = module.security.iam_role_lambda_outbox_poller_arn
+  dynamodb_table_transaction_outbox_name = module.data-layer.dynamodb_table_transaction_outbox_name
 }
 
 
@@ -371,6 +375,9 @@ module "compute" {
 
   # CORS  -  allowed origins for client service
   cors_allowed_origins = var.cors_allowed_origins
+
+  # GDPR  -  alert emails (reuses alarm_emails list) for partial cascade delete failures
+  gdpr_alert_email = join(",", var.alarm_emails)
 
   # Phase 9  -  HTTPS listener + Lambda routing
   domain_name                  = var.domain_name

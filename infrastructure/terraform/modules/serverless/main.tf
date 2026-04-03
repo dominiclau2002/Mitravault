@@ -59,6 +59,10 @@ locals {
 
   # Lambda function names (fraud AI explainer)
   lambda_fraud_ai_explainer_name = "${var.project_name}-${var.environment}-fraud-ai-explainer"
+
+  # Lambda function name (outbox poller)
+  lambda_outbox_poller_name         = "${var.project_name}-${var.environment}-outbox-poller"
+  log_group_lambda_outbox_poller    = "/aws/lambda/${var.project_name}-${var.environment}-outbox-poller"
 }
 
 
@@ -1143,6 +1147,92 @@ resource "aws_ecr_repository" "lambda_email" {
     Name      = "${var.project_name}-${var.environment}-email-lambda-service"
     Component = "ecr"
   }
+}
+
+
+# =============================================================================
+# Transaction Outbox Poller Lambda
+#
+# Runs on a schedule (default: every minute). Scans the transaction_outbox
+# DynamoDB table for PENDING entries, publishes their payload to the SQS
+# logging queue, then marks them PROCESSED. This is the relay leg of the
+# transactional outbox pattern implemented in the transaction service.
+#
+# Reuses the same fat JAR as sftp_fetch / transaction_query (all Lambda
+# handlers share one artifact built from the transaction service).
+# Handler: com.scrooge.transaction.outbox.OutboxPollerHandler::handleRequest
+# =============================================================================
+
+resource "aws_cloudwatch_log_group" "lambda_outbox_poller" {
+  name              = local.log_group_lambda_outbox_poller
+  retention_in_days = var.lambda_log_retention_days
+  kms_key_id        = var.kms_cloudwatch_arn
+
+  tags = {
+    Name      = local.log_group_lambda_outbox_poller
+    Component = "lambda-logs"
+  }
+}
+
+resource "aws_lambda_function" "outbox_poller" {
+  function_name = local.lambda_outbox_poller_name
+  role          = var.iam_role_lambda_outbox_poller_arn
+
+  runtime = "java17"
+  handler = "com.scrooge.transaction.outbox.OutboxPollerHandler::handleRequest"
+
+  # Reuses the same fat JAR as sftp_fetch / transaction_query.
+  # To force a re-deploy after a code change, run:
+  #   terraform apply -replace=module.serverless.aws_s3_object.lambda_sftp_fetch_jar
+  s3_bucket        = var.s3_sftp_bucket_name
+  s3_key           = "lambda-artifacts/sftp-fetch-lambda.jar"
+  source_code_hash = try(filebase64sha256(var.lambda_sftp_fetch_jar_path), null)
+  publish          = true
+
+  timeout     = 60
+  memory_size = 512
+
+  environment {
+    variables = {
+      DYNAMODB_OUTBOX_TABLE_NAME = var.dynamodb_table_transaction_outbox_name
+      SQS_QUEUE_LOGGING_URL      = aws_sqs_queue.logging.url
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [source_code_hash]
+  }
+
+  depends_on = [aws_cloudwatch_log_group.lambda_outbox_poller, aws_s3_object.lambda_sftp_fetch_jar]
+
+  tags = {
+    Name      = local.lambda_outbox_poller_name
+    Component = "lambda"
+  }
+}
+
+resource "aws_cloudwatch_event_rule" "outbox_poller_schedule" {
+  name                = "${var.project_name}-${var.environment}-outbox-poller-schedule"
+  description         = "Triggers Transaction Outbox Poller Lambda on a recurring schedule to drain PENDING outbox entries"
+  schedule_expression = var.outbox_poller_schedule_expression
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-outbox-poller-schedule"
+    Component = "eventbridge"
+  }
+}
+
+resource "aws_cloudwatch_event_target" "outbox_poller_lambda" {
+  rule = aws_cloudwatch_event_rule.outbox_poller_schedule.name
+  arn  = aws_lambda_function.outbox_poller.arn
+}
+
+resource "aws_lambda_permission" "outbox_poller_eventbridge" {
+  statement_id  = "AllowEventBridgeOutboxPollerSchedule"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.outbox_poller.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.outbox_poller_schedule.arn
 }
 
 

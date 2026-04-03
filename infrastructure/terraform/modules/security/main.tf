@@ -20,10 +20,11 @@
 
 locals {
   # DynamoDB table names
-  dynamodb_table_accounts_name     = "${var.project_name}-${var.environment}-table-accounts"
-  dynamodb_table_logs_name         = "${var.project_name}-${var.environment}-table-logs"
-  dynamodb_table_users_name        = "${var.project_name}-${var.environment}-table-users"
-  dynamodb_table_transactions_name = "${var.project_name}-${var.environment}-table-transactions"
+  dynamodb_table_accounts_name           = "${var.project_name}-${var.environment}-table-accounts"
+  dynamodb_table_logs_name               = "${var.project_name}-${var.environment}-table-logs"
+  dynamodb_table_users_name              = "${var.project_name}-${var.environment}-table-users"
+  dynamodb_table_transactions_name       = "${var.project_name}-${var.environment}-table-transactions"
+  dynamodb_table_transaction_outbox_name = "${var.project_name}-${var.environment}-table-transaction-outbox"
 
   # SQS queue names
   sqs_queue_logging_name                = "${var.project_name}-${var.environment}-queue-logging"
@@ -2181,6 +2182,75 @@ resource "aws_iam_policy" "lambda_policy_audit_query" {
 resource "aws_iam_role_policy_attachment" "lambda_audit_query" {
   role       = aws_iam_role.lambda_execution_role_audit_query.name
   policy_arn = aws_iam_policy.lambda_policy_audit_query.arn
+}
+
+# --- Lambda 10: Transaction Outbox Poller Lambda ---
+
+resource "aws_iam_role" "lambda_execution_role_outbox_poller" {
+  name               = "${var.project_name}-${var.environment}-role-lambda-outbox-poller"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume_role.json
+  description        = "Execution role for Transaction Outbox Poller Lambda - scans PENDING outbox entries, publishes to SQS logging queue, marks PROCESSED"
+}
+
+data "aws_iam_policy_document" "lambda_policy_outbox_poller" {
+  statement {
+    sid    = "CloudWatchLogs"
+    effect = "Allow"
+    actions = [
+      "logs:CreateLogGroup",
+      "logs:CreateLogStream",
+      "logs:PutLogEvents",
+    ]
+    resources = [
+      "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/${var.project_name}-${var.environment}-outbox-poller:*",
+    ]
+  }
+
+  statement {
+    sid    = "DynamoDBOutboxReadWrite"
+    effect = "Allow"
+    actions = [
+      "dynamodb:Query",
+      "dynamodb:UpdateItem",
+    ]
+    resources = [
+      "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_transaction_outbox_name}",
+      "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_transaction_outbox_name}/index/*",
+    ]
+  }
+
+  statement {
+    sid    = "SQSSendMessageLogging"
+    effect = "Allow"
+    actions = ["sqs:SendMessage"]
+    resources = [
+      "arn:aws:sqs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:${local.sqs_queue_logging_name}",
+    ]
+  }
+
+  statement {
+    sid    = "KMSAccessDynamoDB"
+    effect = "Allow"
+    actions = [
+      "kms:Decrypt",
+      "kms:GenerateDataKey*",
+      "kms:DescribeKey",
+    ]
+    resources = [
+      aws_kms_key.dynamodb.arn,
+    ]
+  }
+}
+
+resource "aws_iam_policy" "lambda_policy_outbox_poller" {
+  name        = "${var.project_name}-${var.environment}-policy-lambda-outbox-poller"
+  description = "Permissions for Transaction Outbox Poller Lambda: DynamoDB outbox Query+Update, SQS logging SendMessage, KMS decrypt, CloudWatch Logs"
+  policy      = data.aws_iam_policy_document.lambda_policy_outbox_poller.json
+}
+
+resource "aws_iam_role_policy_attachment" "lambda_outbox_poller" {
+  role       = aws_iam_role.lambda_execution_role_outbox_poller.name
+  policy_arn = aws_iam_policy.lambda_policy_outbox_poller.arn
 }
 
 # --- GitHub Actions Deploy Role ---

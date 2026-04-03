@@ -1033,6 +1033,7 @@ resource "aws_ecs_task_definition" "client" {
           { name = "COGNITO_ISSUER_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}" },
           { name = "COGNITO_JWKS_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}/.well-known/jwks.json" },
           { name = "CORS_ALLOWED_ORIGINS", value = var.cors_allowed_origins },
+          { name = "GDPR_ALERT_EMAIL", value = var.gdpr_alert_email },
         ],
         # Only inject RDS env vars when cluster exists (null when create_rds_cluster = false)
         var.rds_cluster_endpoint != null ? [
@@ -1064,6 +1065,10 @@ resource "aws_ecs_task_definition" "client" {
   tags = {
     Name      = "${var.project_name}-${var.environment}-client-service"
     Component = "ecs-task"
+  }
+
+  lifecycle {
+    ignore_changes = [container_definitions] # image tag managed by CI/CD; Terraform must not replace the task definition after every deploy
   }
 }
 
@@ -1179,7 +1184,7 @@ resource "aws_ecs_service" "client_primary" {
   depends_on = [aws_lb_listener.http, aws_lb_listener.https]
 
   lifecycle {
-    ignore_changes = [desired_count]
+    ignore_changes = [desired_count, task_definition] # task_definition managed by CI/CD; Terraform must not revert to its own revision
   }
 
   tags = {
@@ -1213,7 +1218,7 @@ resource "aws_ecs_service" "client_secondary" {
   depends_on = [aws_lb_listener.http, aws_lb_listener.https]
 
   lifecycle {
-    ignore_changes = [desired_count]
+    ignore_changes = [desired_count, task_definition] # task_definition managed by CI/CD; Terraform must not revert to its own revision
   }
 
   tags = {

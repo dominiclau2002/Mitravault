@@ -160,6 +160,11 @@ output "iam_role_lambda_audit_query_arn" {
   value       = aws_iam_role.lambda_execution_role_audit_query.arn
 }
 
+output "iam_role_lambda_outbox_poller_arn" {
+  description = "ARN of the execution role for Transaction Outbox Poller Lambda"
+  value       = aws_iam_role.lambda_execution_role_outbox_poller.arn
+}
+
 output "iam_policy_ops_sqs_dlq_redrive_arn" {
   description = "ARN of the ops policy granting StartMessageMoveTask on fraud_notification DLQ — attach to on-call engineer IAM Identity Center permission set"
   value       = aws_iam_policy.ops_sqs_dlq_redrive.arn
