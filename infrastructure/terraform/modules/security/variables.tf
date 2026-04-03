@@ -52,3 +52,9 @@ variable "cloudfront_distribution_id" {
   description = "CloudFront distribution ID — used to scope the GitHub Actions CloudFront invalidation permission"
   type        = string
 }
+
+variable "k6_direct_access_cidrs" {
+  description = "CIDR blocks allowed to reach the ALB directly on port 443, bypassing CloudFront. For k6 load testing in non-production environments only. Empty list disables direct access."
+  type        = list(string)
+  default     = []
+}

@@ -187,6 +187,7 @@ module "security" {
   cognito_user_pool_arn      = module.auth.cognito_user_pool_arn
   ses_identity_arn           = module.auth.ses_identity_arn
   cloudfront_distribution_id = var.cloudfront_distribution_id
+  k6_direct_access_cidrs     = var.k6_direct_access_cidrs
 }
 
 module "data-layer" {
@@ -387,6 +388,11 @@ module "compute" {
   enable_autoscaling = var.enable_autoscaling
   ecs_min_capacity   = var.ecs_min_capacity
   ecs_max_capacity   = var.ecs_max_capacity
+
+  # k6 load testing
+  k6_container_image       = var.k6_container_image
+  k6_cognito_client_id     = module.auth.k6_client_id
+  k6_cognito_user_password = var.k6_cognito_user_password
 }
 
 module "cdn" {

@@ -319,6 +319,29 @@ variable "acm_cert_alb_arn" {
   default     = ""
 }
 
+# =============================================================================
+# k6 Load Testing
+# =============================================================================
+
+variable "k6_container_image" {
+  description = "Full ECR image URI for the k6 load-test container (built from k6/Dockerfile). Example: 123456789.dkr.ecr.ap-southeast-1.amazonaws.com/proj-dev-k6:latest"
+  type        = string
+  default     = ""
+}
+
+variable "k6_cognito_client_id" {
+  description = "Cognito app client ID for k6 USER_PASSWORD_AUTH flow (terraform output: k6_client_id)"
+  type        = string
+  default     = ""
+}
+
+variable "k6_cognito_user_password" {
+  description = "Password for the 100 k6 load-test Cognito users created by seed-test-users.sh"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 
 # =============================================================================
 # Phase 9  -  Lambda ALB Routing

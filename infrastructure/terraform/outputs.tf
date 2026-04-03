@@ -309,6 +309,26 @@ output "ses_identity_arn" {
   value       = module.auth.ses_identity_arn
 }
 
+output "k6_client_id" {
+  description = "Cognito k6 load-test app client ID  -  pass as K6_COGNITO_CLIENT_ID when running stress tests against AWS"
+  value       = module.auth.k6_client_id
+}
+
+output "ecr_repo_k6_url" {
+  description = "ECR repository URL for the k6 load-test container image"
+  value       = module.compute.ecr_repo_k6_url
+}
+
+output "ecs_task_definition_k6_arn" {
+  description = "ARN of the k6 ECS task definition — use with aws ecs run-task to launch a stress test"
+  value       = module.compute.ecs_task_definition_k6_arn
+}
+
+output "sg_ecs_k6_id" {
+  description = "Security group ID for the k6 ECS task — required for aws ecs run-task network config"
+  value       = module.security.sg_ecs_k6_id
+}
+
 # =============================================================================
 # Phase 7: Compute & Application Tier Outputs
 # =============================================================================
