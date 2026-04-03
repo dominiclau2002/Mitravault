@@ -71,6 +71,7 @@ const DEFAULT_GLOBE_ALTITUDE = 22000000.0;
 const FOCUS_GLOBE_ALTITUDE = 3200000.0;
 const FOCUS_CAMERA_PITCH = -86;
 const FOCUS_CAMERA_HEADING = 0;
+const loadCesiumModule = () => import('cesium');
 
 function TransactionGlobeView({
   flows = [],
@@ -128,7 +129,7 @@ function TransactionGlobeView({
       }
 
       try {
-        const Cesium = await import('cesium');
+        const Cesium = await loadCesiumModule();
         if (cancelled || !containerRef.current || viewerRef.current) {
           return;
         }

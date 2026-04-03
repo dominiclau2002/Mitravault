@@ -12,6 +12,7 @@ import com.scrooge.transaction.model.Transaction;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.QueryRequest;
+import software.amazon.awssdk.services.dynamodb.model.ScanRequest;
 
 import java.math.BigDecimal;
 import java.net.URI;
@@ -31,6 +32,7 @@ import java.util.*;
  *   <li>{@code GET /api/v1/transactions/agent}             — list transactions for the authenticated agent's clients</li>
  *   <li>{@code GET /api/v1/transactions/global-view?...}   — aggregated flow data for the globe view</li>
  *   <li>{@code GET /api/v1/transactions/{id}}              — fetch a single transaction</li>
+ *   <li>{@code GET /api/v1/fraud/pending}                  — list transactions in PENDING_REVIEW</li>
  * </ul>
  *
  * <p>Environment variables:
@@ -77,6 +79,10 @@ public class TransactionQueryHandler
                 return handleGlobalView(event);
             }
 
+            if (path.equals("/api/v1/fraud/pending")) {
+                return handlePendingFraudReviews();
+            }
+
             if (path.startsWith("/api/v1/transactions/")) {
                 String id = path.substring("/api/v1/transactions/".length());
                 if (!id.isBlank()) {
@@ -116,6 +122,18 @@ public class TransactionQueryHandler
             return response(404, "{\"error\":\"Transaction not found\"}");
         }
         return response(200, MAPPER.writeValueAsString(toResponse(fromAttributeMap(result.items().get(0)))));
+    }
+
+    private ApplicationLoadBalancerResponseEvent handlePendingFraudReviews() throws Exception {
+        List<Map<String, Object>> results = findAllPendingReview().stream()
+                .sorted((a, b) -> {
+                    int ra = a.getRiskScore() != null ? a.getRiskScore() : 0;
+                    int rb = b.getRiskScore() != null ? b.getRiskScore() : 0;
+                    return Integer.compare(rb, ra);
+                })
+                .map(this::toPendingResponse)
+                .toList();
+        return response(200, MAPPER.writeValueAsString(results));
     }
 
     private ApplicationLoadBalancerResponseEvent handleAgent(
@@ -274,6 +292,31 @@ public class TransactionQueryHandler
         }
     }
 
+    private List<Transaction> findAllPendingReview() {
+        List<Transaction> results = new ArrayList<>();
+        Map<String, AttributeValue> lastEvaluatedKey = null;
+
+        do {
+            ScanRequest.Builder request = ScanRequest.builder()
+                    .tableName(TABLE)
+                    .filterExpression("#s = :status")
+                    .expressionAttributeNames(Map.of("#s", "status"))
+                    .expressionAttributeValues(Map.of(
+                            ":status", AttributeValue.fromS("PENDING_REVIEW")
+                    ));
+
+            if (lastEvaluatedKey != null && !lastEvaluatedKey.isEmpty()) {
+                request = request.exclusiveStartKey(lastEvaluatedKey);
+            }
+
+            var response = DYNAMO.scan(request.build());
+            results.addAll(response.items().stream().map(this::fromAttributeMap).toList());
+            lastEvaluatedKey = response.lastEvaluatedKey();
+        } while (lastEvaluatedKey != null && !lastEvaluatedKey.isEmpty());
+
+        return results;
+    }
+
     private Transaction fromAttributeMap(Map<String, AttributeValue> item) {
         return Transaction.builder()
                 .transactionId(item.get("transaction_id").s())
@@ -311,6 +354,24 @@ public class TransactionQueryHandler
         m.put("aiExplanation", t.getAiExplanation());
         m.put("aiExplanationGeneratedAt", t.getAiExplanationGeneratedAt());
         return m;
+    }
+
+    private Map<String, Object> toPendingResponse(Transaction t) {
+        Map<String, Object> response = new LinkedHashMap<>(toResponse(t));
+        response.put("transactionId", t.getTransactionId());
+        response.put("countryCode", t.getCountry());
+
+        Integer riskScore = t.getRiskScore();
+        if (riskScore != null) {
+            response.put("riskLevel", computeRiskLevel(riskScore));
+        }
+        return response;
+    }
+
+    private String computeRiskLevel(int score) {
+        if (score <= 33) return "LOW";
+        if (score <= 66) return "MEDIUM";
+        return "HIGH";
     }
 
     // ── JWT ───────────────────────────────────────────────────────────────────
