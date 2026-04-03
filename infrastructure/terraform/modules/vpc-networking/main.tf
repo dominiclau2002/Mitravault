@@ -331,14 +331,6 @@ resource "aws_network_acl" "public" {
     cidr_block = "0.0.0.0/0"
     action     = "allow"
   }
-  ingress {
-    rule_no    = 110
-    protocol   = "tcp"
-    from_port  = 80
-    to_port    = 80
-    cidr_block = "0.0.0.0/0"
-    action     = "allow"
-  }
   # Ephemeral return from internet (NAT GW response traffic)
   ingress {
     rule_no    = 120
@@ -382,15 +374,6 @@ resource "aws_network_acl" "public" {
     protocol   = "tcp"
     from_port  = 443
     to_port    = 443
-    cidr_block = "0.0.0.0/0"
-    action     = "allow"
-  }
-  # HTTP return to internet (redirect responses)
-  egress {
-    rule_no    = 110
-    protocol   = "tcp"
-    from_port  = 80
-    to_port    = 80
     cidr_block = "0.0.0.0/0"
     action     = "allow"
   }
