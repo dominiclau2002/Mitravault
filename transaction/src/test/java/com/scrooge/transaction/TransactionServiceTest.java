@@ -1,11 +1,14 @@
 package com.scrooge.transaction;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scrooge.transaction.dto.TransactionDto.CreateRequest;
 import com.scrooge.transaction.dto.TransactionDto.Response;
 import com.scrooge.transaction.exception.TransactionNotFoundException;
 import com.scrooge.transaction.model.Transaction;
 import com.scrooge.transaction.model.Transaction.TransactionStatus;
 import com.scrooge.transaction.model.Transaction.TransactionType;
+import com.scrooge.transaction.outbox.OutboxEntry;
 import com.scrooge.transaction.repository.TransactionRepository;
 import com.scrooge.transaction.service.AgentClientLookupService;
 import com.scrooge.transaction.service.CesiumIonService;
@@ -38,11 +41,14 @@ class TransactionServiceTest {
     @Mock
     private AgentClientLookupService agentClientLookupService;
 
+    @Mock
+    private ObjectMapper objectMapper;
+
     @InjectMocks
     private TransactionService transactionService;
 
     @Test
-    void createTransaction_shouldSaveAndReturnResponse() {
+    void createTransaction_shouldSaveAndReturnResponse() throws Exception {
         var request = CreateRequest.builder()
                 .clientId("client-001")
                 .accountId("acct-001")
@@ -52,7 +58,8 @@ class TransactionServiceTest {
                 .status(TransactionStatus.COMPLETED)
                 .build();
 
-        doNothing().when(transactionRepository).save(any());
+        doNothing().when(transactionRepository).saveWithOutbox(any(Transaction.class), any(OutboxEntry.class));
+        when(objectMapper.writeValueAsString(any())).thenReturn("{}");
 
         Response response = transactionService.createTransaction(request);
 
@@ -61,7 +68,7 @@ class TransactionServiceTest {
         assertThat(response.getAccountId()).isEqualTo("acct-001");
         assertThat(response.getType()).isEqualTo(TransactionType.D);
         assertThat(response.getAmount()).isEqualByComparingTo("500.00");
-        verify(transactionRepository).save(any(Transaction.class));
+        verify(transactionRepository).saveWithOutbox(any(Transaction.class), any(OutboxEntry.class));
     }
 
     @Test

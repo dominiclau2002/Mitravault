@@ -1,29 +1,32 @@
 package com.scrooge.clientservice.unit.service;
 
+import java.time.LocalDate;
+import java.util.EnumSet;
+import java.util.Objects;
+
+import org.junit.jupiter.api.BeforeEach;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import org.mockito.Mock;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
+import com.scrooge.clientservice.config.GdprProperties;
 import com.scrooge.clientservice.entity.ClientEntity;
 import com.scrooge.clientservice.fault.NotFoundException;
 import com.scrooge.clientservice.repository.ClientRepository;
 import com.scrooge.clientservice.security.RequestActor;
 import com.scrooge.clientservice.security.UserRole;
 import com.scrooge.clientservice.service.ClientApplicationService;
+import com.scrooge.clientservice.service.ClientCommand;
 import com.scrooge.clientservice.service.ClientListCache;
 import com.scrooge.clientservice.service.ClientReadCache;
-import com.scrooge.clientservice.service.ClientCommand;
+import com.scrooge.clientservice.service.EmailNotificationPublisher;
 import com.scrooge.clientservice.service.EmailOutboxService;
 import com.scrooge.clientservice.service.GdprService;
 import com.scrooge.clientservice.service.LogService;
 import com.scrooge.clientservice.service.OwnershipGuard;
-import java.time.LocalDate;
-import java.util.EnumSet;
-import java.util.Objects;
-import org.junit.jupiter.api.BeforeEach;
-import org.mockito.Mock;
 
 abstract class ClientApplicationServiceTestSupport {
 
@@ -44,6 +47,12 @@ abstract class ClientApplicationServiceTestSupport {
 
     @Mock
     protected GdprService gdprService;
+
+    @Mock
+    protected EmailNotificationPublisher emailNotificationPublisher;
+
+    @Mock
+    protected GdprProperties gdprProperties;
 
     protected ClientApplicationService service;
 
