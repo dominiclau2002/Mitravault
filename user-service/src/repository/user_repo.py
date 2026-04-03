@@ -29,7 +29,6 @@ def _to_item(user: User) -> dict:
         "status": user.status.value,
         "createdAt": user.createdAt,
         "updatedAt": user.updatedAt,
-        "ttl": user.ttl,
     }
     if user.createdByUserId:
         item["createdByUserId"] = user.createdByUserId
@@ -46,7 +45,6 @@ def _from_item(item: dict) -> User:
         status=UserStatus(item["status"]),
         createdAt=item["createdAt"],
         updatedAt=item["updatedAt"],
-        ttl=int(item["ttl"]),
         createdByUserId=item.get("createdByUserId"),
     )
 

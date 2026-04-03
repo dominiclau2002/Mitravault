@@ -4,7 +4,7 @@ import os
 import secrets
 import string
 import uuid
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from typing import Any
 
 import boto3
@@ -25,17 +25,8 @@ from src.models.user_schemas import (
 from src.repository import user_repo
 from src import config
 
-# GDPR Article 5: retain user profiles for 2 years
-_RETENTION_YEARS = 2
-
-
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-def _ttl() -> int:
-    expiry = datetime.now(timezone.utc) + timedelta(days=365 * _RETENTION_YEARS)
-    return int(expiry.timestamp())
 
 
 def _require_roles(caller: TokenClaims, *allowed: UserRole) -> None:
@@ -50,10 +41,14 @@ def _get_or_404(user_id: str) -> User:
     return user
 
 
-def _guard_root_admin(target: User, action: str) -> None:
-    """Prevent any mutation on the ROOT_ADMIN account."""
-    if target.role == UserRole.ROOT_ADMIN:
-        raise HTTPException(status_code=403, detail=f"Cannot {action} ROOT_ADMIN")
+def _guard_caller_scope(caller: TokenClaims, target: User, action: str) -> None:
+    """Enforce one-level-down rule: ROOT_ADMIN may only mutate ADMINs, ADMIN may only mutate AGENTs."""
+    if caller.role == UserRole.ROOT_ADMIN and target.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail=f"Root admins can only {action} admins")
+    if caller.role == UserRole.ADMIN and target.role != UserRole.AGENT:
+        raise HTTPException(status_code=403, detail=f"Admins can only {action} agents")
+
+
 
 
 def _generate_temp_password() -> str:
@@ -294,7 +289,6 @@ def create_user(body: CreateUserRequest, caller: TokenClaims) -> UserResponse:
         status=UserStatus.ACTIVE,
         createdAt=now,
         updatedAt=now,
-        ttl=_ttl(),
         createdByUserId=caller.userId,
     )
     user_repo.create(user)
@@ -342,7 +336,8 @@ def list_users(caller: TokenClaims) -> list[UserResponse]:
 def update_user(user_id: str, body: UpdateUserRequest, caller: TokenClaims) -> UserResponse:
     _log.info("update_user user_id=%s caller=%s", user_id, caller.userId)
     _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
-    _get_or_404(user_id)  # 404 check
+    target = _get_or_404(user_id)
+    _guard_caller_scope(caller, target, "update")
 
     updates: dict = {"updatedAt": _now_iso()}
     if body.firstName is not None:
@@ -360,7 +355,6 @@ def change_role(user_id: str, body: ChangeRoleRequest, caller: TokenClaims) -> U
     _log.info("change_role user_id=%s new_role=%s caller=%s", user_id, body.role, caller.userId)
     _require_roles(caller, UserRole.ROOT_ADMIN)
     target = _get_or_404(user_id)
-    _guard_root_admin(target, "change the role of")
 
     # ── Cognito: move user between groups ─────────────────────────────────────
     cognito = _get_cognito()
@@ -387,7 +381,7 @@ def disable_user(user_id: str, caller: TokenClaims) -> UserResponse:
     _log.info("disable_user user_id=%s caller=%s", user_id, caller.userId)
     _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
     target = _get_or_404(user_id)
-    _guard_root_admin(target, "disable")
+    _guard_caller_scope(caller, target, "disable")
 
     # ── Cognito: invalidate sessions + block new logins ───────────────────────
     cognito = _get_cognito()
@@ -409,6 +403,7 @@ def enable_user(user_id: str, caller: TokenClaims) -> UserResponse:
     _log.info("enable_user user_id=%s caller=%s", user_id, caller.userId)
     _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
     target = _get_or_404(user_id)
+    _guard_caller_scope(caller, target, "enable")
 
     # ── Cognito: re-allow logins ──────────────────────────────────────────────
     cognito = _get_cognito()
@@ -425,7 +420,7 @@ def delete_user(user_id: str, caller: TokenClaims) -> None:
     _log.info("delete_user user_id=%s caller=%s", user_id, caller.userId)
     _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
     target = _get_or_404(user_id)
-    _guard_root_admin(target, "delete")
+    _guard_caller_scope(caller, target, "delete")
 
     # ── Cognito: permanently remove identity ──────────────────────────────────
     cognito = _get_cognito()
@@ -440,7 +435,7 @@ def reset_password(user_id: str, caller: TokenClaims) -> None:
     _log.info("reset_password user_id=%s caller=%s", user_id, caller.userId)
     _require_roles(caller, UserRole.ADMIN, UserRole.ROOT_ADMIN)
     target = _get_or_404(user_id)
-    _guard_root_admin(target, "reset the password of")
+    _guard_caller_scope(caller, target, "reset the password of")
 
     cognito = _get_cognito()
     pool_id = _get_pool_id()

@@ -1,5 +1,5 @@
 import pytest
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from fastapi import HTTPException
 from src.models.user_entity import UserRole, UserStatus, User
 from src.models.user_schemas import CreateUserRequest, UpdateUserRequest, ChangeRoleRequest, TokenClaims
@@ -26,7 +26,6 @@ def _seed_root_admin(user_id: str = "root-id") -> None:
         userId=user_id, email="root@example.com", firstName="Root", lastName="Admin",
         role=UserRole.ROOT_ADMIN, status=UserStatus.ACTIVE,
         createdAt=now, updatedAt=now,
-        ttl=int((datetime.now(timezone.utc) + timedelta(days=730)).timestamp()),
     )
     user_repo.create(root)
 
@@ -222,9 +221,88 @@ def test_cannot_delete_root_admin(dynamodb_table: None) -> None:
     assert exc.value.status_code == 403
 
 
-def test_cannot_change_root_admin_role(dynamodb_table: None) -> None:
-    _seed_root_admin()
-    body = ChangeRoleRequest(role=UserRole.AGENT)
+def _seed_admin(user_id: str = "admin-id", email: str = "admin@example.com") -> None:
+    """Helper: writes an ADMIN directly to DynamoDB, bypassing the API."""
+    now = datetime.now(timezone.utc).isoformat()
+    admin = User(
+        userId=user_id, email=email, firstName="Test", lastName="Admin",
+        role=UserRole.ADMIN, status=UserStatus.ACTIVE,
+        createdAt=now, updatedAt=now,
+    )
+    user_repo.create(admin)
+
+
+# ── _guard_caller_scope: ADMIN cannot mutate another ADMIN ────────────────────
+
+def test_update_admin_as_admin_forbidden(dynamodb_table: None) -> None:
+    _seed_admin()
+    body = UpdateUserRequest(firstName="Hacked")
     with pytest.raises(HTTPException) as exc:
-        user_service.change_role("root-id", body, _caller(UserRole.ROOT_ADMIN))
+        user_service.update_user("admin-id", body, _caller(UserRole.ADMIN))
+    assert exc.value.status_code == 403
+
+
+def test_disable_admin_as_admin_forbidden(dynamodb_table: None) -> None:
+    _seed_admin()
+    with pytest.raises(HTTPException) as exc:
+        user_service.disable_user("admin-id", _caller(UserRole.ADMIN))
+    assert exc.value.status_code == 403
+
+
+def test_enable_admin_as_admin_forbidden(dynamodb_table: None) -> None:
+    _seed_admin()
+    with pytest.raises(HTTPException) as exc:
+        user_service.enable_user("admin-id", _caller(UserRole.ADMIN))
+    assert exc.value.status_code == 403
+
+
+def test_delete_admin_as_admin_forbidden(dynamodb_table: None) -> None:
+    _seed_admin()
+    with pytest.raises(HTTPException) as exc:
+        user_service.delete_user("admin-id", _caller(UserRole.ADMIN))
+    assert exc.value.status_code == 403
+
+
+def test_reset_password_admin_as_admin_forbidden(dynamodb_table: None) -> None:
+    _seed_admin()
+    with pytest.raises(HTTPException) as exc:
+        user_service.reset_password("admin-id", _caller(UserRole.ADMIN))
+    assert exc.value.status_code == 403
+
+
+# ── _guard_caller_scope: ROOT_ADMIN cannot mutate an AGENT ───────────────────
+
+def test_update_agent_as_root_admin_forbidden(dynamodb_table: None) -> None:
+    uid = _create_agent()
+    body = UpdateUserRequest(firstName="Hacked")
+    with pytest.raises(HTTPException) as exc:
+        user_service.update_user(uid, body, _caller(UserRole.ROOT_ADMIN))
+    assert exc.value.status_code == 403
+
+
+def test_disable_agent_as_root_admin_forbidden(dynamodb_table: None) -> None:
+    uid = _create_agent()
+    with pytest.raises(HTTPException) as exc:
+        user_service.disable_user(uid, _caller(UserRole.ROOT_ADMIN))
+    assert exc.value.status_code == 403
+
+
+def test_enable_agent_as_root_admin_forbidden(dynamodb_table: None) -> None:
+    uid = _create_agent()
+    with pytest.raises(HTTPException) as exc:
+        user_service.enable_user(uid, _caller(UserRole.ROOT_ADMIN))
+    assert exc.value.status_code == 403
+
+
+def test_delete_agent_as_root_admin_forbidden(dynamodb_table: None) -> None:
+    uid = _create_agent()
+    with pytest.raises(HTTPException) as exc:
+        user_service.delete_user(uid, _caller(UserRole.ROOT_ADMIN))
+    assert exc.value.status_code == 403
+
+
+def test_reset_password_agent_as_root_admin_forbidden(dynamodb_table: None) -> None:
+    uid = _create_agent()
+    with pytest.raises(HTTPException) as exc:
+        user_service.reset_password(uid, _caller(UserRole.ROOT_ADMIN))
     assert exc.value.status_code == 403
