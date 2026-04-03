@@ -93,7 +93,7 @@ services:
       K6_CLIENT_BASE_URL:       https://d3teym7iix42sm.cloudfront.net
       K6_COGNITO_CLIENT_ID:     "3k77o7k5ufbmoisholtq3ff2gf"
       K6_COGNITO_REGION:        ap-southeast-1
-      K6_COGNITO_USER_PASSWORD: "***REDACTED***"
+      K6_COGNITO_USER_PASSWORD: ${K6_COGNITO_USER_PASSWORD}
     volumes:
       - .:/scripts
     working_dir: /scripts

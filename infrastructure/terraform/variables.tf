@@ -420,12 +420,6 @@ variable "cloudfront_distribution_id" {
   type        = string
 }
 
-variable "k6_direct_access_cidrs" {
-  description = "CIDR blocks allowed to reach the ALB directly on port 443, bypassing CloudFront. For k6 load testing in non-production environments only. Empty list disables direct access."
-  type        = list(string)
-  default     = []
-}
-
 variable "k6_container_image" {
   description = "Full ECR image URI for the k6 load-test container (built from k6/Dockerfile). Leave empty until the image is built and pushed."
   type        = string

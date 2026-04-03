@@ -187,7 +187,6 @@ module "security" {
   cognito_user_pool_arn      = module.auth.cognito_user_pool_arn
   ses_identity_arn           = module.auth.ses_identity_arn
   cloudfront_distribution_id = var.cloudfront_distribution_id
-  k6_direct_access_cidrs     = var.k6_direct_access_cidrs
 }
 
 module "data-layer" {

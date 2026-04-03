@@ -194,7 +194,7 @@ resource "aws_security_group_rule" "ecs_k6_egress_alb" {
   protocol                 = "tcp"
   source_security_group_id = aws_security_group.alb.id
   security_group_id        = aws_security_group.ecs_k6.id
-  description              = "k6 ECS task → ALB HTTPS (VPC-internal)"
+  description              = "k6 ECS task to ALB HTTPS (VPC-internal)"
 }
 
 # k6 → internet HTTPS — required for Cognito InitiateAuth in setup()
@@ -205,7 +205,7 @@ resource "aws_security_group_rule" "ecs_k6_egress_https_internet" {
   protocol          = "tcp"
   cidr_blocks       = ["0.0.0.0/0"]
   security_group_id = aws_security_group.ecs_k6.id
-  description       = "k6 ECS task → internet HTTPS (Cognito auth)"
+  description       = "k6 ECS task to internet HTTPS (Cognito auth)"
 }
 
 # ALB accepts HTTPS from k6 ECS task SG (VPC-internal only — does not open ALB to internet)
