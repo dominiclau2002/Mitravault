@@ -23,6 +23,11 @@ output "cognito_domain" {
   value       = "${aws_cognito_user_pool_domain.main.domain}.auth.${var.aws_region}.amazoncognito.com"
 }
 
+output "k6_client_id" {
+  description = "Cognito app client ID for k6 load testing (USER_PASSWORD_AUTH) — pass as K6_COGNITO_CLIENT_ID"
+  value       = aws_cognito_user_pool_client.k6_load_test.id
+}
+
 output "ses_identity_arn" {
   description = "Constructed SES email identity ARN  -  aws_ses_email_identity has no .arn attribute in provider 5.x"
   value       = "arn:aws:ses:${var.aws_region}:${data.aws_caller_identity.current.account_id}:identity/${aws_ses_email_identity.sender.email}"
