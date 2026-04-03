@@ -46,6 +46,13 @@ public class ClientApplicationService {
     /** Digits only, 10-15 length. Input is normalized (strip +, spaces) before validation. */
     private static final Pattern PHONE_PATTERN = Pattern.compile("^\\d{10,15}$");
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$");
+    private static final Pattern DISALLOWED_MARKUP_PATTERN =
+            Pattern.compile("(?i)(<\\s*/?\\s*[a-z!][^>]*>|javascript:|on\\w+\\s*=)");
+    private static final Pattern ADDRESS_PATTERN = Pattern.compile("^[A-Za-z0-9 .,#'()/-]{5,120}$");
+    private static final Pattern CITY_PATTERN = Pattern.compile("^[\\p{L} .'-]{1,80}$");
+    private static final Pattern STATE_PATTERN = Pattern.compile("^[\\p{L}0-9 .,'()/-]{1,60}$");
+    private static final Pattern COUNTRY_PATTERN = Pattern.compile("^[\\p{L} .'-]{2,56}$");
+    private static final Pattern CONTROL_OR_NEWLINE_PATTERN = Pattern.compile("[\\p{Cntrl}]");
     private static final Map<String, String> GENDER_NORMALIZED_TO_CANONICAL = Map.of(
             "male", "Male",
             "female", "Female",
@@ -331,6 +338,13 @@ public class ClientApplicationService {
             boolean partial,
             String countryForValidation) {
         normalizeClientPayload(payload);
+        rejectIfMarkupPayload("firstName", payload.getFirstName());
+        rejectIfMarkupPayload("lastName", payload.getLastName());
+        rejectIfMarkupPayload("address", payload.getAddress());
+        rejectIfMarkupPayload("city", payload.getCity());
+        rejectIfMarkupPayload("state", payload.getState());
+        rejectIfMarkupPayload("country", payload.getCountry());
+        rejectIfMarkupPayload("postalCode", payload.getPostalCode());
         String effectiveCountry = countryForValidation != null ? countryForValidation : payload.getCountry();
 
         if (requireClientId && payload.getClientId() == null) {
@@ -367,7 +381,9 @@ public class ClientApplicationService {
             }
         }
         if (!partial || !isBlank(payload.getEmail())) {
-            if (isBlank(payload.getEmail()) || !EMAIL_PATTERN.matcher(payload.getEmail()).matches()) {
+            if (isBlank(payload.getEmail())
+                    || payload.getEmail().length() > 254
+                    || !EMAIL_PATTERN.matcher(payload.getEmail()).matches()) {
                 log.warn("Validation failed: email must be a valid format | value={}", payload.getEmail());
                 throw new ValidationException("email must be a valid format");
             }
@@ -405,10 +421,35 @@ public class ClientApplicationService {
             }
         }
         if (!partial || !isBlank(payload.getAddress())) {
-            if (isBlank(payload.getAddress()) || payload.getAddress().length() < 5 || payload.getAddress().length() > 100) {
-                log.warn("Validation failed: address must be 5-100 characters | value={} length={}",
+            if (isBlank(payload.getAddress()) || !ADDRESS_PATTERN.matcher(payload.getAddress()).matches()) {
+                log.warn("Validation failed: address must use allowed characters and be 5-120 characters | value={} length={}",
                         payload.getAddress(), payload.getAddress() != null ? payload.getAddress().length() : 0);
-                throw new ValidationException("address must be 5-100 characters");
+                throw new ValidationException("address must use allowed characters and be 5-120 characters");
+            }
+            if (CONTROL_OR_NEWLINE_PATTERN.matcher(payload.getAddress()).find()) {
+                log.warn("Validation failed: address contains control characters/newlines | value={}", payload.getAddress());
+                throw new ValidationException("address contains unsupported control characters");
+            }
+        }
+        if (!partial || !isBlank(payload.getCity())) {
+            if (isBlank(payload.getCity()) || !CITY_PATTERN.matcher(payload.getCity()).matches()) {
+                log.warn("Validation failed: city must use letters and common separators, max 80 chars | value={} length={}",
+                        payload.getCity(), payload.getCity() != null ? payload.getCity().length() : 0);
+                throw new ValidationException("city must use letters and common separators, max 80 chars");
+            }
+        }
+        if (!partial || !isBlank(payload.getState())) {
+            if (isBlank(payload.getState()) || !STATE_PATTERN.matcher(payload.getState()).matches()) {
+                log.warn("Validation failed: state must use allowed characters, max 60 chars | value={} length={}",
+                        payload.getState(), payload.getState() != null ? payload.getState().length() : 0);
+                throw new ValidationException("state must use allowed characters, max 60 chars");
+            }
+        }
+        if (!partial || !isBlank(payload.getCountry())) {
+            if (isBlank(payload.getCountry()) || !COUNTRY_PATTERN.matcher(payload.getCountry()).matches()) {
+                log.warn("Validation failed: country must use letters and common separators, 2-56 chars | value={} length={}",
+                        payload.getCountry(), payload.getCountry() != null ? payload.getCountry().length() : 0);
+                throw new ValidationException("country must use letters and common separators, 2-56 chars");
             }
         }
         if (!partial || !isBlank(payload.getPostalCode())) {
@@ -464,6 +505,12 @@ public class ClientApplicationService {
 
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
+    }
+
+    private static void rejectIfMarkupPayload(String fieldName, String value) {
+        if (!isBlank(value) && DISALLOWED_MARKUP_PATTERN.matcher(value).find()) {
+            throw new ValidationException(fieldName + " contains disallowed markup");
+        }
     }
 
     private static ClientEntity cloneForLogs(ClientEntity source) {

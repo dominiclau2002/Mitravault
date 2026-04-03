@@ -52,6 +52,20 @@ This document describes tests grouped by folder.
 | `existsByEmailIgnoreCaseAndClientIdNotExcludesSameClientId`              | Duplicate email checks exclude current client id during updates.                           |
 | `existsByPhoneAndClientIdNotExcludesSameClientId`                        | Duplicate phone checks exclude current client id during updates.                           |
 
+### [`RepositorySqlInjectionIntegrationTest`](java/com/scrooge/clientservice/integration/repository/RepositorySqlInjectionIntegrationTest.java)
+
+- **Location:** [`src/test/java/com/scrooge/clientservice/integration/repository/RepositorySqlInjectionIntegrationTest.java`](java/com/scrooge/clientservice/integration/repository/RepositorySqlInjectionIntegrationTest.java)
+- **Purpose:** SQL injection resilience checks for repository string lookups using parameterized malicious payload variants.
+
+| Test                                                                | Description                                                                                     |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `findByAgentIdTreatsSqlInjectionPayloadAsLiteralString`             | Parameterized: agent lookup treats SQLi payloads as literal values and does not broaden reads. |
+| `findByAgentIdOrderByClientIdAscTreatsSqlInjectionPayloadAsLiteralString` | Parameterized: ordered agent lookup treats SQLi payloads as literal values.              |
+| `existsByEmailIgnoreCaseTreatsSqlInjectionPayloadAsLiteralString`   | Parameterized: email existence lookup does not match SQLi payloads.                            |
+| `existsByPhoneTreatsSqlInjectionPayloadAsLiteralString`             | Parameterized: phone existence lookup does not match SQLi payloads.                            |
+| `existsByPhoneAndClientIdNotTreatsSqlInjectionPayloadAsLiteralString` | Parameterized: phone+exclude lookup does not match SQLi payloads.                           |
+| `baselineLegitimateLookupsStillWork`                                | Positive-control checks confirm normal lookups still match expected seeded records.            |
+
 ### `integration/security`
 
 ### [`HttpSecurityAndExceptionMappingTest`](java/com/scrooge/clientservice/integration/security/HttpSecurityAndExceptionMappingTest.java)
@@ -257,6 +271,43 @@ This document describes tests grouped by folder.
 | `createClientRejectsUsInvalidPostalFormat`                         | Rejects invalid US postal format.                           |
 | `createClientRejectsPostalCodeWhenCountryMissing`                  | Rejects postal validation when `country` is missing.        |
 | `createClientRejectsUnsupportedCountryForPhoneAndPostalValidation` | Rejects unsupported countries for phone/postal rule checks. |
+
+### [`ClientApplicationServiceAddressCityValidationTest`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceAddressCityValidationTest.java)
+
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientApplicationServiceAddressCityValidationTest.java`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceAddressCityValidationTest.java)
+- **Purpose:** Validates strict allowlist rules for address and city fields, including unicode-city support and control/newline rejection for address.
+
+| Test                                                 | Description                                                                 |
+| ---------------------------------------------------- | --------------------------------------------------------------------------- |
+| `createClientAcceptsAddressWithAllowedCharacters`    | Accepts address using configured practical allowed characters.              |
+| `createClientRejectsAddressWithDisallowedCharacters` | Rejects address containing symbols outside the allowed character set.       |
+| `createClientRejectsAddressWithNewline`              | Rejects address values containing control/newline characters.               |
+| `createClientAcceptsUnicodeCityName`                 | Accepts city values with unicode letters (for international names).         |
+| `createClientRejectsCityWithDigits`                  | Rejects city values containing digits.                                      |
+| `createClientRejectsCityWithUnsupportedSymbols`      | Rejects city values containing unsupported symbols.                         |
+
+### [`ClientApplicationServiceLengthBoundsValidationTest`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceLengthBoundsValidationTest.java)
+
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientApplicationServiceLengthBoundsValidationTest.java`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceLengthBoundsValidationTest.java)
+- **Purpose:** Enforces explicit length bounds for email/state/country while allowing non-ISO country names.
+
+| Test                                           | Description                                                                |
+| ---------------------------------------------- | -------------------------------------------------------------------------- |
+| `createClientRejectsEmailLongerThan254Characters` | Rejects email values longer than 254 characters.                        |
+| `createClientRejectsStateLongerThan60Characters`  | Rejects state values longer than 60 characters.                         |
+| `createClientRejectsCountryLongerThan56Characters` | Rejects country values longer than 56 characters.                       |
+| `createClientAcceptsNonIsoCountryNameWithinBounds` | Accepts human-readable country name (for example `United States`) within bounds. |
+
+### [`ClientApplicationServiceXssValidationTest`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceXssValidationTest.java)
+
+- **Location:** [`src/test/java/com/scrooge/clientservice/unit/service/ClientApplicationServiceXssValidationTest.java`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceXssValidationTest.java)
+- **Purpose:** Rejects markup/script payloads in plain-text profile fields for create/update paths.
+
+| Test                                           | Description                                                                 |
+| ---------------------------------------------- | --------------------------------------------------------------------------- |
+| `createClientRejectsMarkupPayload`             | Parameterized: create rejects HTML/script/event-handler payloads in text fields. |
+| `updateClientRejectsMarkupPayload`             | Parameterized: update rejects HTML/script/event-handler payloads in text fields. |
+| `createClientAcceptsPlainTextThatContainsNoMarkup` | Valid plain-text values without markup are accepted.                      |
 
 ### [`ClientApplicationServiceTestSupport`](java/com/scrooge/clientservice/unit/service/ClientApplicationServiceTestSupport.java)
 
