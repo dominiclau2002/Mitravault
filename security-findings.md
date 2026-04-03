@@ -121,7 +121,7 @@ Scope: Entire repository except `cognito-simulator` (excluded by request)
   2. Require explicit policy checks in service layer for every read/delete path.
   3. Add authorization unit/integration tests for cross-tenant/cross-agent access attempts.
 
-### F-004: GDPR deletion flow can leave partial data while deleting primary client record
+### (DONE) F-004: GDPR deletion flow can leave partial data while deleting primary client record
 
 - Severity: **High**
 - OWASP vulnerability mapping:
