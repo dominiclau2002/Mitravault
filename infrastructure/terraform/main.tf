@@ -290,6 +290,10 @@ module "serverless" {
   # Transaction Query Lambda  -  client service URL for the /agent route
   client_service_url = var.client_service_url
   user_service_url   = var.user_service_url
+
+  # Outbox Poller Lambda
+  iam_role_lambda_outbox_poller_arn      = module.security.iam_role_lambda_outbox_poller_arn
+  dynamodb_table_transaction_outbox_name = module.data-layer.dynamodb_table_transaction_outbox_name
 }
 
 

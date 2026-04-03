@@ -128,6 +128,16 @@ output "dynamodb_table_transactions_arn" {
   value       = aws_dynamodb_table.transactions.arn
 }
 
+output "dynamodb_table_transaction_outbox_name" {
+  description = "DynamoDB Transaction Outbox table name"
+  value       = aws_dynamodb_table.transaction_outbox.name
+}
+
+output "dynamodb_table_transaction_outbox_arn" {
+  description = "DynamoDB Transaction Outbox table ARN"
+  value       = aws_dynamodb_table.transaction_outbox.arn
+}
+
 output "rds_cluster_arn" {
   description = "Aurora cluster ARN (null when create_rds_cluster = false)"
   value       = length(aws_rds_cluster.primary) > 0 ? aws_rds_cluster.primary[0].arn : null

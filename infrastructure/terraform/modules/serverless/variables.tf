@@ -278,3 +278,19 @@ variable "user_service_url" {
   type        = string
   default     = ""
 }
+
+variable "iam_role_lambda_outbox_poller_arn" {
+  description = "IAM role ARN for Transaction Outbox Poller Lambda"
+  type        = string
+}
+
+variable "dynamodb_table_transaction_outbox_name" {
+  description = "DynamoDB Transaction Outbox table name"
+  type        = string
+}
+
+variable "outbox_poller_schedule_expression" {
+  description = "EventBridge schedule expression for the outbox poller (e.g. rate(1 minute))"
+  type        = string
+  default     = "rate(1 minute)"
+}
