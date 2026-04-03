@@ -1,6 +1,8 @@
 import json
 import logging
 import os
+import secrets
+import string
 import uuid
 from datetime import datetime, timezone, timedelta
 from typing import Any
@@ -52,6 +54,15 @@ def _guard_root_admin(target: User, action: str) -> None:
     """Prevent any mutation on the ROOT_ADMIN account."""
     if target.role == UserRole.ROOT_ADMIN:
         raise HTTPException(status_code=403, detail=f"Cannot {action} ROOT_ADMIN")
+
+
+def _generate_temp_password() -> str:
+    """
+    Local-dev only password generator.
+    Real Cognito environments should rely on Cognito-generated invite/reset flows.
+    """
+    alphabet = string.ascii_letters + string.digits + "!@#$"
+    return "".join(secrets.choice(alphabet) for _ in range(12)) + "A1!"
 
 
 # ── Cognito helpers ───────────────────────────────────────────────────────────
@@ -230,15 +241,22 @@ def create_user(body: CreateUserRequest, caller: TokenClaims) -> UserResponse:
     cognito = _get_cognito()
     pool_id = _get_pool_id()
     try:
-        cog_response = cognito.admin_create_user(
-            UserPoolId=pool_id,
-            Username=body.email,
-            UserAttributes=[
+        create_args = {
+            "UserPoolId": pool_id,
+            "Username": body.email,
+            "UserAttributes": [
                 {"Name": "email", "Value": body.email},
                 {"Name": "email_verified", "Value": "true"},
             ],
-            MessageAction="SUPPRESS",  # no welcome email in dev
-        )
+        }
+        if os.environ.get("COGNITO_ENDPOINT"):
+            # Local dev (moto/localstack): no built-in email delivery.
+            create_args["MessageAction"] = "SUPPRESS"
+        else:
+            # Production: Cognito sends invite email with a temporary password.
+            create_args["DesiredDeliveryMediums"] = ["EMAIL"]
+
+        cog_response = cognito.admin_create_user(**create_args)
     except ClientError as e:
         code = e.response["Error"]["Code"]
         if code == "UsernameExistsException":
@@ -256,15 +274,14 @@ def create_user(body: CreateUserRequest, caller: TokenClaims) -> UserResponse:
     )
 
     # ── Cognito: set a temporary password so the user can log in ─────────────
-    import secrets, string
-    alphabet = string.ascii_letters + string.digits + "!@#$"
-    temp_password = "".join(secrets.choice(alphabet) for _ in range(12)) + "A1!"
-    cognito.admin_set_user_password(
-        UserPoolId=pool_id,
-        Username=body.email,
-        Password=temp_password,
-        Permanent=False,
-    )
+    if os.environ.get("COGNITO_ENDPOINT"):
+        # Local dev (moto/localstack): set an explicit temporary password.
+        cognito.admin_set_user_password(
+            UserPoolId=pool_id,
+            Username=body.email,
+            Password=_generate_temp_password(),
+            Permanent=False,
+        )
 
     # ── DynamoDB: store profile ───────────────────────────────────────────────
     now = _now_iso()
@@ -287,9 +304,7 @@ def create_user(body: CreateUserRequest, caller: TokenClaims) -> UserResponse:
         target_user=user,
         crud_type="CREATE",
     )
-    response = UserResponse.from_user(user)
-    response.tempPassword = temp_password
-    return response
+    return UserResponse.from_user(user)
 
 
 def get_user(user_id: str, caller: TokenClaims) -> UserResponse:
@@ -434,13 +449,10 @@ def reset_password(user_id: str, caller: TokenClaims) -> None:
             # Local dev (moto): admin_reset_user_password requires CONFIRMED status which
             # moto-created users don't have. Use admin_set_user_password instead so the
             # call succeeds. No email is sent in local dev anyway.
-            import secrets, string
-            alphabet = string.ascii_letters + string.digits + "!@#$"
-            temp_password = "".join(secrets.choice(alphabet) for _ in range(12)) + "A1!"
             cognito.admin_set_user_password(
                 UserPoolId=pool_id,
                 Username=target.email,
-                Password=temp_password,
+                Password=_generate_temp_password(),
                 Permanent=False,
             )
         else:

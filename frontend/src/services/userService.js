@@ -28,7 +28,6 @@ const mapApiUserToUi = (user) => ({
   createdAt: user.createdAt,
   updatedAt: user.updatedAt,
   lastLoginAt: null,
-  tempPassword: user.tempPassword || null,
 });
 
 const filterUsers = (users, { search = '', status = 'all', role = 'all' } = {}) => {

@@ -86,8 +86,8 @@ def health_check():
     description=(
         "Creates a CRM staff account in DynamoDB and Cognito. "
         "ROOT_ADMIN callers may create ADMINs only; ADMIN callers may create AGENTs only. "
-        "Returns the created user including a one-time temporary password that must be "
-        "shared with the new user out-of-band."
+        "In production, Cognito sends the invite email directly to the new user's email "
+        "address with first-login password setup instructions."
     ),
     responses={
         **_ERR,

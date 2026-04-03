@@ -60,7 +60,6 @@ class UserResponse(BaseModel):
     """
     API response shape — what callers receive back.
     Excludes ttl (internal DynamoDB field, not relevant to the frontend).
-    tempPassword is only set on POST /users — the admin must share it with the new user.
     """
     userId: str
     email: str
@@ -70,7 +69,6 @@ class UserResponse(BaseModel):
     status: UserStatus
     createdAt: str
     updatedAt: str
-    tempPassword: Optional[str] = None
     createdByUserId: Optional[str] = None
 
     @classmethod

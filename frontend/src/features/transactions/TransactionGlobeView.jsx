@@ -91,7 +91,8 @@ function TransactionGlobeView({
 
   const bankLatitude = toFiniteNumber(bank?.latitude, FALLBACK_BANK.latitude);
   const bankLongitude = toFiniteNumber(bank?.longitude, FALLBACK_BANK.longitude);
-  const showRecenterButton = !loading && !initError && flows.length > 0;
+  const hasMappedVisuals = flows.length > 0 || fraudAreas.length > 0;
+  const showRecenterButton = !loading && !initError && hasMappedVisuals;
 
   const flyToDefaultView = useCallback((durationSeconds = 1.6) => {
     const viewer = viewerRef.current;
@@ -362,12 +363,10 @@ function TransactionGlobeView({
     });
   }, [bankLatitude, bankLongitude, flows, focusArea, fraudAreas, viewerReadyVersion]);
 
-  const emptyStateTitle = hasActiveFilters
-    ? 'No mapped flows for current filters'
-    : 'No mapped international flows yet';
-  const emptyStateMessage = hasActiveFilters
-    ? 'No international transaction flow matches your current filters. Adjust or clear them to see activity.'
-    : 'International transfer activity will appear here once qualifying transactions are available.';
+  const showFilterEmptyState = hasActiveFilters && !hasMappedVisuals;
+  const emptyStateTitle = 'No mapped flows for current filters';
+  const emptyStateMessage =
+    'No international transaction flow matches your current filters. Adjust or clear them to see activity.';
 
   return (
     <div>
@@ -403,7 +402,7 @@ function TransactionGlobeView({
           </div>
         ) : null}
 
-        {!loading && !initError && flows.length === 0 ? (
+        {!loading && !initError && showFilterEmptyState ? (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-gradient-to-b from-slate-900/30 via-slate-900/50 to-slate-950/70 px-4">
             <div className="w-full max-w-lg rounded-2xl border border-crm-border/80 bg-crm-bg/85 p-6 text-center shadow-[0_20px_40px_rgba(2,8,23,0.45)] backdrop-blur-sm sm:p-7">
               <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full border border-cyan-200/40 bg-cyan-300/15 text-cyan-100">
