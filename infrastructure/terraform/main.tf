@@ -372,6 +372,9 @@ module "compute" {
   # CORS  -  allowed origins for client service
   cors_allowed_origins = var.cors_allowed_origins
 
+  # GDPR  -  alert emails (reuses alarm_emails list) for partial cascade delete failures
+  gdpr_alert_email = join(",", var.alarm_emails)
+
   # Phase 9  -  HTTPS listener + Lambda routing
   domain_name                  = var.domain_name
   acm_cert_alb_arn             = var.domain_name != "" ? aws_acm_certificate_validation.alb[0].certificate_arn : ""
