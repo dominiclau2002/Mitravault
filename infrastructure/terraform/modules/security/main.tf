@@ -167,6 +167,60 @@ resource "aws_security_group_rule" "alb_ingress_http_cloudfront" {
 }
 
 # =============================================================================
+# k6 Load-Test ECS Task Security Group
+#
+# Dedicated SG for the k6 Fargate task that runs inside the VPC.
+# Egress to the ALB on 443 (VPC-internal — source SG, not CIDR) and to the
+# internet on 443 so k6 can reach the Cognito API for token pre-fetching.
+# The ALB ingress rule below allows this SG as a source, keeping the ALB
+# closed to the public internet while permitting VPC-internal k6 traffic.
+# =============================================================================
+
+resource "aws_security_group" "ecs_k6" {
+  name        = "${var.project_name}-${var.environment}-sg-ecs-k6"
+  description = "k6 load-test ECS task: HTTPS egress to ALB (VPC-internal) and Cognito (internet)"
+  vpc_id      = var.vpc_id
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-sg-ecs-k6"
+    Component = "k6"
+  }
+}
+
+# k6 → ALB HTTPS (VPC-internal, source SG)
+resource "aws_security_group_rule" "ecs_k6_egress_alb" {
+  type                     = "egress"
+  from_port                = 443
+  to_port                  = 443
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.alb.id
+  security_group_id        = aws_security_group.ecs_k6.id
+  description              = "k6 ECS task to ALB HTTPS (VPC-internal)"
+}
+
+# k6 → internet HTTPS — required for Cognito InitiateAuth in setup()
+resource "aws_security_group_rule" "ecs_k6_egress_https_internet" {
+  type              = "egress"
+  from_port         = 443
+  to_port           = 443
+  protocol          = "tcp"
+  cidr_blocks       = ["0.0.0.0/0"]
+  security_group_id = aws_security_group.ecs_k6.id
+  description       = "k6 ECS task to internet HTTPS (Cognito auth)"
+}
+
+# ALB accepts HTTPS from k6 ECS task SG (VPC-internal only — does not open ALB to internet)
+resource "aws_security_group_rule" "alb_ingress_k6_ecs" {
+  type                     = "ingress"
+  from_port                = 443
+  to_port                  = 443
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.ecs_k6.id
+  security_group_id        = aws_security_group.alb.id
+  description              = "ALB accepts HTTPS from k6 ECS task (VPC-internal)"
+}
+
+# =============================================================================
 # 2. ECS Account Service - Primary (private-app-1, ap-southeast-1a)
 # =============================================================================
 resource "aws_security_group" "ecs_account_primary" {

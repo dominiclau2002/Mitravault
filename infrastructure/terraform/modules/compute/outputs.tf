@@ -61,6 +61,16 @@ output "ecr_repo_client_service_url" {
   value       = aws_ecr_repository.client_service.repository_url
 }
 
+output "ecr_repo_k6_url" {
+  description = "ECR repository URL for the k6 load-test container image"
+  value       = aws_ecr_repository.k6.repository_url
+}
+
+output "ecs_task_definition_k6_arn" {
+  description = "ARN of the k6 ECS task definition — use with aws ecs run-task to launch a stress test"
+  value       = aws_ecs_task_definition.k6.arn
+}
+
 
 # =============================================================================
 # Target Groups
