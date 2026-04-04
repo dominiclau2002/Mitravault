@@ -624,10 +624,11 @@ resource "aws_lambda_function" "transaction_query" {
 
   environment {
     variables = {
-      ENVIRONMENT                 = var.environment
-      DYNAMODB_TABLE_TRANSACTIONS = var.dynamodb_table_transactions_name
-      CLIENT_SERVICE_URL          = var.client_service_url
-      AWS_REGION_OVERRIDE         = var.aws_region
+      ENVIRONMENT                        = var.environment
+      DYNAMODB_TABLE_TRANSACTIONS        = var.dynamodb_table_transactions_name
+      CLIENT_SERVICE_URL                 = var.client_service_url
+      AWS_REGION_OVERRIDE                = var.aws_region
+      SQS_QUEUE_EMAIL_NOTIFICATIONS_URL  = aws_sqs_queue.email_notifications.url
     }
   }
 

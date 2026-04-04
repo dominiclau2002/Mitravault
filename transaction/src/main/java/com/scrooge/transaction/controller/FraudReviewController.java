@@ -64,7 +64,7 @@ public class FraudReviewController {
         summary = "Resolve a flagged transaction",
         description = "Applies an agent decision to a PENDING_REVIEW transaction. "
             + "Valid actions: APPROVE (clears the flag), BLOCK (rejects the transaction), "
-            + "SMS_NOTIFY (sends an SMS alert to the client and keeps the transaction pending)."
+            + "EMAIL_NOTIFY (sends an email alert to the client and keeps the transaction pending)."
     )
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Transaction resolved"),

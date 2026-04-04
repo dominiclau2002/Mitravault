@@ -13,6 +13,9 @@ import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.QueryRequest;
 import software.amazon.awssdk.services.dynamodb.model.ScanRequest;
+import software.amazon.awssdk.services.dynamodb.model.UpdateItemRequest;
+import software.amazon.awssdk.services.sqs.SqsClient;
+import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 
 import java.math.BigDecimal;
 import java.net.URI;
@@ -53,7 +56,11 @@ public class TransactionQueryHandler
             LambdaClientFactory.env("CLIENT_SERVICE_URL", "");
     private static final String GSI_CLIENT_TIME = "ClientTimeIndex";
 
+    private static final String SQS_EMAIL_QUEUE_URL =
+            LambdaClientFactory.env("SQS_QUEUE_EMAIL_NOTIFICATIONS_URL", "");
+
     private static final DynamoDbClient DYNAMO = LambdaClientFactory.dynamoDbClient();
+    private static final SqsClient      SQS    = LambdaClientFactory.sqsClient();
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .registerModule(new JavaTimeModule())
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
@@ -66,6 +73,14 @@ public class TransactionQueryHandler
         String method = event.getHttpMethod() != null ? event.getHttpMethod().toUpperCase() : "GET";
 
         try {
+            // POST /api/v1/fraud/{id}/resolve — must be checked before the GET-only guard
+            if ("POST".equals(method) && path.startsWith("/api/v1/fraud/") && path.endsWith("/resolve")) {
+                String txId = path.substring("/api/v1/fraud/".length(), path.length() - "/resolve".length());
+                if (!txId.isBlank()) {
+                    return handleResolve(event, txId);
+                }
+            }
+
             if (!"GET".equals(method)) {
                 return response(405, "{\"error\":\"Method not allowed\"}");
             }
@@ -139,6 +154,108 @@ public class TransactionQueryHandler
                 .map(this::toPendingResponse)
                 .toList();
         return response(200, MAPPER.writeValueAsString(results));
+    }
+
+    private ApplicationLoadBalancerResponseEvent handleResolve(
+            ApplicationLoadBalancerRequestEvent event, String transactionId) throws Exception {
+
+        JsonNode reqNode = MAPPER.readTree(event.getBody() != null ? event.getBody() : "{}");
+        String action = reqNode.has("action") ? reqNode.get("action").asText("").toUpperCase() : "";
+
+        if (!action.equals("APPROVE") && !action.equals("BLOCK") && !action.equals("EMAIL_NOTIFY")) {
+            return response(400, "{\"error\":\"action must be APPROVE, BLOCK, or EMAIL_NOTIFY\"}");
+        }
+
+        // Fetch transaction
+        var queryResult = DYNAMO.query(QueryRequest.builder()
+                .tableName(TABLE)
+                .keyConditionExpression("transaction_id = :id")
+                .expressionAttributeValues(Map.of(":id", AttributeValue.fromS(transactionId)))
+                .limit(1)
+                .build());
+
+        if (queryResult.items().isEmpty()) {
+            return response(404, "{\"error\":\"Transaction not found\"}");
+        }
+
+        Map<String, AttributeValue> item = queryResult.items().get(0);
+        Transaction tx = fromAttributeMap(item);
+
+        if (tx.getStatus() != Transaction.TransactionStatus.PENDING_REVIEW) {
+            return response(409, "{\"error\":\"Transaction is not in PENDING_REVIEW state (current: "
+                    + tx.getStatus() + ")\"}");
+        }
+
+        String newStatus = switch (action) {
+            case "APPROVE"      -> "APPROVED";
+            case "BLOCK"        -> "REJECTED";
+            case "EMAIL_NOTIFY" -> "PENDING";
+            default             -> "PENDING";
+        };
+
+        if ("EMAIL_NOTIFY".equals(action)) {
+            String auth = header(event, "authorization");
+            sendClientEmail(tx.getClientId(), transactionId, tx.getAmount(), auth);
+        }
+
+        // Update status in DynamoDB (hash key = transaction_id, range key = timestamp)
+        String timestamp = item.get("timestamp").s();
+        DYNAMO.updateItem(UpdateItemRequest.builder()
+                .tableName(TABLE)
+                .key(Map.of(
+                        "transaction_id", AttributeValue.fromS(transactionId),
+                        "timestamp",      AttributeValue.fromS(timestamp)
+                ))
+                .updateExpression("SET #s = :status")
+                .expressionAttributeNames(Map.of("#s", "status"))
+                .expressionAttributeValues(Map.of(":status", AttributeValue.fromS(newStatus)))
+                .build());
+
+        tx.setStatus(Transaction.TransactionStatus.valueOf(newStatus));
+        return response(200, MAPPER.writeValueAsString(toPendingResponse(tx)));
+    }
+
+    private void sendClientEmail(String clientId, String transactionId, java.math.BigDecimal amount, String auth) {
+        try {
+            HttpClient http = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(5))
+                    .build();
+
+            HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
+                    .uri(URI.create(CLIENT_SERVICE_URL + "/" + clientId))
+                    .timeout(Duration.ofSeconds(5))
+                    .header("Accept", "application/json");
+
+            if (auth != null && !auth.isBlank()) {
+                reqBuilder.header("Authorization", auth);
+            }
+
+            HttpResponse<String> resp = http.send(reqBuilder.GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+
+            if (resp.statusCode() != 200) return;
+
+            JsonNode clientNode = MAPPER.readTree(resp.body());
+            String email = clientNode.has("email") ? clientNode.get("email").asText("") : "";
+            if (email.isBlank()) return;
+
+            String subject = "Suspicious transaction alert — action required";
+            String body = String.format(
+                    "Dear valued customer,%n%n" +
+                    "Our fraud detection system has flagged a transaction of SGD %.2f " +
+                    "(ID: %s) on your account as potentially suspicious.%n%n" +
+                    "If you did not authorise this transaction, please contact us immediately.%n%n" +
+                    "Scrooge Bank Security Team",
+                    amount, transactionId);
+
+            Map<String, String> payload = Map.of("to", email, "subject", subject, "body", body);
+            SQS.sendMessage(SendMessageRequest.builder()
+                    .queueUrl(SQS_EMAIL_QUEUE_URL)
+                    .messageBody(MAPPER.writeValueAsString(payload))
+                    .build());
+        } catch (Exception ignored) {
+            // Email is best-effort — do not fail the resolve action if email fails
+        }
     }
 
     private ApplicationLoadBalancerResponseEvent handleAgent(
