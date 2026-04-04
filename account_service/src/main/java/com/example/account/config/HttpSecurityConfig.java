@@ -29,11 +29,7 @@ public class HttpSecurityConfig {
     @Value("${CORS_ALLOWED_ORIGINS:http://localhost:5173}")
     private String allowedOrigins;
 
-    // TODO: think if this is required after getting this shit to work, im so done
-    /**
-     * Ignores the HTTP Authorization header for /ws so OAuth2 Bearer filter skips validation.
-     * SOAP auth uses the token in the SOAP envelope; HTTP header would trigger 401 before SOAP runs.
-     */
+    
     @Bean
     public BearerTokenResolver bearerTokenResolver() {
         DefaultBearerTokenResolver defaultResolver = new DefaultBearerTokenResolver();
