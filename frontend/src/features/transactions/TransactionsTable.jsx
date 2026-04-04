@@ -21,6 +21,8 @@ const RISK_STYLES = {
   high: 'bg-red-500/15 text-crm-text ring-red-500/30',
 };
 
+const normalizeTxnStatus = (value) => String(value || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+
 function RiskBadge({ score }) {
   const level = getRiskLevel(score);
   const label = formatRiskLabel(score);
@@ -135,16 +137,35 @@ function RiskWithAi({ score, aiExplanation, aiExplanationGeneratedAt, onOpenDeta
   const level = getRiskLevel(score);
   const label = formatRiskLabel(score);
   const style = RISK_STYLES[level];
+  const needsFraudReview = normalizeTxnStatus(row?.status) === 'PENDING_REVIEW';
 
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${style}`}>
-      <span>{label}</span>
-      <AiHint
-        aiExplanation={aiExplanation}
-        aiExplanationGeneratedAt={aiExplanationGeneratedAt}
-        onOpenDetails={onOpenDetails}
-        row={row}
-      />
+    <span className="inline-flex max-w-[14rem] flex-wrap items-center gap-1.5">
+      <span
+        className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${style}`}
+        {...(needsFraudReview
+          ? {
+              title:
+                'Risk band from score. This row is still in fraud review — open details to Approve, notify client, or Block.',
+            }
+          : {})}
+      >
+        <span>{label}</span>
+        <AiHint
+          aiExplanation={aiExplanation}
+          aiExplanationGeneratedAt={aiExplanationGeneratedAt}
+          onOpenDetails={onOpenDetails}
+          row={row}
+        />
+      </span>
+      {needsFraudReview ? (
+        <span
+          className="text-[10px] font-semibold leading-tight text-red-400"
+          title="Fraud review required — open details (AI icon) to Approve, notify client, or Block."
+        >
+          Needs review
+        </span>
+      ) : null}
     </span>
   );
 }
