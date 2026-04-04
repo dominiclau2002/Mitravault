@@ -530,12 +530,8 @@ function TransactionsPage() {
       if (globeLoading) {
         return 'Loading global transaction flow...';
       }
-      const mapped = globeViewData?.total || 0;
-      const flowWord = mapped === 1 ? 'flow' : 'flows';
-      if (mapped === 0 && globeClientIds.length > 0) {
-        return `0 mapped transaction ${flowWord} (no matching transactions for selected clients and filters)`;
-      }
-      return `${mapped} mapped transaction ${flowWord}`;
+      // Global view: no numeric summary beside the info icon — details belong in the tooltip.
+      return '';
     }
 
     if (loading) {
@@ -543,7 +539,7 @@ function TransactionsPage() {
     }
 
     return `${total} transaction${total === 1 ? '' : 's'}`;
-  }, [activeView, globeClientIds.length, globeLoading, globeViewData?.total, loading, total]);
+  }, [activeView, globeLoading, loading, total]);
 
   const activeError = activeView === 'global' ? globeError : error;
 
@@ -646,26 +642,29 @@ function TransactionsPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-crm-textMuted">
             <div className="flex items-center gap-2">
               {activeView === 'global' ? (
-                <div className="group relative inline-flex">
-                  <span
-                    tabIndex={0}
-                    aria-label="Global view information"
-                    className="inline-flex h-5 w-5 cursor-help items-center justify-center rounded-md text-crm-textMuted outline-none ring-crm-primary/70 transition-colors hover:text-crm-primary focus-visible:text-crm-primary focus-visible:ring-2"
-                  >
+                <div className="inline-flex items-center gap-2">
+                  <div className="group relative inline-flex shrink-0">
                     <span
-                      aria-hidden="true"
-                      className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-slate-300 text-[10px] font-bold leading-none text-slate-950"
+                      tabIndex={0}
+                      aria-label="Global view information"
+                      className="inline-flex h-5 w-5 cursor-help items-center justify-center rounded-md text-crm-textMuted outline-none ring-crm-primary/70 transition-colors hover:text-crm-primary focus-visible:text-crm-primary focus-visible:ring-2"
                     >
-                      i
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-slate-300 text-[10px] font-bold leading-none text-slate-950"
+                      >
+                        i
+                      </span>
                     </span>
-                  </span>
-                  <span className="pointer-events-none absolute left-0 top-full z-20 mt-3 hidden w-80 max-w-[85vw] rounded-xl border border-crm-primary/35 bg-crm-bg/95 px-3.5 py-2.5 text-xs leading-relaxed text-crm-text shadow-[0_14px_32px_rgba(2,8,23,0.55)] backdrop-blur-sm group-hover:block group-focus-within:block">
-                    <span className="absolute -top-1.5 left-3 h-3 w-3 rotate-45 border-l border-t border-crm-primary/35 bg-crm-bg/95" aria-hidden="true" />
-                    {GLOBAL_VIEW_TOOLTIP_TEXT}
-                  </span>
+                    <span className="pointer-events-none absolute left-0 top-full z-20 mt-3 hidden w-80 max-w-[85vw] rounded-xl border border-crm-primary/35 bg-crm-bg/95 px-3.5 py-2.5 text-xs leading-relaxed text-crm-text shadow-[0_14px_32px_rgba(2,8,23,0.55)] backdrop-blur-sm group-hover:block group-focus-within:block">
+                      <span className="absolute -top-1.5 left-3 h-3 w-3 rotate-45 border-l border-t border-crm-primary/35 bg-crm-bg/95" aria-hidden="true" />
+                      {GLOBAL_VIEW_TOOLTIP_TEXT}
+                    </span>
+                  </div>
+                  <span className="font-medium text-crm-text">View transaction flows</span>
                 </div>
               ) : null}
-              <p>{listSummaryLabel}</p>
+              {listSummaryLabel ? <p>{listSummaryLabel}</p> : null}
             </div>
             {lastUpdatedLabel ? <p>{lastUpdatedLabel}</p> : null}
           </div>
