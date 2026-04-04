@@ -208,27 +208,21 @@ class ClientApplicationServiceCoreWorkflowTest extends ClientApplicationServiceT
     @Test
     void getClientWithNonAgentRoleIsForbidden() {
         RequestActor admin = new RequestActor("admin-1", EnumSet.of(UserRole.ADMIN));
-        ClientEntity existing = new ClientEntity();
-        existing.setClientId(11L);
-        when(clientRepository.findById(11L)).thenReturn(Optional.of(existing));
 
-        ClientEntity result = service.getClient(11L, admin);
-        assertEquals(11L, result.getClientId());
+        assertThrows(ForbiddenException.class, () -> service.getClient(11L, admin));
+
+        verifyNoInteractions(clientRepository);
+        verifyNoInteractions(clientReadCache);
     }
 
     @Test
     void getClientsWithNonAgentRoleIsForbidden() {
         RequestActor admin = new RequestActor("admin-1", EnumSet.of(UserRole.ADMIN));
-        ClientEntity first = new ClientEntity();
-        first.setClientId(1L);
-        ClientEntity second = new ClientEntity();
-        second.setClientId(2L);
-        when(clientRepository.findAllByOrderByClientIdAsc()).thenReturn(List.of(first, second));
 
-        List<ClientEntity> result = service.getClients(admin);
-        assertEquals(2, result.size());
-        assertEquals(1L, result.get(0).getClientId());
-        assertEquals(2L, result.get(1).getClientId());
+        assertThrows(ForbiddenException.class, () -> service.getClients(admin));
+
+        verifyNoInteractions(clientRepository);
+        verifyNoInteractions(clientListCache);
     }
 
     @Test
