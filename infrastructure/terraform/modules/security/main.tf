@@ -2161,7 +2161,7 @@ resource "aws_iam_role_policy_attachment" "lambda_email" {
 resource "aws_iam_role" "lambda_execution_role_transaction_query" {
   name               = "${var.project_name}-${var.environment}-role-lambda-txn-query"
   assume_role_policy = data.aws_iam_policy_document.lambda_assume_role.json
-  description        = "Execution role for Transaction Query Lambda  -  DynamoDB Transactions read (GetItem, Query, Scan for /fraud/pending), CloudWatch Logs"
+  description        = "Execution role for Transaction Query Lambda  -  DynamoDB Transactions read (GetItem + Query via ClientTimeIndex GSI), CloudWatch Logs"
 }
 
 data "aws_iam_policy_document" "lambda_policy_transaction_query" {
@@ -2208,7 +2208,7 @@ data "aws_iam_policy_document" "lambda_policy_transaction_query" {
 
 resource "aws_iam_policy" "lambda_policy_transaction_query" {
   name        = "${var.project_name}-${var.environment}-policy-lambda-txn-query"
-  description = "Permissions for Transaction Query Lambda: DynamoDB Transactions read-only (GetItem, Query, Scan, GSI), CloudWatch Logs"
+  description = "Permissions for Transaction Query Lambda: DynamoDB Transactions read-only (GetItem + Query + GSI), CloudWatch Logs"
   policy      = data.aws_iam_policy_document.lambda_policy_transaction_query.json
 }
 
