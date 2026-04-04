@@ -1155,7 +1155,7 @@ resource "aws_ecs_service" "account_primary" {
   depends_on = [aws_lb_listener.http, aws_lb_listener.https] # HTTP always; HTTPS when domain configured
 
   lifecycle {
-    ignore_changes = [desired_count] # controlled manually or by autoscaling after initial deploy
+    ignore_changes = [desired_count, task_definition] # task_definition controlled by CI/CD pipeline
   }
 
   tags = {
@@ -1189,7 +1189,7 @@ resource "aws_ecs_service" "account_secondary" {
   depends_on = [aws_lb_listener.http, aws_lb_listener.https]
 
   lifecycle {
-    ignore_changes = [desired_count]
+    ignore_changes = [desired_count, task_definition] # task_definition controlled by CI/CD pipeline
   }
 
   tags = {
@@ -1442,7 +1442,7 @@ resource "aws_ecs_task_definition" "k6" {
         { name = "K6_COGNITO_CLIENT_ID",         value = var.k6_cognito_client_id },
         { name = "K6_COGNITO_REGION",         value = var.aws_region },
         { name = "K6_COGNITO_USER_PASSWORD",         value = var.k6_cognito_user_password },
-        { name = "K6_CLIENT_BASE_URL",         value = "https://api-origin.${var.domain_name}" },
+        { name = "K6_CLIENT_BASE_URL",           value = "https://${var.domain_name}" },
         { name = "K6_PROMETHEUS_RW_SERVER_URL",      value = var.k6_prometheus_rw_server_url },
         { name = "K6_PROMETHEUS_RW_USERNAME",        value = var.k6_prometheus_rw_username },
         { name = "K6_PROMETHEUS_RW_PASSWORD",        value = var.k6_prometheus_rw_password },
