@@ -271,7 +271,10 @@ resource "aws_wafv2_web_acl" "cloudfront" {
     }
   }
 
-  # Priority 40: IP Rate Limit  -  blocks IPs sending more than 2000 requests per 5-minute window
+  # Priority 40: IP Rate Limit  -  blocks IPs sending more than 10000 requests per 5-minute window.
+  # Limit set to support 100 concurrent users from a single NAT GW IP:
+  #   100 VUs × worst-case 1 req/s × 300s (5 min) = 30000, but realistic throughput
+  #   (5–15s per iteration) peaks at ~6000 req/5min. 10000 provides headroom.
   # Custom rule (not managed), so uses action { block {} } rather than override_action
   rule {
     name     = "IPRateLimit"
@@ -283,7 +286,7 @@ resource "aws_wafv2_web_acl" "cloudfront" {
 
     statement {
       rate_based_statement {
-        limit              = 2000
+        limit              = 10000
         aggregate_key_type = "IP"
       }
     }
