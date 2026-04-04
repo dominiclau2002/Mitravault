@@ -24,6 +24,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -186,7 +187,9 @@ public class TransactionService {
     ) {
         List<String> normalizedClientIds = (clientIds == null ? List.<String>of() : clientIds).stream()
                 .filter(StringUtils::hasText)
+                .flatMap(id -> Arrays.stream(id.split(",")))
                 .map(String::trim)
+                .filter(StringUtils::hasText)
                 .distinct()
                 .toList();
 

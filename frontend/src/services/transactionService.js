@@ -960,7 +960,9 @@ export const getTransactionGlobalView = async ({
   }
 
   const params = new URLSearchParams();
-  uniqueClientIds.forEach((id) => params.append('clientId', id));
+  // Single comma-separated clientId: ALB/Lambda queryStringParameters only keeps one value per key,
+  // so repeated ?clientId=a&clientId=b would collapse to one ID on hosted and return no/wrong flows.
+  params.set('clientId', uniqueClientIds.map((id) => toLookupId(id)).filter(Boolean).join(','));
 
   const normalizedType = normalizeType(type);
   if (normalizedType && normalizedType !== 'ALL') {

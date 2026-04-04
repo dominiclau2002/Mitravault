@@ -197,17 +197,7 @@ public class TransactionQueryHandler
         Map<String, String> params = event.getQueryStringParameters() != null
                 ? event.getQueryStringParameters() : Map.of();
 
-        String clientIdParam = params.get("clientId");
-        if (clientIdParam == null || clientIdParam.isBlank()) {
-            return response(400, "{\"error\":\"clientId is required\"}");
-        }
-
-        // ALB sends repeated query params as comma-separated in a single value
-        List<String> clientIds = Arrays.stream(clientIdParam.split(","))
-                .map(String::trim)
-                .filter(s -> !s.isBlank())
-                .distinct()
-                .toList();
+        List<String> clientIds = parseClientIdsFromAlbQuery(event);
 
         if (clientIds.isEmpty()) {
             return response(400, "{\"error\":\"clientId is required\"}");
@@ -724,6 +714,43 @@ public class TransactionQueryHandler
                 "Access-Control-Allow-Origin", "*"
         ));
         return r;
+    }
+
+    /**
+     * Resolves all {@code clientId} values from an ALB Lambda event. Repeated {@code ?clientId=a&clientId=b}
+     * often appear only in {@code multiValueQueryStringParameters}; the flat map may keep a single value.
+     */
+    private List<String> parseClientIdsFromAlbQuery(ApplicationLoadBalancerRequestEvent event) {
+        LinkedHashSet<String> ids = new LinkedHashSet<>();
+        Map<String, List<String>> multi = event.getMultiValueQueryStringParameters();
+        if (multi != null) {
+            List<String> values = multi.get("clientId");
+            if (values != null) {
+                for (String value : values) {
+                    if (value == null || value.isBlank()) {
+                        continue;
+                    }
+                    for (String token : value.split(",")) {
+                        String t = token.trim();
+                        if (!t.isBlank()) {
+                            ids.add(t);
+                        }
+                    }
+                }
+            }
+        }
+        if (ids.isEmpty() && event.getQueryStringParameters() != null) {
+            String clientIdParam = event.getQueryStringParameters().get("clientId");
+            if (clientIdParam != null && !clientIdParam.isBlank()) {
+                for (String token : clientIdParam.split(",")) {
+                    String t = token.trim();
+                    if (!t.isBlank()) {
+                        ids.add(t);
+                    }
+                }
+            }
+        }
+        return new ArrayList<>(ids);
     }
 
     private String queryParam(ApplicationLoadBalancerRequestEvent event, String key) {
