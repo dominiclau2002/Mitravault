@@ -32,7 +32,7 @@ elasticache_snapshot_retention_days = 7
 # --- Authentication ---
 callback_urls    = ["https://cs301g1t2.com/auth/callback"]
 logout_urls      = ["https://cs301g1t2.com/logout"]
-ses_sender_email = "noreply@<prod-domain>"            # TODO: replace with real email
+ses_sender_email = "noreply@<prod-domain>" # TODO: replace with real email
 
 # --- Compute ---
 ecs_task_cpu            = 1024
@@ -51,7 +51,7 @@ sftp_user_ssh_public_key  = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID+9lS15OnWuz7t
 
 # --- Frontend & CDN ---
 domain_name            = "cs301g1t2.com" # Custom domain served by CloudFront + ALB HTTPS listeners
-route53_zone_name      = "cs301g1t2.com"     # Root hosted zone; domain_name is a subdomain of this
+route53_zone_name      = "cs301g1t2.com" # Root hosted zone; domain_name is a subdomain of this
 cloudfront_price_class = "PriceClass_200"
 cors_allowed_origins   = "https://cs301g1t2.com"
 

@@ -24,8 +24,8 @@ create_rds_cluster                  = true # Free-tier account: Aurora requires 
 rds_instance_class                  = "db.t3.medium"
 rds_backup_retention_days           = 7
 rds_database_name                   = "crmdb"
-rds_deletion_protection             = true # Set true for prod
-rds_skip_final_snapshot             = false  # Set false for prod
+rds_deletion_protection             = true  # Set true for prod
+rds_skip_final_snapshot             = false # Set false for prod
 elasticache_node_type               = "cache.t3.micro"
 elasticache_snapshot_retention_days = 7
 
@@ -36,12 +36,12 @@ logout_urls      = ["https://itsag1t2.com/logout", "https://itsag1t2.com/login",
 ses_sender_email = "dominic.lau.2023@scis.smu.edu.sg" # Must verify in SES after first apply
 
 # --- Compute (Phase 7) ---
-ecs_task_cpu            = 512 # 0.25 vCPU (dev); 1024+ for prod
+ecs_task_cpu            = 512  # 0.25 vCPU (dev); 1024+ for prod
 ecs_task_memory         = 1024 # MiB; must be compatible with cpu
 container_image_account = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-account-service:3da33bf73f5392e2c38aba0d71898fc01a2450d8"
 container_image_client  = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-client-service:8db6f103a81dcbf04924323cc57344bf1534057c"
 health_check_path       = "/actuator/health"
-ecs_log_retention_days  = 30    # Dev: 30 days (cost savings). Prod: set 365 (CKV_AWS_338 compliance baseline)
+ecs_log_retention_days  = 30   # Dev: 30 days (cost savings). Prod: set 365 (CKV_AWS_338 compliance baseline)
 alb_deletion_protection = true # Set true for prod
 
 # --- Event-Driven (Phase 8) ---
@@ -63,7 +63,7 @@ sftp_ec2_ssh_cidr = "116.14.61.140/32"
 
 # --- Frontend & CDN (Phase 9) ---
 domain_name            = "itsag1t2.com" # Custom domain served by CloudFront + ALB HTTPS listeners
-route53_zone_name      = "itsag1t2.com"     # Root hosted zone; domain_name is a subdomain of this
+route53_zone_name      = "itsag1t2.com" # Root hosted zone; domain_name is a subdomain of this
 cloudfront_price_class = "PriceClass_All"
 
 # --- Monitoring (Phase 10) ---
@@ -88,4 +88,4 @@ client_service_url           = "https://itsag1t2.com/api/v1/clients"
 user_service_url             = "https://itsag1t2.com"
 
 # --- k6 Load Testing ---
-k6_container_image           = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-k6:latest"
+k6_container_image = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-k6:latest"

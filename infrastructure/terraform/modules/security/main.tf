@@ -2311,8 +2311,8 @@ data "aws_iam_policy_document" "lambda_policy_outbox_poller" {
   }
 
   statement {
-    sid    = "SQSSendMessageLogging"
-    effect = "Allow"
+    sid     = "SQSSendMessageLogging"
+    effect  = "Allow"
     actions = ["sqs:SendMessage"]
     resources = [
       "arn:aws:sqs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:${local.sqs_queue_logging_name}",

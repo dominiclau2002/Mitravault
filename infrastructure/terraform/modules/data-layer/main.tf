@@ -10,13 +10,13 @@
 # Module-Level Locals
 # =============================================================================
 locals {
-  dynamodb_table_accounts_name         = "${var.project_name}-${var.environment}-table-accounts"
-  dynamodb_table_logs_name             = "${var.project_name}-${var.environment}-table-logs"
-  dynamodb_table_users_name            = "${var.project_name}-${var.environment}-table-users"
-  dynamodb_table_transactions_name     = "${var.project_name}-${var.environment}-table-transactions"
+  dynamodb_table_accounts_name           = "${var.project_name}-${var.environment}-table-accounts"
+  dynamodb_table_logs_name               = "${var.project_name}-${var.environment}-table-logs"
+  dynamodb_table_users_name              = "${var.project_name}-${var.environment}-table-users"
+  dynamodb_table_transactions_name       = "${var.project_name}-${var.environment}-table-transactions"
   dynamodb_table_transaction_outbox_name = "${var.project_name}-${var.environment}-table-transaction-outbox"
-  secrets_prefix_client            = "${var.project_name}/${var.environment}/client-service"
-  secrets_prefix_account           = "${var.project_name}/${var.environment}/account-service"
+  secrets_prefix_client                  = "${var.project_name}/${var.environment}/client-service"
+  secrets_prefix_account                 = "${var.project_name}/${var.environment}/account-service"
 }
 
 

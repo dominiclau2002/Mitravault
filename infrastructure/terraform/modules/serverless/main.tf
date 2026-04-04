@@ -61,8 +61,8 @@ locals {
   lambda_fraud_ai_explainer_name = "${var.project_name}-${var.environment}-fraud-ai-explainer"
 
   # Lambda function name (outbox poller)
-  lambda_outbox_poller_name         = "${var.project_name}-${var.environment}-outbox-poller"
-  log_group_lambda_outbox_poller    = "/aws/lambda/${var.project_name}-${var.environment}-outbox-poller"
+  lambda_outbox_poller_name      = "${var.project_name}-${var.environment}-outbox-poller"
+  log_group_lambda_outbox_poller = "/aws/lambda/${var.project_name}-${var.environment}-outbox-poller"
 }
 
 

@@ -507,7 +507,7 @@ resource "aws_lb_listener_rule" "verification_https" {
   }
 }
 
-# Route /api/v1/clients and /api/v1/clients/* to Client Service  -  HTTP listener rule (priority 200, after verification at 150)
+# Route /api/v1/clients and /api/v1/clients/* to Client Service  -  HTTP listener rule (priority 200, after verification at 150 and audit activity at 175)
 resource "aws_lb_listener_rule" "client_http" {
   listener_arn = aws_lb_listener.http.arn
   priority     = 200
@@ -883,9 +883,10 @@ resource "aws_lb_listener_rule" "audit_logs_http" {
   }
 }
 
+# Priority 175 (not 265): ALB evaluates lower numbers first; /api/v1/clients/* can overlap longer paths, so activity must precede the client catch-all (200).
 resource "aws_lb_listener_rule" "audit_client_activity_http" {
   listener_arn = aws_lb_listener.http.arn
-  priority     = 265
+  priority     = 175
 
   condition {
     path_pattern {
@@ -929,7 +930,7 @@ resource "aws_lb_listener_rule" "audit_logs_https" {
 resource "aws_lb_listener_rule" "audit_client_activity_https" {
   count        = var.domain_name != "" ? 1 : 0
   listener_arn = aws_lb_listener.https[0].arn
-  priority     = 265
+  priority     = 175
 
   condition {
     path_pattern {
@@ -1437,10 +1438,10 @@ resource "aws_ecs_task_definition" "k6" {
       ]
 
       environment = [
-        { name = "K6_COGNITO_CLIENT_ID",     value = var.k6_cognito_client_id },
-        { name = "K6_COGNITO_REGION",        value = var.aws_region },
+        { name = "K6_COGNITO_CLIENT_ID", value = var.k6_cognito_client_id },
+        { name = "K6_COGNITO_REGION", value = var.aws_region },
         { name = "K6_COGNITO_USER_PASSWORD", value = var.k6_cognito_user_password },
-        { name = "K6_CLIENT_BASE_URL",       value = "https://api-origin.${var.domain_name}" },
+        { name = "K6_CLIENT_BASE_URL", value = "https://api-origin.${var.domain_name}" },
       ]
 
       logConfiguration = {
