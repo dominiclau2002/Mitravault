@@ -291,7 +291,10 @@ public class TransactionRepository {
         map.put(ATTR_AMOUNT,    AttributeValue.fromN(t.getAmount().toPlainString()));
         map.put(ATTR_DATE,      AttributeValue.fromS(t.getDate().toString()));
         map.put(ATTR_STATUS,    AttributeValue.fromS(t.getStatus().name()));
-        map.put(ATTR_TIMESTAMP, AttributeValue.fromS(String.valueOf(t.getTimestamp())));
+        long ts = t.getTimestamp() != null ? t.getTimestamp() : 0L;
+        map.put(ATTR_TIMESTAMP, AttributeValue.fromS(String.valueOf(ts)));
+        map.put(ATTR_GLOBAL_PARTITION, AttributeValue.fromS(GLOBAL_PARTITION_ALL));
+        map.put(ATTR_GLOBAL_SORT, AttributeValue.fromS(globalSortKey(ts, t.getTransactionId())));
 
         if (t.getCountry() != null) {
             map.put(ATTR_COUNTRY, AttributeValue.fromS(t.getCountry()));

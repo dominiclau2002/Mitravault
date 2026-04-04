@@ -760,6 +760,38 @@ export const listTransactions = async ({
     };
   }
 
+  if (isPrivilegedViewer(viewer)) {
+    const records = await fetchAllAdminTransactions();
+    const clientLookup = new Map();
+
+    const normalized = dedupeTransactions(records.map((entry) => normalizeTransaction(entry)));
+    const filtered = applyCommonFilters({
+      transactions: normalized,
+      clientLookup,
+      clientId,
+      search: searchTerm,
+      type,
+      status,
+      riskLevel,
+      dateFrom,
+      dateTo,
+      minAmount,
+      maxAmount,
+    });
+    const sorted = sortTransactions(filtered, sortBy, sortDirection);
+
+    const total = sorted.length;
+    const start = (page - 1) * pageSize;
+    const items = sorted.slice(start, start + pageSize).map(clone);
+
+    return {
+      items,
+      total,
+      page,
+      pageSize,
+    };
+  }
+
   const { candidateClientIds, clientLookup, resolvedAccountId } = await resolveRemoteCandidates({
     searchTerm,
     explicitClientId: clientId,

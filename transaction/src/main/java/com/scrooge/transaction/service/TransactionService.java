@@ -13,6 +13,7 @@ import com.scrooge.transaction.model.Transaction.TransactionType;
 import com.scrooge.transaction.outbox.OutboxEntry;
 import com.scrooge.transaction.repository.TransactionRepository;
 import lombok.RequiredArgsConstructor;
+import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -226,7 +227,8 @@ public class TransactionService {
         Map<String, AttributeValue> lek = null;
         int rounds = 0;
         while (collected.size() < resolvedLimit && rounds++ < 80) {
-            var page = transactionRepository.queryGlobalPartitionNewestFirst(500, lek);
+            TransactionRepository.GlobalAdminQueryPage page =
+                    transactionRepository.queryGlobalPartitionNewestFirst(500, lek);
             for (Transaction t : page.items()) {
                 if (!matchesType(t, normalizedTypeFilter)) {
                     continue;
@@ -256,7 +258,8 @@ public class TransactionService {
     public AdminListResponse listTransactionsForAdmin(int limit, String cursor) {
         int lim = (limit <= 0) ? 50 : Math.min(limit, 100);
         Map<String, AttributeValue> start = decodeAdminCursor(cursor);
-        var page = transactionRepository.queryGlobalPartitionNewestFirst(lim, start);
+        TransactionRepository.GlobalAdminQueryPage page =
+                transactionRepository.queryGlobalPartitionNewestFirst(lim, start);
         String next = (page.lastEvaluatedKey() == null || page.lastEvaluatedKey().isEmpty())
                 ? null
                 : encodeAdminCursor(page.lastEvaluatedKey());
