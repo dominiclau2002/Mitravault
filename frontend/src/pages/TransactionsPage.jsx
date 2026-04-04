@@ -531,7 +531,11 @@ function TransactionsPage() {
         return 'Loading global transaction flow...';
       }
       const mapped = globeViewData?.total || 0;
-      return `${mapped} mapped transaction flow${mapped === 1 ? '' : 's'}`;
+      const flowWord = mapped === 1 ? 'flow' : 'flows';
+      if (mapped === 0 && globeClientIds.length > 0) {
+        return `0 mapped transaction ${flowWord} (no matching transactions for selected clients and filters)`;
+      }
+      return `${mapped} mapped transaction ${flowWord}`;
     }
 
     if (loading) {
@@ -539,7 +543,7 @@ function TransactionsPage() {
     }
 
     return `${total} transaction${total === 1 ? '' : 's'}`;
-  }, [activeView, globeLoading, globeViewData?.total, loading, total]);
+  }, [activeView, globeClientIds.length, globeLoading, globeViewData?.total, loading, total]);
 
   const activeError = activeView === 'global' ? globeError : error;
 

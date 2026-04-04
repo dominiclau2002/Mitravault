@@ -1,5 +1,6 @@
 package com.scrooge.transaction.controller;
 
+import com.scrooge.transaction.dto.TransactionDto.AdminListResponse;
 import com.scrooge.transaction.dto.TransactionDto.CreateRequest;
 import com.scrooge.transaction.dto.TransactionDto.Response;
 import com.scrooge.transaction.dto.TransactionGlobalViewDto;
@@ -74,6 +75,77 @@ public class TransactionController {
         String agentId = jwt.getSubject();
         log.info("GET /api/v1/transactions/agent agentId={}", agentId);
         return ResponseEntity.ok(transactionService.getTransactionsByAgentId(agentId, jwt.getTokenValue()));
+    }
+
+    @Operation(
+        summary = "List all transactions (platform admin)",
+        description = "Cursor-paged list via GlobalTimeIndex. ADMIN or ROOT_ADMIN Cognito group required."
+    )
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Page returned"),
+        @ApiResponse(responseCode = "400", description = "Invalid cursor"),
+        @ApiResponse(responseCode = "401", description = "Missing or invalid JWT"),
+        @ApiResponse(responseCode = "403", description = "Caller is not ADMIN or ROOT_ADMIN"),
+    })
+    @GetMapping("/admin")
+    public ResponseEntity<AdminListResponse> listTransactionsForAdmin(
+            JwtAuthenticationToken authentication,
+            @RequestParam(defaultValue = "50") int limit,
+            @RequestParam(required = false) String cursor) {
+        Jwt jwt = authentication != null ? authentication.getToken() : null;
+        if (jwt == null || !StringUtils.hasText(jwt.getSubject())) {
+            throw new TransactionAccessException(HttpStatus.UNAUTHORIZED, "Missing subject claim");
+        }
+        if (!hasAdminOrRootRole(jwt)) {
+            throw new TransactionAccessException(HttpStatus.FORBIDDEN, "Role not permitted");
+        }
+        log.info("GET /api/v1/transactions/admin limit={}", limit);
+        return ResponseEntity.ok(transactionService.listTransactionsForAdmin(limit, cursor));
+    }
+
+    @Operation(
+        summary = "Global transaction view for platform admins",
+        description = "Same payload as /global-view but scopes data via GlobalTimeIndex (no clientId list). "
+            + "ADMIN or ROOT_ADMIN required."
+    )
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Global view data returned"),
+        @ApiResponse(responseCode = "401", description = "Missing or invalid JWT"),
+        @ApiResponse(responseCode = "403", description = "Caller is not ADMIN or ROOT_ADMIN"),
+    })
+    @GetMapping("/admin/global-view")
+    public ResponseEntity<TransactionGlobalViewDto.Response> getAdminGlobalView(
+            JwtAuthenticationToken authentication,
+            @Parameter(description = "Transaction type filter: D (Deposit) or W (Withdrawal)")
+            @RequestParam(required = false) String type,
+            @Parameter(description = "Start date filter (ISO 8601)", example = "2025-01-01")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+            @Parameter(description = "End date filter (ISO 8601)", example = "2025-12-31")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
+            @Parameter(description = "Minimum transaction amount (inclusive)")
+            @RequestParam(required = false) BigDecimal minAmount,
+            @Parameter(description = "Maximum transaction amount (inclusive)")
+            @RequestParam(required = false) BigDecimal maxAmount,
+            @Parameter(description = "Maximum number of flow items to return (default 500)")
+            @RequestParam(defaultValue = "500") Integer limit
+    ) {
+        Jwt jwt = authentication != null ? authentication.getToken() : null;
+        if (jwt == null || !StringUtils.hasText(jwt.getSubject())) {
+            throw new TransactionAccessException(HttpStatus.UNAUTHORIZED, "Missing subject claim");
+        }
+        if (!hasAdminOrRootRole(jwt)) {
+            throw new TransactionAccessException(HttpStatus.FORBIDDEN, "Role not permitted");
+        }
+        log.info("GET /api/v1/transactions/admin/global-view type={} dateFrom={} dateTo={} limit={}",
+                type, dateFrom, dateTo, limit);
+        return ResponseEntity.ok(transactionService.getAdminGlobalViewData(
+                type,
+                dateFrom,
+                dateTo,
+                minAmount,
+                maxAmount,
+                limit
+        ));
     }
 
     @Operation(
@@ -200,6 +272,33 @@ public class TransactionController {
             String[] tokens = text.split(",");
             for (String token : tokens) {
                 if ("AGENT".equalsIgnoreCase(token.trim())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean hasAdminOrRootRole(Jwt jwt) {
+        Object groups = jwt.getClaims().get("cognito:groups");
+
+        if (groups instanceof Collection<?> values) {
+            for (Object value : values) {
+                if (value == null) {
+                    continue;
+                }
+                String g = String.valueOf(value).trim().toUpperCase();
+                if ("ADMIN".equals(g) || "ROOT_ADMIN".equals(g)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        if (groups instanceof String text) {
+            for (String token : text.split(",")) {
+                String g = token.trim().toUpperCase();
+                if ("ADMIN".equals(g) || "ROOT_ADMIN".equals(g)) {
                     return true;
                 }
             }

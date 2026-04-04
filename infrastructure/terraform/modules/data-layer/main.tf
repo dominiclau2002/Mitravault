@@ -444,10 +444,27 @@ resource "aws_dynamodb_table" "transactions" {
     type = "S"
   }
 
+  attribute {
+    name = "global_partition"
+    type = "S"
+  }
+
+  attribute {
+    name = "global_sort"
+    type = "S"
+  }
+
   global_secondary_index {
     name            = "ClientTimeIndex"
     hash_key        = "client_id"
     range_key       = "timestamp"
+    projection_type = "ALL"
+  }
+
+  global_secondary_index {
+    name            = "GlobalTimeIndex"
+    hash_key        = "global_partition"
+    range_key       = "global_sort"
     projection_type = "ALL"
   }
 

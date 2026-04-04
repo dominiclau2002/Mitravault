@@ -39,6 +39,9 @@ final class TransactionIngestHelper {
     private static final String ATTR_COUNTRY          = "country";
     private static final String ATTR_ACCOUNT_ID       = "account_id";
     private static final String ATTR_AGENT_ID         = "agent_id";
+    private static final String ATTR_GLOBAL_PARTITION = "global_partition";
+    private static final String ATTR_GLOBAL_SORT      = "global_sort";
+    private static final String GLOBAL_PARTITION_ALL  = "ALL";
 
     private TransactionIngestHelper() {}
 
@@ -114,6 +117,9 @@ final class TransactionIngestHelper {
                     item.put(ATTR_DATE,      AttributeValue.fromS(LocalDate.parse(cols[colDate].trim()).toString()));
                     item.put(ATTR_STATUS,    AttributeValue.fromS(normalizeStatus(cols[colStatus].trim()).name()));
                     item.put(ATTR_TIMESTAMP, AttributeValue.fromS(String.valueOf(timestamp)));
+                    item.put(ATTR_GLOBAL_PARTITION, AttributeValue.fromS(GLOBAL_PARTITION_ALL));
+                    item.put(ATTR_GLOBAL_SORT, AttributeValue.fromS(
+                            String.format("%020d#%s", timestamp, id)));
                     item.put(ATTR_COUNTRY,   AttributeValue.fromS(country));
                     if (accountId != null) {
                         item.put(ATTR_ACCOUNT_ID, AttributeValue.fromS(accountId));

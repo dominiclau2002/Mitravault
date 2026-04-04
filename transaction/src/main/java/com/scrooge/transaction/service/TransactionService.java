@@ -1,7 +1,9 @@
 package com.scrooge.transaction.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.scrooge.transaction.dto.TransactionDto.AdminListResponse;
 import com.scrooge.transaction.dto.TransactionDto.CreateRequest;
 import com.scrooge.transaction.dto.TransactionDto.Response;
 import com.scrooge.transaction.dto.TransactionGlobalViewDto;
@@ -20,7 +22,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -199,12 +205,119 @@ public class TransactionService {
                 .limit(resolvedLimit)
                 .toList();
 
+        return buildGlobalViewResponse(filtered);
+    }
+
+    /**
+     * Globe aggregates for platform admins — reads newest transactions via {@code GlobalTimeIndex}
+     * without resolving client IDs.
+     */
+    public TransactionGlobalViewDto.Response getAdminGlobalViewData(
+            String type,
+            LocalDate dateFrom,
+            LocalDate dateTo,
+            BigDecimal minAmount,
+            BigDecimal maxAmount,
+            Integer limit
+    ) {
+        String normalizedTypeFilter = normalizeTypeFilter(type);
+        int resolvedLimit = resolveGlobalLimit(limit);
+        List<Transaction> collected = new ArrayList<>();
+        Map<String, AttributeValue> lek = null;
+        int rounds = 0;
+        while (collected.size() < resolvedLimit && rounds++ < 80) {
+            var page = transactionRepository.queryGlobalPartitionNewestFirst(500, lek);
+            for (Transaction t : page.items()) {
+                if (!matchesType(t, normalizedTypeFilter)) {
+                    continue;
+                }
+                if (!matchesDateRange(t, dateFrom, dateTo)) {
+                    continue;
+                }
+                if (!matchesAmountRange(t, minAmount, maxAmount)) {
+                    continue;
+                }
+                collected.add(t);
+                if (collected.size() >= resolvedLimit) {
+                    break;
+                }
+            }
+            if (collected.size() >= resolvedLimit) {
+                break;
+            }
+            if (page.lastEvaluatedKey() == null || page.lastEvaluatedKey().isEmpty()) {
+                break;
+            }
+            lek = page.lastEvaluatedKey();
+        }
+        return buildGlobalViewResponse(collected);
+    }
+
+    public AdminListResponse listTransactionsForAdmin(int limit, String cursor) {
+        int lim = (limit <= 0) ? 50 : Math.min(limit, 100);
+        Map<String, AttributeValue> start = decodeAdminCursor(cursor);
+        var page = transactionRepository.queryGlobalPartitionNewestFirst(lim, start);
+        String next = (page.lastEvaluatedKey() == null || page.lastEvaluatedKey().isEmpty())
+                ? null
+                : encodeAdminCursor(page.lastEvaluatedKey());
+        return AdminListResponse.builder()
+                .items(page.items().stream().map(this::toResponse).toList())
+                .nextCursor(next)
+                .build();
+    }
+
+    private Map<String, AttributeValue> decodeAdminCursor(String cursor) {
+        if (!StringUtils.hasText(cursor)) {
+            return null;
+        }
+        try {
+            byte[] raw = Base64.getUrlDecoder().decode(cursor);
+            Map<String, Map<String, String>> simple =
+                    objectMapper.readValue(raw, new TypeReference<>() {
+                    });
+            Map<String, AttributeValue> out = new HashMap<>();
+            for (var e : simple.entrySet()) {
+                Map<String, String> typed = e.getValue();
+                if (typed == null) {
+                    continue;
+                }
+                if (typed.get("S") != null) {
+                    out.put(e.getKey(), AttributeValue.fromS(typed.get("S")));
+                } else if (typed.get("N") != null) {
+                    out.put(e.getKey(), AttributeValue.fromN(typed.get("N")));
+                }
+            }
+            return out.isEmpty() ? null : out;
+        } catch (Exception ex) {
+            throw new IllegalArgumentException("Invalid cursor", ex);
+        }
+    }
+
+    private String encodeAdminCursor(Map<String, AttributeValue> lek) {
+        try {
+            Map<String, Map<String, String>> simple = new LinkedHashMap<>();
+            for (var e : lek.entrySet()) {
+                AttributeValue v = e.getValue();
+                if (v.s() != null) {
+                    simple.put(e.getKey(), Map.of("S", v.s()));
+                } else if (v.n() != null) {
+                    simple.put(e.getKey(), Map.of("N", v.n()));
+                }
+            }
+            return Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(objectMapper.writeValueAsBytes(simple));
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private TransactionGlobalViewDto.Response buildGlobalViewResponse(List<Transaction> filtered) {
         BigDecimal inboundAmount = BigDecimal.ZERO;
         BigDecimal outboundAmount = BigDecimal.ZERO;
         int inboundCount = 0;
         int outboundCount = 0;
 
-        List<TransactionGlobalViewDto.Flow> flows = new java.util.ArrayList<>(filtered.size());
+        List<TransactionGlobalViewDto.Flow> flows = new ArrayList<>(filtered.size());
         for (Transaction transaction : filtered) {
             String countryCode = normalizeCountryCode(transaction.getCountry());
             Coordinate destination = resolveCountryCoordinate(countryCode);

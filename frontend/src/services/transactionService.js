@@ -326,6 +326,29 @@ const fetchTransactionsForAuthenticatedAgent = async () => {
   return Array.isArray(response) ? response : [];
 };
 
+const fetchAllAdminTransactions = async () => {
+  const items = [];
+  let cursor = null;
+  const pageLimit = 500;
+  const maxPages = 60;
+  for (let i = 0; i < maxPages; i += 1) {
+    const params = new URLSearchParams();
+    params.set('limit', String(pageLimit));
+    if (cursor) {
+      params.set('cursor', cursor);
+    }
+    const response = await apiRequest(`/api/v1/transactions/admin?${params.toString()}`);
+    const batch = Array.isArray(response?.items) ? response.items : [];
+    items.push(...batch);
+    const next = response?.nextCursor;
+    if (!next || !batch.length) {
+      break;
+    }
+    cursor = next;
+  }
+  return items;
+};
+
 const fetchTransactionsByAccountId = async (accountId, limit = 5000) => {
   const resolvedAccountId = toLookupId(accountId);
   if (!resolvedAccountId) {
@@ -611,6 +634,10 @@ const normalizeGlobalViewResponse = (response = {}) => {
 
   const fallbackSummary = buildGlobalSummary(items);
 
+  const candidateClientIds = Array.isArray(response?.candidateClientIds)
+    ? response.candidateClientIds.map((id) => toLookupId(id)).filter(Boolean)
+    : [];
+
   return {
     bank,
     terrain: response?.terrain?.url
@@ -629,6 +656,7 @@ const normalizeGlobalViewResponse = (response = {}) => {
     },
     items,
     total: toFiniteNumber(response?.total, items.length),
+    candidateClientIds,
   };
 };
 
@@ -829,6 +857,63 @@ export const getTransactionGlobalView = async ({
       items: items.map(clone),
       total: items.length,
       candidateClientIds,
+    };
+  }
+
+  if (viewer?.role === ROLES.ROOT || viewer?.role === ROLES.ADMIN) {
+    const params = new URLSearchParams();
+    const normalizedType = normalizeType(type);
+    if (normalizedType && normalizedType !== 'ALL') {
+      params.set('type', normalizedType);
+    }
+
+    const normalizedDateFrom = toDateOnly(dateFrom);
+    const normalizedDateTo = toDateOnly(dateTo);
+
+    if (normalizedDateFrom) {
+      params.set('dateFrom', normalizedDateFrom);
+    }
+
+    if (normalizedDateTo) {
+      params.set('dateTo', normalizedDateTo);
+    }
+
+    if (minAmount !== '' && minAmount !== undefined) {
+      params.set('minAmount', String(minAmount));
+    }
+
+    if (maxAmount !== '' && maxAmount !== undefined) {
+      params.set('maxAmount', String(maxAmount));
+    }
+
+    params.set('limit', String(normalizedLimit));
+
+    const response = await apiRequest(`/api/v1/transactions/admin/global-view?${params.toString()}`);
+    const normalizedResponse = normalizeGlobalViewResponse(response);
+    const fromPayload = Array.isArray(normalizedResponse.candidateClientIds)
+      ? normalizedResponse.candidateClientIds.filter(Boolean)
+      : [];
+    const derivedIds = [
+      ...new Set(
+        (normalizedResponse.items || [])
+          .map((entry) => toLookupId(entry?.clientId))
+          .filter(Boolean)
+      ),
+    ];
+    const uniqueClientIds = fromPayload.length ? fromPayload : derivedIds;
+
+    const normalizedStatus = normalizeStatus(status);
+    if (!normalizedStatus || normalizedStatus === 'ALL') {
+      return { ...normalizedResponse, candidateClientIds: uniqueClientIds };
+    }
+
+    const items = normalizedResponse.items.filter((entry) => normalizeStatus(entry?.status) === normalizedStatus);
+    return {
+      ...normalizedResponse,
+      candidateClientIds: uniqueClientIds,
+      items,
+      total: items.length,
+      summary: buildGlobalSummary(items),
     };
   }
 

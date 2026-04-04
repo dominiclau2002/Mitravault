@@ -44,6 +44,15 @@ public class TransactionRepository {
     private static final String ATTR_AI_EXPLANATION_GENERATED_AT = "aiExplanationGeneratedAt";
 
     private static final String GSI_CLIENT_TIME        = "ClientTimeIndex";
+    private static final String GSI_GLOBAL_TIME        = "GlobalTimeIndex";
+    private static final String ATTR_GLOBAL_PARTITION  = "global_partition";
+    private static final String ATTR_GLOBAL_SORT       = "global_sort";
+    private static final String GLOBAL_PARTITION_ALL   = "ALL";
+
+    public record GlobalAdminQueryPage(
+            List<Transaction> items,
+            Map<String, AttributeValue> lastEvaluatedKey) {
+    }
 
     // ── Write ────────────────────────────────────────────────────────────────
 
@@ -151,6 +160,30 @@ public class TransactionRepository {
                 .limit(limit)
                 .build());
         return response.items().stream().map(this::fromAttributeMap).toList();
+    }
+
+    /**
+     * Newest-first page across all transactions via {@code GlobalTimeIndex}
+     * ({@code global_partition = ALL}). {@code exclusiveStartKey} may be {@code null} or empty.
+     */
+    public GlobalAdminQueryPage queryGlobalPartitionNewestFirst(int limit,
+                                                                Map<String, AttributeValue> exclusiveStartKey) {
+        int safeLimit = Math.max(1, Math.min(limit, 500));
+        var builder = QueryRequest.builder()
+                .tableName(tableName)
+                .indexName(GSI_GLOBAL_TIME)
+                .keyConditionExpression("global_partition = :gp")
+                .expressionAttributeValues(Map.of(
+                        ":gp", AttributeValue.fromS(GLOBAL_PARTITION_ALL)))
+                .scanIndexForward(false)
+                .limit(safeLimit);
+        if (exclusiveStartKey != null && !exclusiveStartKey.isEmpty()) {
+            builder.exclusiveStartKey(exclusiveStartKey);
+        }
+        var response = dynamoDbClient.query(builder.build());
+        List<Transaction> items = response.items().stream().map(this::fromAttributeMap).toList();
+        Map<String, AttributeValue> lek = response.lastEvaluatedKey();
+        return new GlobalAdminQueryPage(items, lek != null && !lek.isEmpty() ? lek : Map.of());
     }
 
     /**
@@ -277,6 +310,11 @@ public class TransactionRepository {
                     AttributeValue.fromN(String.valueOf(t.getAiExplanationGeneratedAt())));
         }
         return map;
+    }
+
+    private static String globalSortKey(long timestampEpochMs, String transactionId) {
+        String id = transactionId != null ? transactionId : "";
+        return String.format("%020d#%s", timestampEpochMs, id);
     }
 
     private Map<String, AttributeValue> toOutboxAttributeMap(OutboxEntry entry) {

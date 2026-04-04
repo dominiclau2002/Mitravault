@@ -4,6 +4,7 @@ import com.amazonaws.services.lambda.runtime.Context;
 import com.amazonaws.services.lambda.runtime.RequestHandler;
 import com.amazonaws.services.lambda.runtime.events.ApplicationLoadBalancerRequestEvent;
 import com.amazonaws.services.lambda.runtime.events.ApplicationLoadBalancerResponseEvent;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -15,6 +16,7 @@ import software.amazon.awssdk.services.dynamodb.model.QueryRequest;
 import software.amazon.awssdk.services.dynamodb.model.ScanRequest;
 
 import java.math.BigDecimal;
+import java.util.Base64;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -30,6 +32,8 @@ import java.util.*;
  * <ul>
  *   <li>{@code GET /api/v1/transactions?clientId=...}      — list transactions for a client</li>
  *   <li>{@code GET /api/v1/transactions/agent}             — list transactions for the authenticated agent's clients</li>
+ *   <li>{@code GET /api/v1/transactions/admin?limit=&cursor=} — cursor-paged all transactions (ADMIN / ROOT_ADMIN JWT)</li>
+ *   <li>{@code GET /api/v1/transactions/admin/global-view?...} — globe aggregate without client-service (ADMIN / ROOT_ADMIN)</li>
  *   <li>{@code GET /api/v1/transactions/global-view?...}   — aggregated flow data for the globe view</li>
  *   <li>{@code GET /api/v1/transactions/{id}}              — fetch a single transaction</li>
  *   <li>{@code GET /api/v1/fraud/pending}                  — list transactions in PENDING_REVIEW</li>
@@ -52,6 +56,8 @@ public class TransactionQueryHandler
     private static final String CLIENT_SERVICE_URL =
             LambdaClientFactory.env("CLIENT_SERVICE_URL", "");
     private static final String GSI_CLIENT_TIME = "ClientTimeIndex";
+    private static final String GSI_GLOBAL_TIME = "GlobalTimeIndex";
+    private static final String GLOBAL_PARTITION_ALL = "ALL";
 
     private static final DynamoDbClient DYNAMO = LambdaClientFactory.dynamoDbClient();
     private static final ObjectMapper MAPPER = new ObjectMapper()
@@ -73,6 +79,14 @@ public class TransactionQueryHandler
             // Must evaluate specific sub-paths before the generic /{id} catch-all
             if (path.equals("/api/v1/transactions/agent")) {
                 return handleAgent(event);
+            }
+
+            if (path.equals("/api/v1/transactions/admin/global-view")) {
+                return handleAdminGlobalView(event);
+            }
+
+            if (path.equals("/api/v1/transactions/admin")) {
+                return handleAdminList(event);
             }
 
             if (path.equals("/api/v1/transactions/global-view")) {
@@ -218,9 +232,138 @@ public class TransactionQueryHandler
                 .limit(limit)
                 .toList();
 
+        return response(200, MAPPER.writeValueAsString(buildGlobalViewPayloadMap(filtered, false)));
+    }
+
+    private ApplicationLoadBalancerResponseEvent handleAdminList(ApplicationLoadBalancerRequestEvent event)
+            throws Exception {
+
+        String auth = header(event, "authorization");
+        if (auth == null || !auth.startsWith("Bearer ")) {
+            return response(401, "{\"error\":\"Missing authorization token\"}");
+        }
+        String token = auth.substring(7);
+
+        Map<String, Object> claims = decodeJwtPayload(token);
+        if (!hasAdminOrRootRole(claims.get("cognito:groups"))) {
+            return response(403, "{\"error\":\"Role not permitted\"}");
+        }
+
+        Map<String, String> params = event.getQueryStringParameters() != null
+                ? event.getQueryStringParameters() : Map.of();
+
+        int limit;
+        try {
+            limit = Math.min(100, Math.max(1, Integer.parseInt(params.getOrDefault("limit", "50"))));
+        } catch (NumberFormatException e) {
+            return response(400, "{\"error\":\"Invalid limit\"}");
+        }
+
+        Map<String, AttributeValue> start;
+        try {
+            start = decodeCursor(params.get("cursor"));
+        } catch (Exception e) {
+            return response(400, "{\"error\":\"Invalid cursor\"}");
+        }
+
+        var qb = QueryRequest.builder()
+                .tableName(TABLE)
+                .indexName(GSI_GLOBAL_TIME)
+                .keyConditionExpression("global_partition = :gp")
+                .expressionAttributeValues(Map.of(":gp", AttributeValue.fromS(GLOBAL_PARTITION_ALL)))
+                .scanIndexForward(false)
+                .limit(limit);
+        if (start != null && !start.isEmpty()) {
+            qb = qb.exclusiveStartKey(start);
+        }
+
+        var resp = DYNAMO.query(qb.build());
+
+        List<Map<String, Object>> items = resp.items().stream()
+                .map(i -> toResponse(fromAttributeMap(i)))
+                .toList();
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("items", items);
+        Map<String, AttributeValue> outLek = resp.lastEvaluatedKey();
+        if (outLek != null && !outLek.isEmpty()) {
+            body.put("nextCursor", encodeCursor(outLek));
+        } else {
+            body.put("nextCursor", null);
+        }
+        return response(200, MAPPER.writeValueAsString(body));
+    }
+
+    private ApplicationLoadBalancerResponseEvent handleAdminGlobalView(ApplicationLoadBalancerRequestEvent event)
+            throws Exception {
+
+        String auth = header(event, "authorization");
+        if (auth == null || !auth.startsWith("Bearer ")) {
+            return response(401, "{\"error\":\"Missing authorization token\"}");
+        }
+        String token = auth.substring(7);
+
+        Map<String, Object> claims = decodeJwtPayload(token);
+        if (!hasAdminOrRootRole(claims.get("cognito:groups"))) {
+            return response(403, "{\"error\":\"Role not permitted\"}");
+        }
+
+        Map<String, String> params = event.getQueryStringParameters() != null
+                ? event.getQueryStringParameters() : Map.of();
+
+        String typeFilter = normalizeType(params.get("type"));
+        LocalDate dateFrom  = params.containsKey("dateFrom")  ? LocalDate.parse(params.get("dateFrom"))       : null;
+        LocalDate dateTo    = params.containsKey("dateTo")    ? LocalDate.parse(params.get("dateTo"))         : null;
+        BigDecimal minAmt   = params.containsKey("minAmount") ? new BigDecimal(params.get("minAmount"))       : null;
+        BigDecimal maxAmt   = params.containsKey("maxAmount") ? new BigDecimal(params.get("maxAmount"))       : null;
+        int limit           = params.containsKey("limit")     ? Math.min(Integer.parseInt(params.get("limit")), 1500) : 500;
+
+        List<Transaction> acc = new ArrayList<>();
+        Map<String, AttributeValue> lek = null;
+        int safety = 0;
+        while (acc.size() < limit && safety++ < 80) {
+            int pageSize = Math.min(500, limit - acc.size() + 200);
+            var qb = QueryRequest.builder()
+                    .tableName(TABLE)
+                    .indexName(GSI_GLOBAL_TIME)
+                    .keyConditionExpression("global_partition = :gp")
+                    .expressionAttributeValues(Map.of(":gp", AttributeValue.fromS(GLOBAL_PARTITION_ALL)))
+                    .scanIndexForward(false)
+                    .limit(Math.max(1, pageSize));
+            if (lek != null && !lek.isEmpty()) {
+                qb = qb.exclusiveStartKey(lek);
+            }
+            var resp = DYNAMO.query(qb.build());
+            for (var item : resp.items()) {
+                Transaction t = fromAttributeMap(item);
+                if (!matchesType(t, typeFilter)) {
+                    continue;
+                }
+                if (!matchesDateRange(t, dateFrom, dateTo)) {
+                    continue;
+                }
+                if (!matchesAmountRange(t, minAmt, maxAmt)) {
+                    continue;
+                }
+                acc.add(t);
+                if (acc.size() >= limit) {
+                    break;
+                }
+            }
+            lek = resp.lastEvaluatedKey();
+            if (lek == null || lek.isEmpty()) {
+                break;
+            }
+        }
+
+        return response(200, MAPPER.writeValueAsString(buildGlobalViewPayloadMap(acc, true)));
+    }
+
+    private Map<String, Object> buildGlobalViewPayloadMap(List<Transaction> filtered, boolean includeCandidateIds) {
         BigDecimal inboundAmt  = BigDecimal.ZERO;
         BigDecimal outboundAmt = BigDecimal.ZERO;
-        int inCount = 0, outCount = 0;
+        int inCount = 0;
+        int outCount = 0;
         List<Map<String, Object>> flows = new ArrayList<>(filtered.size());
 
         for (Transaction t : filtered) {
@@ -253,7 +396,6 @@ public class TransactionQueryHandler
             flow.put("fromLongitude", inbound ? dest[1] : 103.8198);
             flow.put("toLatitude",    inbound ? 1.3521  : dest[0]);
             flow.put("toLongitude",   inbound ? 103.8198 : dest[1]);
-            // Include risk metadata so globe fraud hot spots reflect table risk levels
             flow.put("riskScore",     t.getRiskScore());
             flow.put("triggeredSignals", t.getTriggeredSignals());
             flows.add(flow);
@@ -273,12 +415,80 @@ public class TransactionQueryHandler
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("bank",    bank);
-        result.put("terrain", null); // Cesium terrain not available in Lambda context
+        result.put("terrain", null);
         result.put("summary", summary);
         result.put("items",   flows);
         result.put("total",   flows.size());
 
-        return response(200, MAPPER.writeValueAsString(result));
+        if (includeCandidateIds) {
+            List<String> cand = filtered.stream()
+                    .map(Transaction::getClientId)
+                    .filter(Objects::nonNull)
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .distinct()
+                    .sorted()
+                    .toList();
+            result.put("candidateClientIds", cand);
+        }
+
+        return result;
+    }
+
+    private String encodeCursor(Map<String, AttributeValue> lek) throws Exception {
+        Map<String, Map<String, String>> simple = new LinkedHashMap<>();
+        for (var e : lek.entrySet()) {
+            AttributeValue v = e.getValue();
+            if (v.s() != null) {
+                simple.put(e.getKey(), Map.of("S", v.s()));
+            } else if (v.n() != null) {
+                simple.put(e.getKey(), Map.of("N", v.n()));
+            }
+        }
+        return Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(MAPPER.writeValueAsBytes(simple));
+    }
+
+    private Map<String, AttributeValue> decodeCursor(String cursor) throws Exception {
+        if (cursor == null || cursor.isBlank()) {
+            return null;
+        }
+        byte[] raw = Base64.getUrlDecoder().decode(cursor);
+        Map<String, Map<String, String>> simple =
+                MAPPER.readValue(raw, new TypeReference<>() {
+                });
+        Map<String, AttributeValue> out = new HashMap<>();
+        for (var e : simple.entrySet()) {
+            Map<String, String> typed = e.getValue();
+            if (typed == null) {
+                continue;
+            }
+            if (typed.get("S") != null) {
+                out.put(e.getKey(), AttributeValue.fromS(typed.get("S")));
+            } else if (typed.get("N") != null) {
+                out.put(e.getKey(), AttributeValue.fromN(typed.get("N")));
+            }
+        }
+        return out.isEmpty() ? null : out;
+    }
+
+    private boolean hasAdminOrRootRole(Object groups) {
+        if (groups instanceof List<?> list) {
+            return list.stream().anyMatch(g -> {
+                if (g == null) {
+                    return false;
+                }
+                String s = String.valueOf(g).trim().toUpperCase();
+                return "ADMIN".equals(s) || "ROOT_ADMIN".equals(s);
+            });
+        }
+        if (groups instanceof String text) {
+            return Arrays.stream(text.split(",")).anyMatch(token -> {
+                String s = token.trim().toUpperCase();
+                return "ADMIN".equals(s) || "ROOT_ADMIN".equals(s);
+            });
+        }
+        return false;
     }
 
     // ── DynamoDB ──────────────────────────────────────────────────────────────

@@ -99,14 +99,8 @@ public class ClientApplicationService {
         if (clientId == null) {
             throw new ValidationException("clientId is required");
         }
-        ClientEntity client;
-        if (actor != null && actor.hasRole(UserRole.ADMIN)) {
-            client = clientRepository.findById(clientId)
-                    .orElseThrow(() -> new NotFoundException("Client not found"));
-        } else {
-            String agentId = requireAgent(actor);
-            client = clientReadCache.getOwnedClient(agentId, clientId);
-        }
+        String agentId = requireAgent(actor);
+        ClientEntity client = clientReadCache.getOwnedClient(agentId, clientId);
         logService.log(LogCrudType.READ, List.of(),
                 actor.subject(), effectiveAdminId(actor), clientId);
         return client;
@@ -114,13 +108,8 @@ public class ClientApplicationService {
 
     @Transactional
     public List<ClientEntity> getClients(RequestActor actor) {
-        List<ClientEntity> clients;
-        if (actor != null && actor.hasRole(UserRole.ADMIN)) {
-            clients = clientRepository.findAllByOrderByClientIdAsc();
-        } else {
-            String agentId = requireAgent(actor);
-            clients = clientListCache.getClientsByAgent(agentId);
-        }
+        String agentId = requireAgent(actor);
+        List<ClientEntity> clients = clientListCache.getClientsByAgent(agentId);
         for (ClientEntity client : clients) {
             logService.log(LogCrudType.READ, List.of(), actor.subject(), effectiveAdminId(actor), client.getClientId());
         }

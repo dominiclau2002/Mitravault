@@ -132,7 +132,7 @@ function AppRouter() {
           <Route
             path="/clients/:clientId"
             element={
-              <RequireRole allowedRoles={ALLOWED_CLIENT_ROLES}>
+              <RequireRole allowedRoles={[ROLES.AGENT]}>
                 <ClientProfilePage />
               </RequireRole>
             }

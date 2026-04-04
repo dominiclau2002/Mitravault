@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 public class TransactionDto {
 
@@ -101,5 +102,15 @@ public class TransactionDto {
 
         @Schema(description = "Epoch milliseconds when the AI explanation was generated", example = "1741996900000")
         private Long aiExplanationGeneratedAt;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Schema(description = "Cursor-paged list of all transactions (ADMIN / ROOT_ADMIN only)")
+    public static class AdminListResponse {
+        private List<Response> items;
+        private String nextCursor;
     }
 }
