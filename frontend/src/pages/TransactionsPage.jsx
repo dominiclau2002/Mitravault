@@ -758,8 +758,8 @@ function TransactionsPage() {
 
               <div className="pointer-events-none absolute left-4 top-4 z-30 w-[320px] max-w-[calc(100%-2rem)]">
                 {showClientPanel ? (
-                  <div className="pointer-events-auto rounded-panel border border-crm-border bg-crm-surfaceAlt/75 p-4 shadow-[0_18px_34px_rgba(2,8,23,0.34)] backdrop-blur-md">
-                    <div className="mb-3 flex items-center justify-between gap-3">
+                  <div className="pointer-events-auto flex max-h-[min(460px,calc(100vh-9rem))] flex-col overflow-hidden rounded-panel border border-crm-border bg-crm-surfaceAlt/75 p-4 shadow-[0_18px_34px_rgba(2,8,23,0.34)] backdrop-blur-md">
+                    <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
                       <div className="text-xs font-semibold tracking-[0.16em] text-crm-textMuted">DATA SOURCES</div>
                       <button
                         type="button"
@@ -770,7 +770,7 @@ function TransactionsPage() {
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-2 rounded-full border border-crm-border bg-crm-bg/55 p-1">
+                    <div className="flex shrink-0 items-center gap-2 rounded-full border border-crm-border bg-crm-bg/55 p-1">
                       <button
                         type="button"
                         onClick={() => setOverlayTab('fraud')}
@@ -795,9 +795,10 @@ function TransactionsPage() {
                       </button>
                     </div>
 
+                    <div className="mt-4 flex min-h-0 flex-1 flex-col overflow-hidden">
                     {overlayTab === 'fraud' ? (
-                      <div className="mt-4">
-                        <div className="flex items-start justify-between gap-3">
+                      <>
+                        <div className="flex shrink-0 items-start justify-between gap-3">
                           <div>
                             <p className="text-sm font-semibold text-crm-text">Fraud Areas</p>
                             <p className="mt-0.5 text-xs text-crm-textMuted">
@@ -806,7 +807,7 @@ function TransactionsPage() {
                           </div>
                         </div>
 
-                        <div className="mt-3 max-h-[360px] space-y-2 overflow-auto pr-1">
+                        <div className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto overflow-x-hidden overscroll-y-contain pr-1 [scrollbar-gutter:stable]">
                           {fraudAreas.length ? (
                             fraudAreas.map((area) => {
                               const isFocused = focusedFraudArea?.countryCode === area.countryCode;
@@ -844,10 +845,10 @@ function TransactionsPage() {
                             </p>
                           )}
                         </div>
-                      </div>
+                      </>
                     ) : (
-                      <div className="mt-4">
-                        <div className="flex items-start justify-between gap-3">
+                      <>
+                        <div className="flex shrink-0 items-start justify-between gap-3">
                           <div>
                             <p className="text-sm font-semibold text-crm-text">Clients</p>
                             <p className="mt-0.5 text-xs text-crm-textMuted">
@@ -856,7 +857,7 @@ function TransactionsPage() {
                           </div>
                         </div>
 
-                        <div className="mt-3 flex items-center gap-2">
+                        <div className="mt-3 flex shrink-0 items-center gap-2">
                           <button
                             type="button"
                             onClick={() => {
@@ -881,7 +882,7 @@ function TransactionsPage() {
                           </button>
                         </div>
 
-                        <div className="mt-3">
+                        <div className="mt-3 shrink-0">
                           <input
                             value={clientPanelQuery}
                             onChange={(event) => setClientPanelQuery(event.target.value)}
@@ -890,7 +891,7 @@ function TransactionsPage() {
                           />
                         </div>
 
-                        <div className="mt-3 max-h-[340px] space-y-2 overflow-auto pr-1">
+                        <div className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto overflow-x-hidden overscroll-y-contain pr-1 [scrollbar-gutter:stable]">
                           {visibleClientIdsInPanel.length ? (
                             visibleClientIdsInPanel.map((id) => {
                               const checked = selectedClientIds.includes(id);
@@ -927,8 +928,9 @@ function TransactionsPage() {
                             </p>
                           )}
                         </div>
-                      </div>
+                      </>
                     )}
+                    </div>
                   </div>
                 ) : (
                   <button
