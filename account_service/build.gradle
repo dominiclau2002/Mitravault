@@ -41,8 +41,8 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
 	implementation 'org.jspecify:jspecify:1.0.0'
 
-	testImplementation 'org.testcontainers:testcontainers:1.20.4'
-	testImplementation 'org.testcontainers:junit-jupiter:1.20.4'
+	testImplementation 'org.testcontainers:testcontainers:1.21.4'
+	testImplementation 'org.testcontainers:junit-jupiter:1.21.4'
 	testImplementation 'org.springframework.boot:spring-boot-restclient:4.0.2'
 	testImplementation 'org.springframework.security:spring-security-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
