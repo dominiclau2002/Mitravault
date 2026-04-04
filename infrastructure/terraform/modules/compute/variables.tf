@@ -348,8 +348,20 @@ variable "k6_cognito_user_password" {
   default     = ""
 }
 
-variable "k6_cloud_token" {
-  description = "Grafana Cloud k6 API token for streaming metrics to the hosted dashboard (--out cloud)"
+variable "k6_prometheus_rw_server_url" {
+  description = "Grafana Cloud Prometheus Remote Write push URL"
+  type        = string
+  default     = ""
+}
+
+variable "k6_prometheus_rw_username" {
+  description = "Grafana Cloud Prometheus instance ID (numeric Basic Auth username)"
+  type        = string
+  default     = ""
+}
+
+variable "k6_prometheus_rw_password" {
+  description = "Grafana Cloud access policy token for Prometheus Remote Write (glc_... token)"
   type        = string
   sensitive   = true
   default     = ""

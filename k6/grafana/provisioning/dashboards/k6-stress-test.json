@@ -45,10 +45,9 @@
       },
       "targets": [
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT last(\"value\") FROM \"vus\" WHERE $timeFilter",
-          "rawQuery": true,
-          "alias": "VUs",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "k6_vus{testid=\"client-api-stress-test\"}",
+          "legendFormat": "VUs",
           "refId": "A"
         }
       ]
@@ -79,10 +78,9 @@
       },
       "targets": [
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT non_negative_derivative(max(\"value\"), 1s) FROM \"http_reqs\" WHERE $timeFilter GROUP BY time($__interval) fill(0)",
-          "rawQuery": true,
-          "alias": "req/s",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "rate(k6_http_reqs_total{testid=\"client-api-stress-test\"}[$__rate_interval])",
+          "legendFormat": "req/s",
           "refId": "A"
         }
       ]
@@ -116,10 +114,9 @@
       },
       "targets": [
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT last(\"value\") FROM \"http_req_failed\" WHERE $timeFilter",
-          "rawQuery": true,
-          "alias": "fail rate",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "k6_http_req_failed_rate{testid=\"client-api-stress-test\"}",
+          "legendFormat": "fail rate",
           "refId": "A"
         }
       ]
@@ -153,10 +150,9 @@
       },
       "targets": [
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT last(\"value\") FROM \"tx_fail_rate\" WHERE $timeFilter",
-          "rawQuery": true,
-          "alias": "tx fail rate",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "k6_tx_fail_rate_rate{testid=\"client-api-stress-test\"}",
+          "legendFormat": "tx fail rate",
           "refId": "A"
         }
       ]
@@ -189,10 +185,9 @@
       },
       "targets": [
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT percentile(\"value\", 95) FROM \"http_req_duration\" WHERE $timeFilter GROUP BY time($__interval) fill(previous)",
-          "rawQuery": true,
-          "alias": "p95",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "k6_http_req_duration_p95{testid=\"client-api-stress-test\"}",
+          "legendFormat": "p95",
           "refId": "A"
         }
       ]
@@ -205,7 +200,7 @@
       "description": "Combined CREATE + UPDATE + DELETE count",
       "gridPos": { "x": 20, "y": 1, "w": 4, "h": 4 },
       "options": {
-        "reduceOptions": { "calcs": ["sum"] },
+        "reduceOptions": { "calcs": ["lastNotNull"] },
         "colorMode": "value",
         "graphMode": "none"
       },
@@ -217,25 +212,10 @@
       },
       "targets": [
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT max(\"value\") FROM \"tx_create_total\" WHERE $timeFilter",
-          "rawQuery": true,
-          "alias": "creates",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "k6_tx_create_total_total{testid=\"client-api-stress-test\"} + k6_tx_update_total_total{testid=\"client-api-stress-test\"} + k6_tx_delete_total_total{testid=\"client-api-stress-test\"}",
+          "legendFormat": "total transactions",
           "refId": "A"
-        },
-        {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT max(\"value\") FROM \"tx_update_total\" WHERE $timeFilter",
-          "rawQuery": true,
-          "alias": "updates",
-          "refId": "B"
-        },
-        {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT max(\"value\") FROM \"tx_delete_total\" WHERE $timeFilter",
-          "rawQuery": true,
-          "alias": "deletes",
-          "refId": "C"
         }
       ]
     },
@@ -271,24 +251,21 @@
       },
       "targets": [
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT non_negative_derivative(max(\"value\"), 1s) FROM \"tx_create_total\" WHERE $timeFilter GROUP BY time($__interval) fill(0)",
-          "rawQuery": true,
-          "alias": "creates/s",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "rate(k6_tx_create_total_total{testid=\"client-api-stress-test\"}[$__rate_interval])",
+          "legendFormat": "creates/s",
           "refId": "A"
         },
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT non_negative_derivative(max(\"value\"), 1s) FROM \"tx_update_total\" WHERE $timeFilter GROUP BY time($__interval) fill(0)",
-          "rawQuery": true,
-          "alias": "updates/s",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "rate(k6_tx_update_total_total{testid=\"client-api-stress-test\"}[$__rate_interval])",
+          "legendFormat": "updates/s",
           "refId": "B"
         },
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT non_negative_derivative(max(\"value\"), 1s) FROM \"tx_delete_total\" WHERE $timeFilter GROUP BY time($__interval) fill(0)",
-          "rawQuery": true,
-          "alias": "deletes/s",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "rate(k6_tx_delete_total_total{testid=\"client-api-stress-test\"}[$__rate_interval])",
+          "legendFormat": "deletes/s",
           "refId": "C"
         }
       ]
@@ -313,10 +290,9 @@
       },
       "targets": [
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT last(\"value\") FROM \"vus\" WHERE $timeFilter GROUP BY time($__interval) fill(previous)",
-          "rawQuery": true,
-          "alias": "VUs",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "k6_vus{testid=\"client-api-stress-test\"}",
+          "legendFormat": "VUs",
           "refId": "A"
         }
       ]
@@ -344,24 +320,21 @@
       },
       "targets": [
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT percentile(\"value\", 50) FROM \"tx_create_duration_ms\" WHERE $timeFilter GROUP BY time($__interval) fill(previous)",
-          "rawQuery": true,
-          "alias": "p50",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "k6_tx_create_duration_ms_p50{testid=\"client-api-stress-test\"}",
+          "legendFormat": "p50",
           "refId": "A"
         },
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT percentile(\"value\", 95) FROM \"tx_create_duration_ms\" WHERE $timeFilter GROUP BY time($__interval) fill(previous)",
-          "rawQuery": true,
-          "alias": "p95",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "k6_tx_create_duration_ms_p95{testid=\"client-api-stress-test\"}",
+          "legendFormat": "p95",
           "refId": "B"
         },
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT percentile(\"value\", 99) FROM \"tx_create_duration_ms\" WHERE $timeFilter GROUP BY time($__interval) fill(previous)",
-          "rawQuery": true,
-          "alias": "p99",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "k6_tx_create_duration_ms_p99{testid=\"client-api-stress-test\"}",
+          "legendFormat": "p99",
           "refId": "C"
         }
       ]
@@ -381,24 +354,21 @@
       },
       "targets": [
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT percentile(\"value\", 50) FROM \"tx_update_duration_ms\" WHERE $timeFilter GROUP BY time($__interval) fill(previous)",
-          "rawQuery": true,
-          "alias": "p50",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "k6_tx_update_duration_ms_p50{testid=\"client-api-stress-test\"}",
+          "legendFormat": "p50",
           "refId": "A"
         },
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT percentile(\"value\", 95) FROM \"tx_update_duration_ms\" WHERE $timeFilter GROUP BY time($__interval) fill(previous)",
-          "rawQuery": true,
-          "alias": "p95",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "k6_tx_update_duration_ms_p95{testid=\"client-api-stress-test\"}",
+          "legendFormat": "p95",
           "refId": "B"
         },
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT percentile(\"value\", 99) FROM \"tx_update_duration_ms\" WHERE $timeFilter GROUP BY time($__interval) fill(previous)",
-          "rawQuery": true,
-          "alias": "p99",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "k6_tx_update_duration_ms_p99{testid=\"client-api-stress-test\"}",
+          "legendFormat": "p99",
           "refId": "C"
         }
       ]
@@ -418,24 +388,21 @@
       },
       "targets": [
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT percentile(\"value\", 50) FROM \"tx_delete_duration_ms\" WHERE $timeFilter GROUP BY time($__interval) fill(previous)",
-          "rawQuery": true,
-          "alias": "p50",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "k6_tx_delete_duration_ms_p50{testid=\"client-api-stress-test\"}",
+          "legendFormat": "p50",
           "refId": "A"
         },
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT percentile(\"value\", 95) FROM \"tx_delete_duration_ms\" WHERE $timeFilter GROUP BY time($__interval) fill(previous)",
-          "rawQuery": true,
-          "alias": "p95",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "k6_tx_delete_duration_ms_p95{testid=\"client-api-stress-test\"}",
+          "legendFormat": "p95",
           "refId": "B"
         },
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT percentile(\"value\", 99) FROM \"tx_delete_duration_ms\" WHERE $timeFilter GROUP BY time($__interval) fill(previous)",
-          "rawQuery": true,
-          "alias": "p99",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "k6_tx_delete_duration_ms_p99{testid=\"client-api-stress-test\"}",
+          "legendFormat": "p99",
           "refId": "C"
         }
       ]
@@ -477,10 +444,9 @@
       },
       "targets": [
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT last(\"value\") FROM \"tx_fail_rate\" WHERE $timeFilter GROUP BY time($__interval) fill(previous)",
-          "rawQuery": true,
-          "alias": "tx fail rate",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "k6_tx_fail_rate_rate{testid=\"client-api-stress-test\"}",
+          "legendFormat": "tx fail rate",
           "refId": "A"
         }
       ]
@@ -514,14 +480,26 @@
       },
       "targets": [
         {
-          "datasource": {"type": "influxdb", "uid": "influxdb-k6"},
-          "query": "SELECT last(\"value\") FROM \"http_req_failed\" WHERE $timeFilter GROUP BY time($__interval) fill(previous)",
-          "rawQuery": true,
-          "alias": "http fail rate",
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "expr": "k6_http_req_failed_rate{testid=\"client-api-stress-test\"}",
+          "legendFormat": "http fail rate",
           "refId": "A"
         }
       ]
     }
 
-  ]
+  ],
+
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "type": "datasource",
+        "label": "Datasource",
+        "pluginId": "prometheus",
+        "refresh": 1,
+        "hide": 0
+      }
+    ]
+  }
 }
