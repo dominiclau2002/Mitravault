@@ -1,6 +1,7 @@
 package com.example.account.controller;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -12,17 +13,18 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import java.util.Map;
 
-import com.example.account.service.AccountService;
 import com.example.account.dto.AccountRequestDTO;
 import com.example.account.dto.AccountResponseDTO;
+import com.example.account.security.RequestActor;
+import com.example.account.security.RequestActorResolver;
+import com.example.account.service.AccountService;
 
 @RestController
 @RequestMapping("/api/v1/accounts")
 public class AccountController {
 
-    private AccountService accountService;
+    private final AccountService accountService;
 
     @Autowired
     public AccountController(AccountService accountService) {
@@ -33,31 +35,39 @@ public class AccountController {
     public ResponseEntity<AccountResponseDTO> createAccount(
             @RequestBody AccountRequestDTO request,
             JwtAuthenticationToken authentication) {
-        String agentId = authentication != null ? authentication.getName() : "anonymous";
-        return ResponseEntity.ok(accountService.createAccount(request, agentId));
+        RequestActor actor = RequestActorResolver.fromJwt(authentication.getToken());
+        return ResponseEntity.ok(accountService.createAccount(request, actor));
     }
 
     @DeleteMapping("/{accountID}")
     public ResponseEntity<AccountResponseDTO> deleteAccount(
             @PathVariable String accountID,
             JwtAuthenticationToken authentication) {
-        String agentId = authentication != null ? authentication.getName() : "anonymous";
-        return ResponseEntity.ok(accountService.deleteAccount(accountID, agentId));
+        RequestActor actor = RequestActorResolver.fromJwt(authentication.getToken());
+        return ResponseEntity.ok(accountService.deleteAccount(accountID, actor));
     }
 
     @GetMapping("/{clientID}")
-    public ResponseEntity<List<AccountResponseDTO>> getAccountByClientID(@PathVariable String clientID) {
-        return ResponseEntity.ok(accountService.getAccountByClientID(clientID));
+    public ResponseEntity<List<AccountResponseDTO>> getAccountByClientID(
+            @PathVariable String clientID,
+            JwtAuthenticationToken authentication) {
+        RequestActor actor = RequestActorResolver.fromJwt(authentication.getToken());
+        return ResponseEntity.ok(accountService.getAccountByClientID(clientID, actor));
     }
 
     @GetMapping("")
-    public ResponseEntity<List<AccountResponseDTO>> getAllAccounts() {
-        return ResponseEntity.ok(accountService.getAllAccounts());
+    public ResponseEntity<List<AccountResponseDTO>> getAllAccounts(
+            JwtAuthenticationToken authentication) {
+        RequestActor actor = RequestActorResolver.fromJwt(authentication.getToken());
+        return ResponseEntity.ok(accountService.getAllAccounts(actor));
     }
 
     @DeleteMapping("/client/{clientID}")
-    public ResponseEntity<Map<String, Object>> deleteAccountsByClientID(@PathVariable String clientID) {
-        int deleted = accountService.deleteAllByClientID(clientID);
+    public ResponseEntity<Map<String, Object>> deleteAccountsByClientID(
+            @PathVariable String clientID,
+            JwtAuthenticationToken authentication) {
+        RequestActor actor = RequestActorResolver.fromJwt(authentication.getToken());
+        int deleted = accountService.deleteAllByClientID(clientID, actor);
         return ResponseEntity.ok(Map.of("deleted", deleted, "clientID", clientID));
     }
 }
