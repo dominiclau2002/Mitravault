@@ -396,9 +396,12 @@ module "compute" {
   ecs_max_capacity   = var.ecs_max_capacity
 
   # k6 load testing
-  k6_container_image       = var.k6_container_image
-  k6_cognito_client_id     = module.auth.k6_client_id
-  k6_cognito_user_password = var.k6_cognito_user_password
+  k6_container_image          = var.k6_container_image
+  k6_cognito_client_id        = module.auth.k6_client_id
+  k6_cognito_user_password    = var.k6_cognito_user_password
+  k6_prometheus_rw_server_url = var.k6_prometheus_rw_server_url
+  k6_prometheus_rw_username   = var.k6_prometheus_rw_username
+  k6_prometheus_rw_password   = var.k6_prometheus_rw_password
 }
 
 module "cdn" {

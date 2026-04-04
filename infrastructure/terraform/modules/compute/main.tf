@@ -1432,15 +1432,20 @@ resource "aws_ecs_task_definition" "k6" {
 
       command = [
         "run",
-        "--out", "json=/dev/stdout",
+        "-o", "experimental-prometheus-rw",
+        "--tag", "testid=client-api-stress-test",
         "/scripts/stress-test.js"
       ]
 
       environment = [
-        { name = "K6_COGNITO_CLIENT_ID",     value = var.k6_cognito_client_id },
-        { name = "K6_COGNITO_REGION",        value = var.aws_region },
-        { name = "K6_COGNITO_USER_PASSWORD", value = var.k6_cognito_user_password },
-        { name = "K6_CLIENT_BASE_URL",       value = "https://api-origin.${var.domain_name}" },
+        { name = "K6_COGNITO_CLIENT_ID",             value = var.k6_cognito_client_id },
+        { name = "K6_COGNITO_REGION",                value = var.aws_region },
+        { name = "K6_COGNITO_USER_PASSWORD",         value = var.k6_cognito_user_password },
+        { name = "K6_CLIENT_BASE_URL",               value = "https://api-origin.${var.domain_name}" },
+        { name = "K6_PROMETHEUS_RW_SERVER_URL",      value = var.k6_prometheus_rw_server_url },
+        { name = "K6_PROMETHEUS_RW_USERNAME",        value = var.k6_prometheus_rw_username },
+        { name = "K6_PROMETHEUS_RW_PASSWORD",        value = var.k6_prometheus_rw_password },
+        { name = "K6_PROMETHEUS_RW_TREND_STATS", value = "p(50),p(95),p(99),min,max,count,sum" },
       ]
 
       logConfiguration = {
