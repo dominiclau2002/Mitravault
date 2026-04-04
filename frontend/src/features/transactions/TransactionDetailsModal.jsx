@@ -13,6 +13,8 @@ import {
 import Button from '../../components/common/Button';
 import { useEffect } from 'react';
 
+const normalizeReviewStatus = (value) => String(value || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+
 const RISK_BAR_STYLES = {
   low: { bg: 'bg-emerald-500', track: 'bg-emerald-500/20', text: 'text-emerald-400' },
   medium: { bg: 'bg-amber-500', track: 'bg-amber-500/20', text: 'text-amber-400' },
@@ -100,10 +102,21 @@ function FraudAssessment({
   );
 }
 
-function TransactionDetailsModal({ transaction, isOpen, onClose, variant = 'full' }) {
+function TransactionDetailsModal({
+  transaction,
+  isOpen,
+  onClose,
+  variant = 'full',
+  fraudActionsEnabled = false,
+  onFraudResolve,
+  fraudResolveBusyAction = null,
+}) {
   if (!isOpen || !transaction) {
     return null;
   }
+
+  const reviewStatus = normalizeReviewStatus(transaction.status);
+  const showFraudActions = fraudActionsEnabled && reviewStatus === 'PENDING_REVIEW';
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -177,6 +190,59 @@ function TransactionDetailsModal({ transaction, isOpen, onClose, variant = 'full
           aiExplanationGeneratedAt={transaction.aiExplanationGeneratedAt}
           showTitle={variant !== 'fraud'}
         />
+
+        {showFraudActions ? (
+          <div className="mt-6 rounded-2xl border border-crm-border bg-crm-bg/40 p-4">
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-crm-textMuted">Fraud review</p>
+            <p className="mt-2 text-sm text-crm-text">
+              <span className="font-mono text-crm-textMuted">{transaction.transactionId || transaction.id}</span>
+              <span className="mx-2 text-crm-textMuted">·</span>
+              {formatTransactionType(transaction.type)}
+              <span className="mx-2 text-crm-textMuted">·</span>
+              {formatCurrency(transaction.amount, transaction.currency)}
+            </p>
+            <p className="mt-3 text-xs leading-relaxed text-crm-textMuted">
+              Approve clears the fraud flag. Block rejects the payment. Notify client sends a fraud alert email (best-effort
+              delivery) and returns the transaction to pending for normal processing.
+            </p>
+            <div
+              className="mt-4 flex flex-wrap items-stretch gap-2"
+              role="group"
+              aria-label="Fraud review actions"
+            >
+              <Button
+                size="sm"
+                className="min-w-[7rem] flex-1 sm:flex-none"
+                loading={fraudResolveBusyAction === 'APPROVE'}
+                disabled={Boolean(fraudResolveBusyAction)}
+                onClick={() => onFraudResolve?.('APPROVE')}
+              >
+                Approve
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="min-w-[7rem] flex-1 sm:flex-none"
+                loading={fraudResolveBusyAction === 'EMAIL_NOTIFY'}
+                disabled={Boolean(fraudResolveBusyAction)}
+                onClick={() => onFraudResolve?.('EMAIL_NOTIFY')}
+                title="Email a fraud alert to the client and return this transaction to pending"
+              >
+                Notify client
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                className="min-w-[7rem] flex-1 sm:flex-none"
+                loading={fraudResolveBusyAction === 'BLOCK'}
+                disabled={Boolean(fraudResolveBusyAction)}
+                onClick={() => onFraudResolve?.('BLOCK')}
+              >
+                Block
+              </Button>
+            </div>
+          </div>
+        ) : null}
 
         <div className="mt-6 flex justify-end">
           <Button variant="secondary" onClick={onClose}>

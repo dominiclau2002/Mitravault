@@ -1016,6 +1016,27 @@ export const listPendingFraudReviews = async () => {
   return Array.isArray(response) ? response : [];
 };
 
+const FRAUD_RESOLVE_ACTIONS = new Set(['APPROVE', 'BLOCK', 'EMAIL_NOTIFY']);
+
+export const resolveFraudReview = async (transactionId, action) => {
+  const id = toLookupId(transactionId);
+  if (!id) {
+    throw createServiceError('Transaction ID is required.', 400);
+  }
+
+  const normalized = String(action || '').trim().toUpperCase();
+  if (!FRAUD_RESOLVE_ACTIONS.has(normalized)) {
+    throw createServiceError('Invalid fraud review action.', 400);
+  }
+
+  const response = await apiRequest(`/api/v1/fraud/${encodeURIComponent(id)}/resolve`, {
+    method: 'POST',
+    body: { action: normalized },
+  });
+
+  return normalizeTransaction(response);
+};
+
 export const getTransactionById = async (transactionId, viewer) => {
   if (USE_MOCK) {
     await simulateLatency(150, 260);

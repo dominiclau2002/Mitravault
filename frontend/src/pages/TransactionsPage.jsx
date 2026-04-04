@@ -8,12 +8,15 @@ import TransactionsTable from '../features/transactions/TransactionsTable';
 import TransactionGlobeView from '../features/transactions/TransactionGlobeView';
 import TransactionDetailsModal from '../features/transactions/TransactionDetailsModal';
 import useAuth from '../hooks/useAuth';
+import useToast from '../hooks/useToast';
+import { ROLES } from '../config/roles';
 import { DEFAULT_PAGE_SIZE } from '../utils/constants';
 import {
   getTransactionById,
   getTransactionGlobalView,
   listPendingFraudReviews,
   listTransactions,
+  resolveFraudReview,
 } from '../services/transactionService';
 import { formatDate, formatRiskLabel, formatTransactionStatus, formatTransactionType, getRiskLevel } from '../utils/formatters';
 
@@ -86,8 +89,11 @@ const getRiskLevelFromEntry = (entry) => {
   return 'low';
 };
 
+const FRAUD_RESOLVER_ROLES = new Set([ROLES.AGENT, ROLES.ADMIN, ROLES.ROOT]);
+
 function TransactionsPage() {
   const { user } = useAuth();
+  const { showSuccess } = useToast();
   const [searchParams] = useSearchParams();
   const accountIdFromQuery = searchParams.get('accountId') || '';
 
@@ -133,6 +139,7 @@ function TransactionsPage() {
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [showTransactionDetails, setShowTransactionDetails] = useState(false);
   const [transactionDetailsVariant, setTransactionDetailsVariant] = useState('full');
+  const [fraudResolveBusyAction, setFraudResolveBusyAction] = useState(null);
   const [showFilters, setShowFilters] = useState(Boolean(initialFilters.clientId || accountIdFromQuery));
   const pendingChanges = useMemo(
     () => hasFilterChanges(filters, appliedFilters),
@@ -590,6 +597,79 @@ function TransactionsPage() {
     }
   }, []);
 
+  const canResolveFraud = FRAUD_RESOLVER_ROLES.has(user?.role);
+
+  const mergeResolvedIntoFlow = useCallback((flow, updated) => {
+    if (!flow || !updated) {
+      return flow;
+    }
+    const tid = String(updated.transactionId || updated.id || '').trim();
+    const fid = String(flow.transactionId || flow.id || '').trim();
+    if (!tid || fid !== tid) {
+      return flow;
+    }
+    return {
+      ...flow,
+      status: updated.status ?? flow.status,
+      riskScore: updated.riskScore ?? flow.riskScore,
+      triggeredSignals: updated.triggeredSignals ?? flow.triggeredSignals,
+    };
+  }, []);
+
+  const handleFraudResolve = useCallback(
+    async (action) => {
+      const id = selectedTransaction?.id || selectedTransaction?.transactionId;
+      if (!id) {
+        return;
+      }
+
+      setFraudResolveBusyAction(action);
+      try {
+        const updated = await resolveFraudReview(id, action);
+        const resolvedId = String(updated.transactionId || updated.id || '').trim();
+
+        setPendingFraud((previous) =>
+          (previous || []).filter(
+            (entry) => String(entry?.transactionId || entry?.id || '').trim() !== resolvedId
+          )
+        );
+
+        setTransactions((previous) =>
+          previous.map((entry) =>
+            String(entry?.id || entry?.transactionId || '').trim() === resolvedId ? { ...entry, ...updated } : entry
+          )
+        );
+
+        setGlobeTransactions((previous) =>
+          previous.map((entry) =>
+            String(entry?.id || entry?.transactionId || '').trim() === resolvedId ? { ...entry, ...updated } : entry
+          )
+        );
+
+        setGlobeViewData((previous) => ({
+          ...previous,
+          items: (previous.items || []).map((flow) => mergeResolvedIntoFlow(flow, updated)),
+        }));
+
+        const successByAction = {
+          APPROVE: 'Transaction approved. Fraud flag cleared.',
+          BLOCK: 'Transaction blocked.',
+          EMAIL_NOTIFY: 'Client notified. Transaction returned to pending for normal processing.',
+        };
+        showSuccess(successByAction[action] || 'Fraud review updated.');
+        setShowTransactionDetails(false);
+        setSelectedTransaction(null);
+      } catch (resolveError) {
+        const msg = resolveError.message || 'Failed to complete fraud review.';
+        setError(msg);
+        setGlobeError(msg);
+      } finally {
+        setFraudResolveBusyAction(null);
+      }
+    },
+    [mergeResolvedIntoFlow, selectedTransaction, showSuccess]
+  );
+
   const handleFraudAreaFocus = useCallback((area) => {
     const latitude = Number(area?.latitude);
     const longitude = Number(area?.longitude);
@@ -740,6 +820,9 @@ function TransactionsPage() {
                 isOpen={showTransactionDetails}
                 onClose={() => setShowTransactionDetails(false)}
                 variant={transactionDetailsVariant}
+                fraudActionsEnabled={canResolveFraud && transactionDetailsVariant === 'fraud'}
+                onFraudResolve={handleFraudResolve}
+                fraudResolveBusyAction={fraudResolveBusyAction}
               />
             </>
           ) : (

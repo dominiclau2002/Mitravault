@@ -113,9 +113,16 @@ public class TransactionQueryHandler
             }
 
             if (path.startsWith("/api/v1/transactions/")) {
-                String id = path.substring("/api/v1/transactions/".length());
-                if (!id.isBlank()) {
-                    return handleGetById(id);
+                String rest = path.substring("/api/v1/transactions/".length());
+                // Reserve words: never treat these as transaction IDs (avoids "admin" → 404 from Dynamo).
+                if ("admin".equals(rest)) {
+                    return handleAdminList(event);
+                }
+                if ("admin/global-view".equals(rest)) {
+                    return handleAdminGlobalView(event);
+                }
+                if (!rest.isBlank()) {
+                    return handleGetById(rest);
                 }
             }
 
