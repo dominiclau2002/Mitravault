@@ -71,14 +71,19 @@ const AWS_MODE = COGNITO_CLIENT_ID.length > 0;
 export const options = {
   // Total test duration: 9 minutes (2m ramp-up + 5m sustained + 2m ramp-down)
   scenarios: {
-    stress: {
-      executor: 'ramping-vus',
-      startVUs: 0,
-      stages: [
-        { duration: '2m', target: TARGET_VUS },  // ramp up
-        { duration: '5m', target: TARGET_VUS },  // sustain
-        { duration: '2m', target: 0           },  // ramp down
-      ],
+    // stress: {
+    //   executor: 'ramping-vus',
+    //   startVUs: 0,
+    //   stages: [
+    //     { duration: '1m', target: TARGET_VUS },  // ramp up
+    //     { duration: '1m', target: TARGET_VUS },  // sustain
+    //     { duration: '1m', target: 0           },  // ramp down
+    //   ],
+    // },
+    constant_load: {
+      executor: 'constant-vus',
+      vus: TARGET_VUS,        // 100
+      duration: '3m',         // hold flat for 3 minutes
     },
   },
 

@@ -1155,7 +1155,7 @@ resource "aws_ecs_service" "account_primary" {
   depends_on = [aws_lb_listener.http, aws_lb_listener.https] # HTTP always; HTTPS when domain configured
 
   lifecycle {
-    ignore_changes = [desired_count] # controlled manually or by autoscaling after initial deploy
+    ignore_changes = [desired_count, task_definition] # task_definition controlled by CI/CD pipeline
   }
 
   tags = {
@@ -1189,7 +1189,7 @@ resource "aws_ecs_service" "account_secondary" {
   depends_on = [aws_lb_listener.http, aws_lb_listener.https]
 
   lifecycle {
-    ignore_changes = [desired_count]
+    ignore_changes = [desired_count, task_definition] # task_definition controlled by CI/CD pipeline
   }
 
   tags = {
