@@ -1,12 +1,16 @@
 export const formatCurrency = (amount, currency = 'SGD') => {
   const value = Number(amount || 0);
 
-  return new Intl.NumberFormat('en-SG', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
+  try {
+    return new Intl.NumberFormat('en-SG', {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value);
+  } catch {
+    return value.toFixed(2);
+  }
 };
 
 export const formatDateTime = (value) => {
