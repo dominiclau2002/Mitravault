@@ -399,6 +399,7 @@ module "compute" {
   k6_container_image       = var.k6_container_image
   k6_cognito_client_id     = module.auth.k6_client_id
   k6_cognito_user_password = var.k6_cognito_user_password
+  k6_cloud_token           = var.k6_cloud_token
 }
 
 module "cdn" {

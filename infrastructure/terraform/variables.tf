@@ -432,3 +432,10 @@ variable "k6_cognito_user_password" {
   sensitive   = true
   default     = ""
 }
+
+variable "k6_cloud_token" {
+  description = "Grafana Cloud k6 API token for streaming metrics to the hosted dashboard (--out cloud). Pass via secret.tfvars — never commit to tfvars."
+  type        = string
+  sensitive   = true
+  default     = ""
+}

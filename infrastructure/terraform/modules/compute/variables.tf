@@ -348,6 +348,13 @@ variable "k6_cognito_user_password" {
   default     = ""
 }
 
+variable "k6_cloud_token" {
+  description = "Grafana Cloud k6 API token for streaming metrics to the hosted dashboard (--out cloud)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 
 # =============================================================================
 # Phase 9  -  Lambda ALB Routing

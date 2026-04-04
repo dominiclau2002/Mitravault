@@ -1433,6 +1433,7 @@ resource "aws_ecs_task_definition" "k6" {
       command = [
         "run",
         "--out", "json=/dev/stdout",
+        "--out", "cloud",
         "/scripts/stress-test.js"
       ]
 
@@ -1441,6 +1442,7 @@ resource "aws_ecs_task_definition" "k6" {
         { name = "K6_COGNITO_REGION",        value = var.aws_region },
         { name = "K6_COGNITO_USER_PASSWORD", value = var.k6_cognito_user_password },
         { name = "K6_CLIENT_BASE_URL",       value = "https://api-origin.${var.domain_name}" },
+        { name = "K6_CLOUD_TOKEN",           value = var.k6_cloud_token },
       ]
 
       logConfiguration = {
