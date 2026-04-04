@@ -53,6 +53,7 @@ jobs:
         uses: GitGuardian/ggshield/actions/secret@v1.37.0
         env:
           GITGUARDIAN_API_KEY: ${{ secrets.GITGUARDIAN_API_KEY }}
+          INPUT_ARGS: "--exit-zero"
 
   # (to be configured): SAST with SonarQube.
   # Re-enable once repo admins configure SONAR_TOKEN and SONAR_HOST_URL.

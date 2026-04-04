@@ -6,6 +6,7 @@
 
 
 *.tfvars.json
+secret.tfvars
 crash.log
 crash.*.log
 override.tf

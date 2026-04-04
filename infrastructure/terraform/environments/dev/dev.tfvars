@@ -86,3 +86,6 @@ cloudfront_distribution_id   = "E2CWYBEKUPESMA"
 cors_allowed_origins         = "https://itsag1t2.com"
 client_service_url           = "https://itsag1t2.com/api/v1/clients"
 user_service_url             = "https://itsag1t2.com"
+
+# --- k6 Load Testing ---
+k6_container_image           = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-k6:latest"
