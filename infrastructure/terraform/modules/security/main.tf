@@ -2185,10 +2185,20 @@ data "aws_iam_policy_document" "lambda_policy_transaction_query" {
       "dynamodb:GetItem",
       "dynamodb:Query",
       "dynamodb:Scan",
+      "dynamodb:UpdateItem",
     ]
     resources = [
       "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_transactions_name}",
       "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.dynamodb_table_transactions_name}/index/*",
+    ]
+  }
+
+  statement {
+    sid     = "SQSEmailNotifications"
+    effect  = "Allow"
+    actions = ["sqs:SendMessage"]
+    resources = [
+      "arn:aws:sqs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:${local.sqs_queue_email_notifications_name}",
     ]
   }
 
@@ -2208,7 +2218,7 @@ data "aws_iam_policy_document" "lambda_policy_transaction_query" {
 
 resource "aws_iam_policy" "lambda_policy_transaction_query" {
   name        = "${var.project_name}-${var.environment}-policy-lambda-txn-query"
-  description = "Permissions for Transaction Query Lambda: DynamoDB Transactions read-only (GetItem + Query + GSI), CloudWatch Logs"
+  description = "Permissions for Transaction Query Lambda: DynamoDB Transactions read + UpdateItem, SQS email notifications, CloudWatch Logs"
   policy      = data.aws_iam_policy_document.lambda_policy_transaction_query.json
 }
 

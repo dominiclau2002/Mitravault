@@ -62,9 +62,9 @@ public class FraudReviewService {
         }
 
         TransactionStatus newStatus = switch (request.getAction()) {
-            case APPROVE    -> TransactionStatus.APPROVED;
-            case BLOCK      -> TransactionStatus.REJECTED;
-            case SMS_NOTIFY -> TransactionStatus.PENDING; // agent notified client, awaiting action
+            case APPROVE      -> TransactionStatus.APPROVED;
+            case BLOCK        -> TransactionStatus.REJECTED;
+            case EMAIL_NOTIFY -> TransactionStatus.PENDING; // agent notified client via email, awaiting action
         };
 
         transactionRepository.updateFraudFields(

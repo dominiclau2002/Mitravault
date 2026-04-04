@@ -20,9 +20,9 @@ public class FraudReviewDto {
     @Schema(description = "Request body for resolving a flagged transaction")
     public static class ResolveRequest {
 
-        @NotNull(message = "action is required (APPROVE, BLOCK, or SMS_NOTIFY)")
+        @NotNull(message = "action is required (APPROVE, BLOCK, or EMAIL_NOTIFY)")
         @Schema(
-            description = "Agent decision: APPROVE clears the flag, BLOCK rejects the transaction, SMS_NOTIFY alerts the client",
+            description = "Agent decision: APPROVE clears the flag, BLOCK rejects the transaction, EMAIL_NOTIFY alerts the client via email",
             example = "APPROVE",
             requiredMode = Schema.RequiredMode.REQUIRED
         )
@@ -34,7 +34,7 @@ public class FraudReviewDto {
         public enum ResolutionAction {
             APPROVE,
             BLOCK,
-            SMS_NOTIFY
+            EMAIL_NOTIFY
         }
     }
 
