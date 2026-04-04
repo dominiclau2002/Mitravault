@@ -270,24 +270,74 @@ public class AccountRepository {
     public List<AccountResponseDTO> getAccountByClientID(String clientID) {
         QueryResponse response = queryTable("clientID", clientID, "#clientID");
         List<AccountResponseDTO> accounts = new ArrayList<>();
-        if (response.count() > 0) {
+        if (response != null && response.count() > 0) {
             for (Map<String, AttributeValue> item : response.items()) {
-                AccountResponseDTO account = new AccountResponseDTO();
-                account.setAccountID(item.get("accountID").s());
-                account.setClientID(item.get("clientID").s());
-                account.setAgentID(item.containsKey("agentID") ? item.get("agentID").s() : null);
-                account.setAccountType(AccountHelpers.getAccountType(item.get("accountType").s()));
-                account.setAccountStatus(AccountHelpers.getAccountStatus(item.get("accountStatus").s()));
-                StringBuilder dateStringBuilder = new StringBuilder(item.get("openingDate").s());
-                account.setOpeningDate(LocalDate.parse(dateStringBuilder));
-                account.setInitialDeposit(Double.parseDouble(item.get("initialDeposit").n()));
-                account.setCurrency(AccountHelpers.getCurrency(item.get("currency").s()));
-                account.setBranchID(Integer.parseInt(item.get("branchID").n()));
-                accounts.add(account);
+                accounts.add(mapItem(item));
             }
         }
-
         return accounts;
+    }
+
+    // Returns only accounts matching both clientID and agentID — used by getAccountByClientID
+    // so agents only see accounts they created for that client.
+    public List<AccountResponseDTO> getAccountByClientIDAndAgentID(String clientID, String agentID) {
+        HashMap<String, String> attrNames = new HashMap<>();
+        attrNames.put("#clientID", "clientID");
+        attrNames.put("#agentID", "agentID");
+
+        HashMap<String, AttributeValue> attrValues = new HashMap<>();
+        attrValues.put(":clientID", AttributeValue.builder().s(clientID).build());
+        attrValues.put(":agentID",  AttributeValue.builder().s(agentID).build());
+
+        QueryRequest queryReq = QueryRequest.builder()
+                .tableName(TABLE_NAME)
+                .indexName("clientID-index")
+                .keyConditionExpression("#clientID = :clientID")
+                .filterExpression("#agentID = :agentID")
+                .expressionAttributeNames(attrNames)
+                .expressionAttributeValues(attrValues)
+                .build();
+
+        List<AccountResponseDTO> accounts = new ArrayList<>();
+        try {
+            QueryResponse response = ddb.query(queryReq);
+            if (response.count() > 0) {
+                for (Map<String, AttributeValue> item : response.items()) {
+                    accounts.add(mapItem(item));
+                }
+            }
+        } catch (DynamoDbException e) {
+            System.err.println(e.getMessage());
+            System.exit(1);
+        }
+        return accounts;
+    }
+
+    // Returns all accounts created by this agent across all clients — uses agentID-index.
+    public List<AccountResponseDTO> getAccountsByAgentID(String agentID) {
+        QueryResponse response = queryTable("agentID", agentID, "#agentID");
+        List<AccountResponseDTO> accounts = new ArrayList<>();
+        if (response != null && response.count() > 0) {
+            for (Map<String, AttributeValue> item : response.items()) {
+                accounts.add(mapItem(item));
+            }
+        }
+        return accounts;
+    }
+
+    // Shared item → DTO mapping used by all query methods.
+    private AccountResponseDTO mapItem(Map<String, AttributeValue> item) {
+        AccountResponseDTO account = new AccountResponseDTO();
+        account.setAccountID(item.get("accountID").s());
+        account.setClientID(item.get("clientID").s());
+        account.setAgentID(item.containsKey("agentID") ? item.get("agentID").s() : null);
+        account.setAccountType(AccountHelpers.getAccountType(item.get("accountType").s()));
+        account.setAccountStatus(AccountHelpers.getAccountStatus(item.get("accountStatus").s()));
+        account.setOpeningDate(LocalDate.parse(new StringBuilder(item.get("openingDate").s())));
+        account.setInitialDeposit(Double.parseDouble(item.get("initialDeposit").n()));
+        account.setCurrency(AccountHelpers.getCurrency(item.get("currency").s()));
+        account.setBranchID(Integer.parseInt(item.get("branchID").n()));
+        return account;
     }
 
     public List<AccountResponseDTO> getAllAccounts() {

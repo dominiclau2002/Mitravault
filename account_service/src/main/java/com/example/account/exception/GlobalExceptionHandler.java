@@ -32,6 +32,12 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<Map<String, Object>>(response, HttpStatus.UNAUTHORIZED);
     }
 
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<Map<String, Object>> handleForbiddenException(ForbiddenException ex) {
+        Map<String, Object> response = formErrorResponse(ex.getMessage(), HttpStatus.FORBIDDEN.value());
+        return new ResponseEntity<Map<String, Object>>(response, HttpStatus.FORBIDDEN);
+    }
+
     @ExceptionHandler(DynamoDbException.class)
     public ResponseEntity<Map<String, Object>> handleDynamoDBException(DynamoDbException ex) {
         Map<String, Object> response = formErrorResponse(ex.getMessage(), HttpStatus.INTERNAL_SERVER_ERROR.value());
