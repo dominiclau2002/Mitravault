@@ -18,7 +18,9 @@ _OUTPUT_QUEUE_URL            = os.environ["SQS_QUEUE_EMAIL_NOTIFICATIONS_URL"]
 _PERMANENT_ERRORS_QUEUE_URL  = os.environ["SQS_QUEUE_FRAUD_PERMANENT_ERRORS_URL"]
 _TRANSACTIONS_TABLE          = os.environ["DYNAMODB_TABLE_TRANSACTIONS"]
 _USERS_TABLE                 = os.environ["DYNAMODB_TABLE_USERS"]
-_MODEL_ID           = "global.anthropic.claude-haiku-4-5-20251001-v1:0"
+_MODEL_ID                    = "global.anthropic.claude-haiku-4-5-20251001-v1:0"
+
+_HISTORY_LIMIT = 30  # Number of past transactions to include as context for the AI
 
 _SIGNAL_DESCRIPTIONS = {
     "Z_SCORE":   "an unusually large transaction amount (>3 standard deviations above client baseline)",
@@ -40,8 +42,16 @@ def handler(event, context):
     Input (from fraud_notification queue):
         { "transactionId": str, "clientId": str, "riskScore": int, "signals": str }
 
-    Output (to email_notifications queue):
-        { "to": str, "subject": str, "body": str }
+    Flow:
+        1. Look up the transaction and agent in DynamoDB.
+        2. Fetch the client's recent transaction history from DynamoDB.
+        3. Call Bedrock to analyse whether the transaction is genuinely fraudulent,
+           given the rule-based signals AND the client's history.
+        4. Write the AI decision (APPROVED or PENDING_REVIEW) + explanation back
+           onto the transaction item.
+        5. Only send an email alert if the AI confirms PENDING_REVIEW.
+           If Bedrock fails, the exception is re-raised so SQS retries; the transaction
+           remains in PENDING_REVIEW (safe default).
     """
     for record in event["Records"]:
         body = json.loads(record["body"])
@@ -49,9 +59,11 @@ def handler(event, context):
 
         try:
             agent_email, tx_item = _lookup_agent_and_transaction(transaction_id)
-            explanation = _generate_explanation(body, tx_item)
-            _store_explanation(tx_item, explanation)
-            email_msg   = _format_email(body, explanation, agent_email, tx_item)
+            history              = _fetch_transaction_history(
+                tx_item["client_id"], exclude_transaction_id=transaction_id
+            )
+            decision, explanation = _analyse_with_ai(body, tx_item, history)
+            _store_ai_result(tx_item, decision, explanation)
         except _PermanentError as exc:
             # Publish to permanent errors queue for ops visibility, then consume.
             # Do NOT re-raise — SQS deletes this message after Lambda returns cleanly.
@@ -68,17 +80,22 @@ def handler(event, context):
             logger.error("TRANSIENT_ERROR transactionId=%s: %s", transaction_id, exc)
             raise  # re-raise → SQS retry; DLQ catches after 3 attempts
 
-        _sqs.send_message(QueueUrl=_OUTPUT_QUEUE_URL, MessageBody=json.dumps(email_msg))
-        logger.info("Fraud alert email queued for transactionId=%s → agent=%s",
-                    transaction_id, agent_email)
+        if decision == "PENDING_REVIEW":
+            email_msg = _format_email(body, explanation, agent_email, tx_item)
+            _sqs.send_message(QueueUrl=_OUTPUT_QUEUE_URL, MessageBody=json.dumps(email_msg))
+            logger.info("Fraud alert email queued for transactionId=%s → agent=%s",
+                        transaction_id, agent_email)
+        else:
+            logger.info("AI overrode to APPROVED for transactionId=%s — no email sent",
+                        transaction_id)
 
 
 def _lookup_agent_and_transaction(transaction_id: str) -> tuple:
     """
     Resolves transactionId → (agent_email, tx_item) via two DynamoDB lookups.
 
-    Returns the full transaction item so the caller can include raw metrics
-    (amount, country, date, type) in the email without an extra round-trip.
+    Returns the full transaction item so callers can include raw metrics
+    (amount, country, date, type) without an extra round-trip.
 
     Transactions table has composite key (transaction_id + timestamp).
     We only have transaction_id from the SQS payload, so we use Query
@@ -112,98 +129,100 @@ def _lookup_agent_and_transaction(transaction_id: str) -> tuple:
     return email, tx_item
 
 
-def _store_explanation(tx_item: dict, explanation: str) -> None:
-    """Writes aiExplanation + aiExplanationGeneratedAt back onto the transaction item."""
+def _fetch_transaction_history(client_id: str, exclude_transaction_id: str) -> list:
+    """
+    Fetches the client's recent transaction history from the ClientTimeIndex GSI,
+    ordered newest-first, excluding the current transaction so it doesn't appear
+    in both the 'current transaction' section and the history section of the prompt.
+    """
     tx_table = _dynamodb.Table(_TRANSACTIONS_TABLE)
-    tx_table.update_item(
-        Key={
-            "transaction_id": tx_item["transaction_id"],
-            "timestamp": tx_item["timestamp"],
-        },
-        UpdateExpression="SET aiExplanation = :exp, aiExplanationGeneratedAt = :ts",
-        ExpressionAttributeValues={
-            ":exp": explanation,
-            ":ts": int(time.time() * 1000),
-        },
+    result = tx_table.query(
+        IndexName="ClientTimeIndex",
+        KeyConditionExpression=Key("client_id").eq(client_id),
+        ScanIndexForward=False,      # DESC — newest first
+        Limit=_HISTORY_LIMIT + 1,   # fetch one extra to account for self-inclusion
     )
-    logger.info("Stored AI explanation on transactionId=%s", tx_item["transaction_id"])
+    items = result.get("Items", [])
+    history = [t for t in items if t.get("transaction_id") != exclude_transaction_id]
+    return history[:_HISTORY_LIMIT]
 
 
-def _generate_explanation(data: dict, tx_item: dict) -> str:
+def _analyse_with_ai(data: dict, tx_item: dict, history: list) -> tuple:
+    """
+    Calls Bedrock to analyse whether the flagged transaction is genuinely fraudulent,
+    given the rule-based signals and the client's full transaction history.
+
+    Returns (decision, explanation) where decision is 'APPROVED' or 'PENDING_REVIEW'.
+    Falls back to ('PENDING_REVIEW', raw_response) if the response cannot be parsed —
+    this ensures the transaction stays flagged rather than being silently approved.
+    """
     signals     = [s.strip() for s in data.get("signals", "").split(",") if s.strip()]
     signal_text = "; ".join(str(_SIGNAL_DESCRIPTIONS.get(s, s)) for s in signals) if signals else "none"
-    tx_type_label = {"D": "Debit", "C": "Credit"}.get(tx_item.get("type", ""), tx_item.get("type", "N/A"))
+    tx_type_label = {"D": "Deposit", "W": "Withdrawal"}.get(tx_item.get("type", ""), tx_item.get("type", "N/A"))
+
+    # Format transaction history as a readable list
+    if history:
+        history_lines = []
+        for t in history:
+            t_type = {"D": "Deposit", "W": "Withdrawal"}.get(t.get("type", ""), t.get("type", "?"))
+            history_lines.append(
+                f"  - {t.get('date', 'N/A')} | {t_type} | "
+                f"Amount: {t.get('amount', 'N/A')} | "
+                f"Country: {t.get('country', 'N/A')} | "
+                f"Status: {t.get('status', 'N/A')}"
+            )
+        history_text = "\n".join(history_lines)
+    else:
+        history_text = "  No prior transaction history available."
 
     system_prompts = [
         {"text": (
             "You are an expert fraud analyst at a global bank, "
-            "specialising in explaining fraud detection system outputs to bank agents."
+            "specialising in evaluating flagged transactions using both rule-based signals "
+            "and full client transaction history to minimise false positives."
         )}
     ]
 
     user_message = {
         "role": "user",
         "content": [{"text": (
-            f"CONTEXT:\n"
-            f"- Transaction ID: {data['transactionId']}\n"
-            f"- Client ID: {data['clientId']}\n"
-            f"- Risk score: {data.get('riskScore', 0)}/100 (scored by the fraud detection system)\n"
-            f"- Triggered signals: {signal_text}.\n"
-            f"- Amount: {tx_item.get('amount', 'N/A')}\n"
-            f"- Country: {tx_item.get('country', 'N/A')}\n"
-            f"- Date: {tx_item.get('date', 'N/A')}\n"
-            f"- Transaction type: {tx_type_label}\n\n"
+            f"CURRENT TRANSACTION (flagged by rule-based fraud system):\n"
+            f"- Transaction ID : {data['transactionId']}\n"
+            f"- Client ID      : {data['clientId']}\n"
+            f"- Risk score     : {data.get('riskScore', 0)}/100\n"
+            f"- Triggered signals: {signal_text}\n"
+            f"- Amount         : {tx_item.get('amount', 'N/A')}\n"
+            f"- Country        : {tx_item.get('country', 'N/A')}\n"
+            f"- Date           : {tx_item.get('date', 'N/A')}\n"
+            f"- Type           : {tx_type_label}\n\n"
+
+            f"CLIENT'S RECENT TRANSACTION HISTORY (newest first, up to {_HISTORY_LIMIT} transactions):\n"
+            f"{history_text}\n\n"
 
             f"TASK:\n"
-            f"Write a concise 2–3 sentence, plain-English explanation for a bank agent that:\n"
-            f"- Cites the actual transaction values (amount, country, date) when describing what was detected, and\n"
-            f"- Assesses whether each triggered signal looks like a genuine fraud indicator or a plausible "
-            f"false positive, given the specific transaction characteristics.\n\n"
+            f"Using both the rule-based signals AND the client's full transaction history, decide:\n"
+            f"- APPROVED      : The flagged behaviour is consistent with this client's normal pattern "
+            f"(likely a false positive). No human review needed.\n"
+            f"- PENDING_REVIEW: The flagged behaviour is genuinely anomalous for this client. "
+            f"A human agent should review it.\n\n"
 
             f"GUIDELINES:\n"
-            f"- Your explanation must be based strictly on the three fraud signals described in "
-            f"the REFERENCE section below. Do not invent new signals, rules, or thresholds.\n"
-            f"- Do not include disclaimers, caveats, or recommended next steps (e.g., 'please investigate further').\n"
-            f"- Do not add summaries like 'In conclusion' or 'Overall'.\n"
+            f"- Compare the current transaction's characteristics (amount, country, type) against "
+            f"the client's historical pattern, not just against abstract thresholds.\n"
+            f"- A GEO_SHIFT to a country that appears frequently in the client's history is less suspicious.\n"
+            f"- A Z_SCORE spike is more suspicious if the client's history shows consistently small amounts.\n"
+            f"- VELOCITY is more suspicious if the client rarely transacts multiple times in a short window.\n"
+            f"- Do not add disclaimers, caveats, or recommended next steps.\n"
             f"- Keep the explanation in plain English, 2–3 short sentences, with no markdown.\n\n"
 
-            f"REFERENCE: Credible fraud detection methods behind the signals\n"
-            f"1. Z_SCORE (unusually large transaction amount)\n"
-            f"   - The Z-score is a standard statistical method that measures how many standard deviations "
-            f"a transaction amount is above or below the client's typical transaction amount.\n"
-            f"   - In fraud detection, transactions more than ~3 standard deviations above the client's "
-            f"baseline are treated as potential outliers, which may indicate account takeover, card-testing, "
-            f"or unusual spending behavior.\n"
-            f"   - This signal flags transactions that are unusually large compared with the client's "
-            f"normal spending pattern, even if the absolute amount is not high.\n\n"
+            f"FRAUD SIGNAL REFERENCE:\n"
+            f"1. Z_SCORE   — transaction amount >3 standard deviations above client baseline\n"
+            f"2. VELOCITY  — >5 transactions in the past hour\n"
+            f"3. GEO_SHIFT — transaction country not seen in client's recent history\n\n"
 
-            f"2. VELOCITY (abnormally high transaction rate)\n"
-            f"   - Velocity checks are a standard fraud-prevention technique that count how many "
-            f"transactions occur within a short time window (for example, 1 hour) and compare "
-            f"that count against a baseline.\n"
-            f"   - A high velocity of transactions in a short period is often associated with card-testing "
-            f"attacks (many small transactions on a stolen card) or rapid account-takeover attempts.\n"
-            f"   - This signal flags situations where the transaction rate is abnormally high relative "
-            f"to the client's normal behavior.\n\n"
-
-            f"3. GEO_SHIFT (transaction country not seen in recent history)\n"
-            f"   - Geolocation-based fraud detection flags transactions that occur in a country not "
-            f"seen in the client's recent transaction history or outside their usual geographic pattern.\n"
-            f"   - Such a shift may indicate that the transaction is being originated from a location "
-            f"that differs from where the client normally lives or banks, which can be a sign of "
-            f"account takeover or card-use in a foreign jurisdiction.\n"
-            f"   - This signal flags transactions where the country of origin is inconsistent with "
-            f"the client's typical location pattern.\n\n"
-
-            f"OUTPUT:\n"
-            f"Return exactly 2–3 sentences in the following structure, with no markdown or extra text:\n"
-            f"- Sentence 1: State which signal(s) were triggered and cite the actual values "
-            f"(e.g. the specific amount, country, or rate) that caused the flag.\n"
-            f"- Sentence 2: Assess whether this looks like a genuine fraud risk or a plausible false positive, "
-            f"grounded in what these specific values suggest in a fraud context.\n"
-            f"- Sentence 3 (include only if multiple signals were triggered): Explain how the combination "
-            f"of signals and transaction characteristics compounds or mitigates the overall risk.\n"
-            f"Do not repeat the REFERENCE text verbatim; reason from the actual transaction data."
+            f"OUTPUT FORMAT (strictly follow — no extra text before or after):\n"
+            f"DECISION: APPROVED|PENDING_REVIEW\n"
+            f"EXPLANATION: <2-3 sentences citing actual values and history>"
         )}],
     }
 
@@ -211,13 +230,64 @@ def _generate_explanation(data: dict, tx_item: dict) -> str:
         modelId=_MODEL_ID,
         messages=[user_message],
         system=system_prompts,
-        inferenceConfig={"maxTokens": 250, "temperature": 0.1},
+        inferenceConfig={"maxTokens": 300, "temperature": 0.1},
     )
-    return response["output"]["message"]["content"][0]["text"].strip()
+    raw = response["output"]["message"]["content"][0]["text"].strip()
+    logger.info("Bedrock raw response for transactionId=%s: %s", data["transactionId"], raw)
+    return _parse_ai_response(raw)
+
+
+def _parse_ai_response(raw: str) -> tuple:
+    """
+    Parses the structured AI response into (decision, explanation).
+    Falls back to ('PENDING_REVIEW', raw) if parsing fails — safe default.
+    """
+    decision    = "PENDING_REVIEW"  # safe default if parsing fails
+    explanation = raw
+
+    for line in raw.splitlines():
+        line = line.strip()
+        if line.startswith("DECISION:"):
+            value = line.replace("DECISION:", "").strip()
+            if value in ("APPROVED", "PENDING_REVIEW"):
+                decision = value
+        elif line.startswith("EXPLANATION:"):
+            explanation = line.replace("EXPLANATION:", "").strip()
+
+    return decision, explanation
+
+
+def _store_ai_result(tx_item: dict, decision: str, explanation: str) -> None:
+    """
+    Writes the AI decision back onto the transaction item:
+      - status                   → APPROVED or PENDING_REVIEW (overrides rule-based status)
+      - aiExplanation            → the AI's plain-English reasoning
+      - aiExplanationGeneratedAt → epoch ms timestamp
+    """
+    tx_table = _dynamodb.Table(_TRANSACTIONS_TABLE)
+    tx_table.update_item(
+        Key={
+            "transaction_id": tx_item["transaction_id"],
+            "timestamp":      tx_item["timestamp"],
+        },
+        UpdateExpression=(
+            "SET #s = :status, "
+            "aiExplanation = :exp, "
+            "aiExplanationGeneratedAt = :ts"
+        ),
+        ExpressionAttributeNames={"#s": "status"},
+        ExpressionAttributeValues={
+            ":status": decision,
+            ":exp":    explanation,
+            ":ts":     int(time.time() * 1000),
+        },
+    )
+    logger.info("Stored AI result transactionId=%s decision=%s",
+                tx_item["transaction_id"], decision)
 
 
 def _format_email(data: dict, explanation: str, agent_email: str, tx_item: dict) -> dict:
-    tx_type_label = {"D": "Debit", "C": "Credit"}.get(tx_item.get("type", ""), tx_item.get("type", "N/A"))
+    tx_type_label = {"D": "Deposit", "W": "Withdrawal"}.get(tx_item.get("type", ""), tx_item.get("type", "N/A"))
     return {
         "to":      agent_email,
         "subject": f"Fraud Alert: Transaction {data['transactionId']} (Risk Score: {data['riskScore']}/100)",
@@ -232,11 +302,11 @@ def _format_email(data: dict, explanation: str, agent_email: str, tx_item: dict)
             f"Type           : {tx_type_label}\n"
             f"Amount         : {tx_item.get('amount', 'N/A')}\n"
             f"Country        : {tx_item.get('country', 'N/A')}\n"
-            f"Status         : {tx_item.get('status', 'N/A')}\n\n"
+            f"Status         : PENDING_REVIEW\n\n"
             f"--- FRAUD DETECTION ---\n"
             f"Risk Score     : {data['riskScore']}/100\n"
             f"Signals        : {data.get('signals', '')}\n\n"
-            f"--- AI EXPLANATION ---\n"
+            f"--- AI ANALYSIS ---\n"
             f"{explanation}\n\n"
             f"Scrooge Global Bank — Fraud Detection System"
         ),
