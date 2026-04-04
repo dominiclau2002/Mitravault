@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Alert from '../components/feedback/Alert';
 import Pagination from '../components/common/Pagination';
@@ -126,6 +126,8 @@ function TransactionsPage() {
   const [focusedFraudArea, setFocusedFraudArea] = useState(null);
   const [clientPanelQuery, setClientPanelQuery] = useState('');
   const [selectedClientIds, setSelectedClientIds] = useState([]);
+  /** When true, empty selection means “none”; when false, empty only happens before first sync (treat as all flows). */
+  const allowEmptyClientSelectionRef = useRef(false);
   const [pendingFraud, setPendingFraud] = useState([]);
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
@@ -164,18 +166,28 @@ function TransactionsPage() {
         return [];
       }
 
-      if (!previous.length) {
+      if (!previous.length && !allowEmptyClientSelectionRef.current) {
         return globeClientIds;
       }
 
+      if (!previous.length && allowEmptyClientSelectionRef.current) {
+        return [];
+      }
+
       const filtered = previous.filter((id) => globeClientIds.includes(id));
-      return filtered.length ? filtered : globeClientIds;
+      if (!filtered.length) {
+        return allowEmptyClientSelectionRef.current ? [] : globeClientIds;
+      }
+      return filtered;
     });
   }, [activeView, globeClientIds]);
 
   const filteredGlobeFlows = useMemo(() => {
     if (!selectedClientIds.length) {
-      return globeViewData.items;
+      if (allowEmptyClientSelectionRef.current) {
+        return [];
+      }
+      return globeViewData.items || [];
     }
     const selected = new Set(selectedClientIds);
     return (globeViewData.items || []).filter((flow) => selected.has(String(flow?.clientId || '').trim()));
@@ -189,7 +201,7 @@ function TransactionsPage() {
 
     const includeByClient = (entry) => {
       if (!selectedClientSet.size) {
-        return true;
+        return !allowEmptyClientSelectionRef.current;
       }
       const clientId = String(entry?.clientId || '').trim();
       return selectedClientSet.has(clientId);
@@ -839,7 +851,7 @@ function TransactionsPage() {
                           <div>
                             <p className="text-sm font-semibold text-crm-text">Clients</p>
                             <p className="mt-0.5 text-xs text-crm-textMuted">
-                              Showing {selectedClientIds.length || globeClientIds.length}/{globeClientIds.length}
+                              Showing {selectedClientIds.length}/{globeClientIds.length}
                             </p>
                           </div>
                         </div>
@@ -847,7 +859,10 @@ function TransactionsPage() {
                         <div className="mt-3 flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => setSelectedClientIds(globeClientIds)}
+                            onClick={() => {
+                              allowEmptyClientSelectionRef.current = false;
+                              setSelectedClientIds([...globeClientIds]);
+                            }}
                             disabled={!globeClientIds.length}
                             className="rounded-full border border-crm-border bg-crm-bg/70 px-3 py-1 text-xs font-medium text-crm-text transition-colors hover:border-crm-primary/40 disabled:cursor-not-allowed disabled:opacity-60"
                           >
@@ -855,7 +870,10 @@ function TransactionsPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => setSelectedClientIds([])}
+                            onClick={() => {
+                              allowEmptyClientSelectionRef.current = true;
+                              setSelectedClientIds([]);
+                            }}
                             disabled={!selectedClientIds.length}
                             className="rounded-full border border-crm-border bg-crm-bg/70 px-3 py-1 text-xs font-medium text-crm-text transition-colors hover:border-crm-primary/40 disabled:cursor-not-allowed disabled:opacity-60"
                           >
@@ -875,9 +893,7 @@ function TransactionsPage() {
                         <div className="mt-3 max-h-[340px] space-y-2 overflow-auto pr-1">
                           {visibleClientIdsInPanel.length ? (
                             visibleClientIdsInPanel.map((id) => {
-                              const checked = selectedClientIds.length
-                                ? selectedClientIds.includes(id)
-                                : globeClientIds.includes(id);
+                              const checked = selectedClientIds.includes(id);
                               return (
                                 <label
                                   key={id}
@@ -889,12 +905,15 @@ function TransactionsPage() {
                                     checked={checked}
                                     onChange={() => {
                                       setSelectedClientIds((previous) => {
-                                        const base = previous.length ? previous : globeClientIds;
-                                        const has = base.includes(id);
-                                        if (has) {
-                                          return base.filter((value) => value !== id);
+                                        allowEmptyClientSelectionRef.current = false;
+                                        const has = previous.includes(id);
+                                        const next = has
+                                          ? previous.filter((value) => value !== id)
+                                          : [...previous, id];
+                                        if (next.length === 0) {
+                                          allowEmptyClientSelectionRef.current = true;
                                         }
-                                        return [...base, id];
+                                        return next;
                                       });
                                     }}
                                     className="h-4 w-4 accent-cyan-400"
@@ -919,7 +938,7 @@ function TransactionsPage() {
                   >
                     Show panel
                     <span className="text-xs font-medium text-crm-textMuted">
-                      ({selectedClientIds.length || globeClientIds.length}/{globeClientIds.length})
+                      ({selectedClientIds.length}/{globeClientIds.length})
                     </span>
                   </button>
                 )}

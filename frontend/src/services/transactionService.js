@@ -564,7 +564,9 @@ const toDirection = (type) => {
 
 const normalizeMapFlow = (entry, bank = DEFAULT_BANK_ORIGIN) => {
   const direction = String(entry?.direction || '').toUpperCase() || toDirection(entry?.type);
-  const countryCode = toLookupId(entry?.countryCode ?? entry?.country ?? 'SG').toUpperCase() || 'SG';
+  const countryCode = toLookupId(
+    entry?.countryCode ?? entry?.country_code ?? entry?.country ?? 'SG'
+  ).toUpperCase() || 'SG';
   const destination = resolveCountryCoordinate(countryCode);
   const origin = { latitude: toFiniteNumber(bank?.latitude, DEFAULT_BANK_ORIGIN.latitude), longitude: toFiniteNumber(bank?.longitude, DEFAULT_BANK_ORIGIN.longitude) };
 
@@ -573,9 +575,9 @@ const normalizeMapFlow = (entry, bank = DEFAULT_BANK_ORIGIN) => {
   const to = isInbound ? origin : destination;
 
   return {
-    id: toLookupId(entry?.id ?? entry?.transactionId),
-    transactionId: toLookupId(entry?.transactionId ?? entry?.id),
-    clientId: toLookupId(entry?.clientId),
+    id: toLookupId(entry?.id ?? entry?.transaction_id ?? entry?.transactionId),
+    transactionId: toLookupId(entry?.transactionId ?? entry?.transaction_id ?? entry?.id),
+    clientId: toLookupId(entry?.clientId ?? entry?.client_id),
     type: normalizeType(entry?.type),
     amount: toFiniteNumber(entry?.amount),
     date: toDateOnly(entry?.date ?? entry?.timestamp ?? entry?.createdAt),
@@ -583,12 +585,12 @@ const normalizeMapFlow = (entry, bank = DEFAULT_BANK_ORIGIN) => {
     countryCode,
     timestamp: entry?.timestamp ?? entry?.createdAt ?? null,
     direction: isInbound ? 'INBOUND' : 'OUTBOUND',
-    fromLatitude: toFiniteNumber(entry?.fromLatitude, from.latitude),
-    fromLongitude: toFiniteNumber(entry?.fromLongitude, from.longitude),
-    toLatitude: toFiniteNumber(entry?.toLatitude, to.latitude),
-    toLongitude: toFiniteNumber(entry?.toLongitude, to.longitude),
-    riskScore: entry?.riskScore ?? null,
-    triggeredSignals: entry?.triggeredSignals || null,
+    fromLatitude: toFiniteNumber(entry?.fromLatitude ?? entry?.from_latitude, from.latitude),
+    fromLongitude: toFiniteNumber(entry?.fromLongitude ?? entry?.from_longitude, from.longitude),
+    toLatitude: toFiniteNumber(entry?.toLatitude ?? entry?.to_latitude, to.latitude),
+    toLongitude: toFiniteNumber(entry?.toLongitude ?? entry?.to_longitude, to.longitude),
+    riskScore: entry?.riskScore ?? entry?.risk_score ?? null,
+    triggeredSignals: entry?.triggeredSignals ?? entry?.triggered_signals ?? null,
   };
 };
 
@@ -922,27 +924,24 @@ export const getTransactionGlobalView = async ({
 
     const response = await apiRequest(`/api/v1/transactions/admin/global-view?${params.toString()}`);
     const normalizedResponse = normalizeGlobalViewResponse(response);
-    const fromPayload = Array.isArray(normalizedResponse.candidateClientIds)
-      ? normalizedResponse.candidateClientIds.filter(Boolean)
-      : [];
-    const derivedIds = [
-      ...new Set(
-        (normalizedResponse.items || [])
-          .map((entry) => toLookupId(entry?.clientId))
-          .filter(Boolean)
-      ),
-    ];
-    const uniqueClientIds = fromPayload.length ? fromPayload : derivedIds;
 
     const normalizedStatus = normalizeStatus(status);
+    const items =
+      !normalizedStatus || normalizedStatus === 'ALL'
+        ? normalizedResponse.items
+        : normalizedResponse.items.filter((entry) => normalizeStatus(entry?.status) === normalizedStatus);
+
+    const candidateClientIds = [
+      ...new Set(items.map((entry) => toLookupId(entry?.clientId)).filter(Boolean)),
+    ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+
     if (!normalizedStatus || normalizedStatus === 'ALL') {
-      return { ...normalizedResponse, candidateClientIds: uniqueClientIds };
+      return { ...normalizedResponse, items, candidateClientIds, total: items.length };
     }
 
-    const items = normalizedResponse.items.filter((entry) => normalizeStatus(entry?.status) === normalizedStatus);
     return {
       ...normalizedResponse,
-      candidateClientIds: uniqueClientIds,
+      candidateClientIds,
       items,
       total: items.length,
       summary: buildGlobalSummary(items),
@@ -997,9 +996,13 @@ export const getTransactionGlobalView = async ({
   }
 
   const items = normalizedResponse.items.filter((entry) => normalizeStatus(entry?.status) === normalizedStatus);
+  const filteredCandidateIds = [
+    ...new Set(items.map((entry) => toLookupId(entry?.clientId)).filter(Boolean)),
+  ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+
   return {
     ...normalizedResponse,
-    candidateClientIds: uniqueClientIds,
+    candidateClientIds: filteredCandidateIds,
     items,
     total: items.length,
     summary: buildGlobalSummary(items),
