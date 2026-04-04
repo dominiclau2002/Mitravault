@@ -44,7 +44,7 @@ const txFailRate     = new Rate('tx_fail_rate');
 //   K6_AUTH_BASE_URL    = http://localhost:9999   (Cognito simulator)
 //
 // AWS mode  (set K6_COGNITO_CLIENT_ID to switch):
-//   K6_CLIENT_BASE_URL       = https://crm.itsag1t2.com  (CloudFront / ALB URL)
+//   K6_CLIENT_BASE_URL       = https://itsag1t2.com  (CloudFront / ALB URL)
 //   K6_COGNITO_CLIENT_ID     = <terraform output: k6_client_id>
 //   K6_COGNITO_REGION        = ap-southeast-1
 //   K6_COGNITO_USER_PASSWORD = <password used in seed-test-users.sh>
@@ -55,6 +55,13 @@ const COGNITO_CLIENT_ID      = __ENV.K6_COGNITO_CLIENT_ID      || '';
 const COGNITO_REGION         = __ENV.K6_COGNITO_REGION         || 'ap-southeast-1';
 const COGNITO_USER_PASSWORD  = __ENV.K6_COGNITO_USER_PASSWORD  || '';
 
+// Distributed mode: each ECS task handles a slice of users and VUs.
+// K6_VUS controls how many VUs this task runs (default 100 = single-task mode).
+// K6_VU_OFFSET shifts which Cognito users are authenticated (task 0 = users 1-N,
+// task 1 = users N+1 to 2N, etc.), so each task uses a distinct identity pool.
+const TARGET_VUS = parseInt(__ENV.K6_VUS       || '100');
+const VU_OFFSET  = parseInt(__ENV.K6_VU_OFFSET || '0');
+
 // True when K6_COGNITO_CLIENT_ID is provided — uses real AWS Cognito
 const AWS_MODE = COGNITO_CLIENT_ID.length > 0;
 
@@ -62,8 +69,22 @@ const AWS_MODE = COGNITO_CLIENT_ID.length > 0;
 // Test options
 // ---------------------------------------------------------------------------
 export const options = {
-  vus:      100,    // 100 concurrent agents
-  duration: '2m',  // sustained for 2 minutes
+  // Total test duration: 9 minutes (2m ramp-up + 5m sustained + 2m ramp-down)
+  scenarios: {
+    stress: {
+      executor: 'ramping-vus',
+      startVUs: 0,
+      stages: [
+        { duration: '2m', target: TARGET_VUS },  // ramp up
+        { duration: '5m', target: TARGET_VUS },  // sustain
+        { duration: '2m', target: 0           },  // ramp down
+      ],
+    },
+  },
+
+  // vus is read by setup() to determine how many Cognito tokens to pre-fetch.
+  // In distributed mode K6_VUS is set per-task (e.g. 10); single-task default is 100.
+  vus: TARGET_VUS,
 
   thresholds: {
     // Overall HTTP health
@@ -80,6 +101,7 @@ export const options = {
     tx_fail_rate: ['rate<0.05'],
   },
 };
+    
 
 // ---------------------------------------------------------------------------
 // setup() — runs ONCE before all VUs start.
@@ -99,9 +121,12 @@ export function setup() {
   const numVus = options.vus;
   const tokens = [];
 
-  console.log(`[setup] Mode: ${AWS_MODE ? 'AWS Cognito' : 'local simulator'}`);
+  console.log(`[setup] Mode: ${AWS_MODE ? 'AWS Cognito' : 'local simulator'} | VUs: ${numVus} | Offset: ${VU_OFFSET}`);
 
   for (let i = 1; i <= numVus; i++) {
+    // VU_OFFSET shifts user index so distributed tasks use different identities:
+    // task 0 (offset 0) → load-agent-1..10, task 1 (offset 10) → load-agent-11..20, etc.
+    const userIndex = VU_OFFSET + i;
     let res;
 
     if (AWS_MODE) {
@@ -111,7 +136,7 @@ export function setup() {
         JSON.stringify({
           AuthFlow: 'USER_PASSWORD_AUTH',
           AuthParameters: {
-            USERNAME: `load-agent-${i}@k6.invalid`,
+            USERNAME: `load-agent-${userIndex}@k6.invalid`,
             PASSWORD: COGNITO_USER_PASSWORD,
           },
           ClientId: COGNITO_CLIENT_ID,
@@ -126,11 +151,11 @@ export function setup() {
       );
 
       const ok = check(res, {
-        [`cognito auth ok for agent-${i}`]: (r) => r.status === 200,
+        [`cognito auth ok for agent-${userIndex}`]: (r) => r.status === 200,
       });
 
       if (!ok) {
-        console.error(`[setup] Cognito auth failed for load-agent-${i}: HTTP ${res.status} — ${res.body}`);
+        console.error(`[setup] Cognito auth failed for load-agent-${userIndex}: HTTP ${res.status} — ${res.body}`);
         tokens.push(null);
         continue;
       }
@@ -141,16 +166,16 @@ export function setup() {
     } else {
       // Local Cognito simulator — dev shortcut, no password required
       res = http.get(
-        `${AUTH_BASE_URL}/token?user=load-agent-${i}&groups=AGENT`,
+        `${AUTH_BASE_URL}/token?user=load-agent-${userIndex}&groups=AGENT`,
         { tags: { name: 'auth_token_fetch' } },
       );
 
       const ok = check(res, {
-        [`token issued for agent-${i}`]: (r) => r.status === 200,
+        [`token issued for agent-${userIndex}`]: (r) => r.status === 200,
       });
 
       if (!ok) {
-        console.error(`[setup] Failed to obtain token for load-agent-${i}: HTTP ${res.status}`);
+        console.error(`[setup] Failed to obtain token for load-agent-${userIndex}: HTTP ${res.status}`);
         tokens.push(null);
         continue;
       }
