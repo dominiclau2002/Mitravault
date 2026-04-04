@@ -119,6 +119,7 @@ function TransactionsPage() {
     summary: null,
     items: [],
     total: 0,
+    candidateClientIds: [],
   });
   const [showClientPanel, setShowClientPanel] = useState(true);
   const [overlayTab, setOverlayTab] = useState('fraud');
@@ -138,6 +139,12 @@ function TransactionsPage() {
 
   const globeClientIds = useMemo(() => {
     const ids = new Set();
+    (globeViewData?.candidateClientIds || []).forEach((id) => {
+      const value = String(id || '').trim();
+      if (value) {
+        ids.add(value);
+      }
+    });
     (globeViewData?.items || []).forEach((flow) => {
       const value = String(flow?.clientId || '').trim();
       if (value) {
@@ -145,7 +152,7 @@ function TransactionsPage() {
       }
     });
     return Array.from(ids).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
-  }, [globeViewData?.items]);
+  }, [globeViewData?.candidateClientIds, globeViewData?.items]);
 
   useEffect(() => {
     if (activeView !== 'global') {

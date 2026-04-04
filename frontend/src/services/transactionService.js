@@ -819,12 +819,16 @@ export const getTransactionGlobalView = async ({
     const sorted = sortTransactions(filtered, 'date', 'desc').slice(0, normalizedLimit);
 
     const items = sorted.map((entry) => normalizeMapFlow(entry, DEFAULT_BANK_ORIGIN));
+    const candidateClientIds = Array.from(
+      new Set(sorted.map((entry) => toLookupId(entry?.clientId)).filter(Boolean))
+    );
     return {
       bank: DEFAULT_BANK_ORIGIN,
       terrain: null,
       summary: buildGlobalSummary(items),
       items: items.map(clone),
       total: items.length,
+      candidateClientIds,
     };
   }
 
@@ -872,12 +876,13 @@ export const getTransactionGlobalView = async ({
   const normalizedResponse = normalizeGlobalViewResponse(response);
   const normalizedStatus = normalizeStatus(status);
   if (!normalizedStatus || normalizedStatus === 'ALL') {
-    return normalizedResponse;
+    return { ...normalizedResponse, candidateClientIds: uniqueClientIds };
   }
 
   const items = normalizedResponse.items.filter((entry) => normalizeStatus(entry?.status) === normalizedStatus);
   return {
     ...normalizedResponse,
+    candidateClientIds: uniqueClientIds,
     items,
     total: items.length,
     summary: buildGlobalSummary(items),
