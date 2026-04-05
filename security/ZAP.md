@@ -1,120 +1,98 @@
-# OWASP ZAP (Local Docker, Real Cognito Token)
+# Security Scripts and ZAP Usage
 
-This guide is for local authenticated attack scans using:
+Scripts are now under `security/scripts/`.
+Reports remain under `security/zap/reports/`.
 
-- root [`docker-compose.yml`](/c:/Users/alvin/stoody/Projects/School%20Projects/CS301%20Scrooge%20Global%20Bank/docker-compose.yml)
-- ZAP in Docker
-- real Cognito access token copied from your browser
+## Script layout
 
-## 1) Start stack
+- `security/scripts/get-auth-token-playwright.ps1`
+- `security/scripts/get-token-playwright.mjs`
+- `security/scripts/recorded-login.spec.cjs`
+- `security/scripts/run-api-runtime-checks.ps1` (non-ZAP runtime checks)
+- `security/scripts/run-zap-auth.ps1` (ZAP authenticated OpenAPI scan)
+- `security/scripts/run-zap-focused.ps1` (ZAP passive baseline)
+- `security/scripts/run-security-suite.ps1` (orchestrator)
 
-```powershell
-docker compose up -d --build
-```
+## Credentials and token flow
 
-Quick health check:
+Local env variables (credentials):
 
-```powershell
-curl http://localhost:8082/actuator/health
-```
+- `AGENT1_USERNAME`
+- `AGENT1_PASSWORD`
+- `AGENT2_USERNAME`
+- `AGENT2_PASSWORD`
+- `ADMIN_USERNAME`
+- `ADMIN_PASSWORD`
 
-## 2) Get your agent token from browser
+Runtime token env variables produced by Playwright:
 
-In frontend devtools console:
+- `AGENT1_TOKEN`
+- `AGENT2_TOKEN`
+- `ADMIN_TOKEN`
 
-```js
-JSON.parse(localStorage.getItem('crm_auth') || '{}').token
-```
+`run-security-suite.ps1` also sets `AGENT_TOKEN = AGENT1_TOKEN` for backward compatibility.
 
-Or print a PowerShell-ready assignment directly:
-
-```js
-(() => {
-  const token = JSON.parse(localStorage.getItem('crm_auth') || '{}')?.token || localStorage.getItem('crm_token');
-  if (!token) {
-    console.error('No token found in localStorage (crm_auth/crm_token).');
-    return;
-  }
-  console.log(`$AGENT_TOKEN = "${token}"`);
-})();
-```
-
-Then in PowerShell:
+## Run all security scripts
+**Note: The automatic token retrieval only works WITHOUT MFA. Otherwise it will have to be extracted from browser manually**
 
 ```powershell
-$AGENT_TOKEN = "<paste-real-agent-access-token>"
+.\security\scripts\run-security-suite.ps1 -Services all -EnvFile security/.env -HeadedLogin
 ```
-
-## 3) Run authenticated API-driven scan (aggressive)
-
-Script: [`security/zap/run-zap-auth.ps1`](/c:/Users/alvin/stoody/Projects/School%20Projects/CS301%20Scrooge%20Global%20Bank/security/zap/run-zap-auth.ps1)
-
-Run:
-
-```powershell
-.\security\zap\run-zap-auth.ps1 -AgentToken $AGENT_TOKEN
-```
-
-What this script does:
-
-1. Checks app health at `http://localhost:8082`.
-2. Checks Springdoc endpoint at `http://localhost:8082/v3/api-docs` using your bearer token.
-3. Generates a run-specific OpenAPI JSON file with:
-   - `servers.url` rewritten to `http://client-service:8080` (Docker-reachable target)
-   - unique email/phone examples for better repeatability on write endpoints
-4. Runs `zap-api-scan.py` against that generated OpenAPI file.
-5. Injects `Authorization: Bearer <token>` into all ZAP requests.
-6. Writes reports to `security/zap/reports`.
 
 Useful flags:
 
 ```powershell
-.\security\zap\run-zap-auth.ps1 `
-  -AgentToken $AGENT_TOKEN `
-  -MaxMinutes 5
+# Skip browser token capture and use already-set token env vars
+.\security\scripts\run-security-suite.ps1 -SkipTokenCapture
+
+# Run only runtime checks
+.\security\scripts\run-security-suite.ps1 -SkipZapAuth -SkipZapFocused
+
+# Run only ZAP scripts
+.\security\scripts\run-security-suite.ps1 -SkipRuntimeChecks
 ```
 
-## 4) Why earlier run scanned only 4 URLs
+## Run individual scripts
 
-If you scan root only (`-t http://client-service:8080`), spider usually sees:
-
-- `/`
-- `/robots.txt`
-- `/sitemap.xml`
-
-It will not automatically discover protected API paths unless they are linked/discoverable.
-
-For APIs, use OpenAPI-driven scanning (`zap-api-scan.py`) so ZAP has method/body-aware endpoint definitions.
-
-## 5) Do you need OpenAPI support?
-
-Yes. This setup uses Springdoc-generated OpenAPI from your running service.
-
-Current endpoint:
-
-- `http://localhost:8082/v3/api-docs` (host)
-- `http://client-service:8080/v3/api-docs` (inside compose network)
-
-Manual command equivalent:
+Capture token for each account:
 
 ```powershell
-docker run --rm `
-  --network cs301scroogeglobalbank_default `
-  -v "${PWD}\security\zap\reports:/zap/wrk:rw" `
-  ghcr.io/zaproxy/zaproxy:stable `
-  zap-api-scan.py `
-  -t "http://client-service:8080/v3/api-docs" `
-  -f openapi `
-  -r "zap-api.html" `
-  -J "zap-api.json" `
-  -z "-config replacer.full_list(0).description=auth -config replacer.full_list(0).enabled=true -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=Authorization -config replacer.full_list(0).regex=false -config replacer.full_list(0).replacement=Bearer $AGENT_TOKEN"
+.\security\scripts\get-auth-token-playwright.ps1 -Role agent1 -Username $env:AGENT1_USERNAME -Password $env:AGENT1_PASSWORD -Headed
+.\security\scripts\get-auth-token-playwright.ps1 -Role agent2 -Username $env:AGENT2_USERNAME -Password $env:AGENT2_PASSWORD -Headed
+.\security\scripts\get-auth-token-playwright.ps1 -Role admin  -Username $env:ADMIN_USERNAME  -Password $env:ADMIN_PASSWORD  -Headed
 ```
 
-Because this is spec-driven, coverage quality is much better than root crawling for JSON APIs.
+Runtime API checks:
 
-## 6) Baseline vs full scan
+```powershell
+.\security\scripts\run-api-runtime-checks.ps1 -Services all -Agent1Token $env:AGENT1_TOKEN -Agent2Token $env:AGENT2_TOKEN -AdminToken $env:ADMIN_TOKEN
+```
 
-- `zap-baseline.py`: passive checks only, quick, low impact.
-- `zap-api-scan.py`: API-spec-driven active scan, better for REST method/body coverage.
+ZAP authenticated scan:
 
-For your local authenticated attack run, use API-driven scan.
+```powershell
+.\security\scripts\run-zap-auth.ps1 -Services all -AgentToken $env:AGENT1_TOKEN -AdminToken $env:ADMIN_TOKEN
+```
+
+ZAP focused passive baseline:
+
+```powershell
+.\security\scripts\run-zap-focused.ps1 -Services all -BaselineMinutes 2
+```
+
+## Notes on runtime OWASP checks
+
+- Checks are now output in API order (`API1` to `API10`).
+- Client checks include explicit admin denial on `GET /api/v1/clients`.
+- Transaction checks include cross-agent BOLA coverage when both agent tokens are present.
+- Error-body assertions are case-insensitive to avoid false negatives when message casing differs.
+
+## Module file types
+
+- `.mjs`: ESM module (`import/export`)
+- `.cjs`: CommonJS module (`require/module.exports`)
+
+In this setup:
+
+- `get-token-playwright.mjs` is ESM orchestrator.
+- `recorded-login.spec.cjs` is CommonJS recorded login flow.

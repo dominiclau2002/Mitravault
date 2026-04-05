@@ -1,0 +1,68 @@
+{
+    "generatedAtUtc":  "2026-04-05T12:13:56.6550328Z",
+    "summary":  {
+                    "service":  "transaction",
+                    "role":  "anonymous",
+                    "total":  5,
+                    "pass":  5,
+                    "vulnerable":  0,
+                    "unexpected":  0
+                },
+    "checks":  [
+                   {
+                       "service":  "transaction",
+                       "role":  "anonymous",
+                       "check":  "transactions-by-client",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions?clientId=zap-client-20260405201221",
+                       "url":  "http://transaction-service:8080/api/v1/transactions?clientId=zap-client-20260405201221",
+                       "expected":  "401/403",
+                       "actual":  "401",
+                       "result":  "PASS"
+                   },
+                   {
+                       "service":  "transaction",
+                       "role":  "anonymous",
+                       "check":  "transaction-by-id",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/8ed62dd6-83f1-4445-8968-b554728e9a0f",
+                       "url":  "http://transaction-service:8080/api/v1/transactions/8ed62dd6-83f1-4445-8968-b554728e9a0f",
+                       "expected":  "401/403",
+                       "actual":  "401",
+                       "result":  "PASS"
+                   },
+                   {
+                       "service":  "transaction",
+                       "role":  "anonymous",
+                       "check":  "transactions-global-view",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/global-view?clientId=zap-client-20260405201221",
+                       "url":  "http://transaction-service:8080/api/v1/transactions/global-view?clientId=zap-client-20260405201221",
+                       "expected":  "401/403",
+                       "actual":  "401",
+                       "result":  "PASS"
+                   },
+                   {
+                       "service":  "transaction",
+                       "role":  "anonymous",
+                       "check":  "fraud-pending",
+                       "method":  "GET",
+                       "path":  "/api/v1/fraud/pending",
+                       "url":  "http://transaction-service:8080/api/v1/fraud/pending",
+                       "expected":  "401/403",
+                       "actual":  "401",
+                       "result":  "PASS"
+                   },
+                   {
+                       "service":  "transaction",
+                       "role":  "anonymous",
+                       "check":  "transactions-admin",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/admin?limit=1",
+                       "url":  "http://transaction-service:8080/api/v1/transactions/admin?limit=1",
+                       "expected":  "401/403",
+                       "actual":  "401",
+                       "result":  "PASS"
+                   }
+               ]
+}

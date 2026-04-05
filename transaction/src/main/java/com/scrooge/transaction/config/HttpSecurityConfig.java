@@ -22,9 +22,8 @@ public class HttpSecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
-                        .requestMatchers("/api/v1/transactions/agent").authenticated()
-                        .requestMatchers("/api/v1/transactions/admin", "/api/v1/transactions/admin/**").authenticated()
-                        .anyRequest().permitAll())
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(Customizer.withDefaults()));
         return http.build();

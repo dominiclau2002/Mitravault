@@ -11,22 +11,37 @@ from handler import handler as lambda_handler
 
 
 def _cors_headers() -> dict[str, str]:
-    # Dev-friendly CORS. Authorization header triggers preflight from browser.
-    origin = os.environ.get("CORS_ALLOW_ORIGIN", "*")
+    # Restrict CORS to configured frontend origin(s), defaulting to local Vite.
+    origin = os.environ.get("CORS_ALLOW_ORIGIN", "http://localhost:5173")
     return {
         "Access-Control-Allow-Origin": origin,
         "Access-Control-Allow-Methods": "GET,DELETE,OPTIONS",
         "Access-Control-Allow-Headers": "Authorization,Content-Type,Accept",
         "Access-Control-Max-Age": "600",
+        "Vary": "Origin",
     }
 
 
 class AuditQueryHandler(BaseHTTPRequestHandler):
-    server_version = "audit-query-local/1.0"
+    server_version = ""
+    sys_version = ""
+
+    def version_string(self) -> str:
+        # Prevent leaking Python/http.server version details via Server header.
+        return ""
+
+    @staticmethod
+    def _security_headers() -> dict[str, str]:
+        return {
+            "X-Content-Type-Options": "nosniff",
+            "Cross-Origin-Resource-Policy": "same-origin",
+        }
 
     def do_OPTIONS(self) -> None:
         self.send_response(204)
         for k, v in _cors_headers().items():
+            self.send_header(k, v)
+        for k, v in self._security_headers().items():
             self.send_header(k, v)
         self.end_headers()
 
@@ -52,6 +67,9 @@ class AuditQueryHandler(BaseHTTPRequestHandler):
         for k, v in headers.items():
             self.send_header(k, v)
         for k, v in _cors_headers().items():
+            if k not in headers:
+                self.send_header(k, v)
+        for k, v in self._security_headers().items():
             if k not in headers:
                 self.send_header(k, v)
         self.end_headers()
