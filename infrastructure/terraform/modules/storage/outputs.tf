@@ -8,15 +8,6 @@ output "s3_sftp_bucket_arn" {
   value       = aws_s3_bucket.sftp.arn
 }
 
-output "s3_documents_bucket_name" {
-  description = "Documents S3 bucket name  -  injected into Verification Lambda as S3_BUCKET_DOCUMENTS env var"
-  value       = aws_s3_bucket.documents.id
-}
-
-output "s3_documents_bucket_arn" {
-  description = "Documents S3 bucket ARN  -  for future IAM policy scoping"
-  value       = aws_s3_bucket.documents.arn
-}
 
 output "s3_frontend_bucket_id" {
   description = "Frontend S3 bucket ID (name)  -  passed to cdn module for bucket policy and OAC association"

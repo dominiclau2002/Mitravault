@@ -20,13 +20,12 @@ resource "aws_cognito_user_pool" "main" {
   name = "${var.project_name}-${var.environment}-user-pool"
 
   # MFA is required for all users (Admin and Agent staff only  -  clients are not in this pool)
-  # Supports both TOTP (authenticator app) and email OTP  -  users choose at setup
-  # Temporarily disabled for dev testing — set to "ON" and uncomment both MFA blocks before prod
-  mfa_configuration = "OFF"
+  # TOTP (authenticator app) is the primary MFA method; email OTP is deferred
+  mfa_configuration = "ON"
 
-  # software_token_mfa_configuration {
-  #   enabled = true
-  # }
+  software_token_mfa_configuration {
+    enabled = true
+  }
 
   # Email OTP MFA  -  one-time code sent to verified email address as alternative to TOTP
   # Requires email_sending_account = "DEVELOPER" (SES) — AWS blocks email MFA on COGNITO_DEFAULT mailer

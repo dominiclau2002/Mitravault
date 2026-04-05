@@ -248,9 +248,8 @@ module "serverless" {
   dynamodb_table_users_name        = module.data-layer.dynamodb_table_users_name
   dynamodb_table_transactions_name = module.data-layer.dynamodb_table_transactions_name
 
-  # Storage  -  S3 SFTP bucket + Phase 9 Documents bucket
-  s3_sftp_bucket_name      = module.storage.s3_sftp_bucket_name
-  s3_documents_bucket_name = module.storage.s3_documents_bucket_name
+  # Storage  -  S3 SFTP bucket
+  s3_sftp_bucket_name = module.storage.s3_sftp_bucket_name
 
   # Auth  -  Cognito + SES
   cognito_user_pool_id  = module.auth.cognito_user_pool_id

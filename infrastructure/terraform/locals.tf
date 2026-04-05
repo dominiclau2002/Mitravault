@@ -21,9 +21,8 @@ locals {
 
   # --- S3 bucket names (created in Phase 5 for sftp, Phase 9 for documents/frontend) ---
   # s3_bucket_sftp_name: stores raw transaction files fetched by SFTP Fetch Lambda (created Phase 5)
-  s3_bucket_sftp_name      = "${var.project_name}-${var.environment}-bucket-sftp"
-  s3_bucket_documents_name = "${var.project_name}-${var.environment}-bucket-documents"
-  s3_bucket_frontend_name  = "${var.project_name}-${var.environment}-bucket-frontend"
+  s3_bucket_sftp_name     = "${var.project_name}-${var.environment}-bucket-sftp"
+  s3_bucket_frontend_name = "${var.project_name}-${var.environment}-bucket-frontend"
 
   # --- ECR repository names (created in Phase 7) ---
   ecr_repo_account_service_name = "${var.project_name}-${var.environment}-account-service"
