@@ -5,7 +5,7 @@
     # AGENT token (used for client scan when supplied).
     [string]$AgentToken,
 
-    # ADMIN/ROOT_ADMIN token (required for transaction scan).
+    # ADMIN/ROOT_ADMIN token (optional, used for client scan when no agent token is provided).
     [string]$AdminToken,
 
     # Client service URLs.
@@ -688,7 +688,9 @@ function Invoke-ClientZapScan {
 function Invoke-TransactionZapScan {
     param(
         [Parameter(Mandatory = $true)]
-        [string]$AdminJwt,
+        [string]$TransactionJwt,
+        [Parameter(Mandatory = $true)]
+        [string]$TransactionRole,
         [Parameter(Mandatory = $true)]
         [string]$AppUrl,
         [Parameter(Mandatory = $true)]
@@ -705,19 +707,36 @@ function Invoke-TransactionZapScan {
     )
 
     Write-Host ""
-    Write-Host "=== Transaction scan (role: admin) ==="
+    Write-Host "=== Transaction scan (role: $TransactionRole) ==="
 
     Invoke-OptionalHealthCheck -AppUrl $AppUrl -ServiceName "transaction"
-    Invoke-AuthPreflightCheck -Url "$AppUrl/api/v1/transactions/admin?limit=1" -Token $AdminJwt -AllowedStatusCodes @(200) -Label "transaction host admin"
-    Invoke-DockerAuthPreflightCheck -DockerNetworkName $DockerNetworkName -Url "$ZapTargetUrl/api/v1/transactions/admin?limit=1" -Token $AdminJwt -AllowedStatusCodes @("200") -Label "transaction docker admin"
+    Invoke-AuthPreflightCheck -Url "$AppUrl/api/v1/transactions/agent" -Token $TransactionJwt -AllowedStatusCodes @(200, 204) -Label "transaction host $TransactionRole"
+    Invoke-DockerAuthPreflightCheck -DockerNetworkName $DockerNetworkName -Url "$ZapTargetUrl/api/v1/transactions/agent" -Token $TransactionJwt -AllowedStatusCodes @("200", "204") -Label "transaction docker $TransactionRole"
 
     $runSuffix = Get-Date -Format "yyyyMMddHHmmss"
     $seedClientId = "zap-client-$runSuffix"
 
+    $jwtSub = "zap-agent-$runSuffix"
+    try {
+        $parts = $TransactionJwt.Split('.')
+        if ($parts.Length -ge 2) {
+            $payloadB64 = $parts[1].Replace('-', '+').Replace('_', '/')
+            switch ($payloadB64.Length % 4) {
+                2 { $payloadB64 += '==' }
+                3 { $payloadB64 += '=' }
+            }
+            $payloadJson = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payloadB64))
+            $payload = $payloadJson | ConvertFrom-Json
+            if ($payload.sub) {
+                $jwtSub = [string]$payload.sub
+            }
+        }
+    } catch {}
+
     $seedPayload = @{
         clientId = $seedClientId
         accountId = "zap-acct-$runSuffix"
-        agentId = "zap-agent-$runSuffix"
+        agentId = $jwtSub
         type = "D"
         amount = 100.50
         date = (Get-Date).ToString("yyyy-MM-dd")
@@ -726,7 +745,7 @@ function Invoke-TransactionZapScan {
     } | ConvertTo-Json
 
     $seedResponse = Invoke-RestMethod -Method Post "$AppUrl/api/v1/transactions" `
-        -Headers @{ Authorization = "Bearer $AdminJwt" } `
+        -Headers @{ Authorization = "Bearer $TransactionJwt" } `
         -ContentType "application/json" `
         -Body $seedPayload
 
@@ -737,11 +756,11 @@ function Invoke-TransactionZapScan {
 
     # Seed pending-fraud route coverage for /api/v1/fraud/{id}/resolve paths.
     Invoke-RestMethod -Method Post "$AppUrl/api/v1/fraud/$transactionId/flag" `
-        -Headers @{ Authorization = "Bearer $AdminJwt" } `
+        -Headers @{ Authorization = "Bearer $TransactionJwt" } `
         -ContentType "application/json" `
         -Body (@{ riskScore = 75; signals = "ZAP_TEST" } | ConvertTo-Json) | Out-Null
 
-    $openApiSpec = Invoke-OpenApiSpecRequest -ApiDocsEndpoint $ApiDocsEndpoint -Token $AdminJwt -ServiceName "transaction"
+    $openApiSpec = Invoke-OpenApiSpecRequest -ApiDocsEndpoint $ApiDocsEndpoint -Token $TransactionJwt -ServiceName "transaction"
 
     Set-OpenApiProperty -Object $openApiSpec -Name "servers" -Value @(@{ url = $ZapTargetUrl })
     Ensure-OpenApiBearerSecurity -OpenApiSpec $openApiSpec
@@ -767,15 +786,15 @@ function Invoke-TransactionZapScan {
         }
     }
 
-    $openApiFileName = "transaction-admin-openapi-spec.json"
+    $openApiFileName = "transaction-$TransactionRole-openapi-spec.json"
     $openApiFilePath = Join-Path $ReportDir $openApiFileName
     $transactionOpenApiJson = $openApiSpec | ConvertTo-Json -Depth 100
     Write-FileUtf8NoBom -Path $openApiFilePath -Content $transactionOpenApiJson
 
-    $reportBaseName = "transaction-admin-openapi-auth"
+    $reportBaseName = "transaction-$TransactionRole-openapi-auth"
     Invoke-ZapApiScan `
         -DockerNetworkName $DockerNetworkName `
-        -Token $AdminJwt `
+        -Token $TransactionJwt `
         -ReportDir $ReportDir `
         -OpenApiFileName $openApiFileName `
         -ReportBaseName $reportBaseName `
@@ -825,8 +844,8 @@ if (($selectedServices -contains "client") -and [string]::IsNullOrWhiteSpace($cl
     throw "Client scan selected but no token provided. Pass -AgentToken or -AdminToken."
 }
 
-if (($selectedServices -contains "transaction") -and [string]::IsNullOrWhiteSpace($AdminToken)) {
-    throw "Transaction scan requires admin authentication. Pass -AdminToken (ADMIN or ROOT_ADMIN JWT)."
+if (($selectedServices -contains "transaction") -and [string]::IsNullOrWhiteSpace($AgentToken)) {
+    throw "Transaction scan requires agent authentication. Pass -AgentToken (AGENT JWT)."
 }
 
 $reportsRootDir = Join-Path $PSScriptRoot "..\\zap\\reports"
@@ -856,7 +875,8 @@ if ($selectedServices -contains "client") {
 
 if ($selectedServices -contains "transaction") {
     Invoke-TransactionZapScan `
-        -AdminJwt $AdminToken `
+        -TransactionJwt $AgentToken `
+        -TransactionRole "agent" `
         -AppUrl $TransactionAppUrl `
         -ZapTargetUrl $TransactionZapTargetUrl `
         -ApiDocsEndpoint $transactionApiDocs `

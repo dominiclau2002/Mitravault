@@ -57,7 +57,7 @@ class OwaspApiTop10TransactionServiceTest {
     private FraudReviewService fraudReviewService;
 
     @Test
-    void api4_resourceConsumption_adminListLimitIsCappedAt100() {
+    void api4_resourceConsumption_globalListLimitIsCappedAt100() {
         when(transactionRepository.queryGlobalPartitionNewestFirst(anyInt(), any()))
                 .thenReturn(new TransactionRepository.GlobalAdminQueryPage(List.of(), Map.of()));
 

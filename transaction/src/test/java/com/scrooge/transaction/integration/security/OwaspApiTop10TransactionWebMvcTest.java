@@ -2,6 +2,7 @@ package com.scrooge.transaction.integration.security;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
@@ -105,6 +106,39 @@ class OwaspApiTop10TransactionWebMvcTest {
     }
 
     @Test
+    void adminCannotPerformAnyTransactionAction() throws Exception {
+        when(jwtDecoder.decode("admin-token")).thenReturn(adminJwt());
+
+        mockMvc.perform(get("/api/v1/transactions?clientId=client-1")
+                        .header("Authorization", "Bearer admin-token"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(transactionService);
+    }
+
+    @Test
+    void adminCannotPerformAnyFraudAction() throws Exception {
+        when(jwtDecoder.decode("admin-token")).thenReturn(adminJwt());
+
+        mockMvc.perform(get("/api/v1/fraud/pending")
+                        .header("Authorization", "Bearer admin-token"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(fraudReviewService);
+    }
+
+    @Test
+    void rootAdminCannotPerformAnyTransactionAction() throws Exception {
+        when(jwtDecoder.decode("root-admin-token")).thenReturn(rootAdminJwt());
+
+        mockMvc.perform(get("/api/v1/transactions?clientId=client-1")
+                        .header("Authorization", "Bearer root-admin-token"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(transactionService);
+    }
+
+    @Test
     void api8_securityMisconfiguration_genericErrorsDoNotExposeStackTrace() throws Exception {
         when(jwtDecoder.decode("agent-token")).thenReturn(agentJwt());
         when(transactionService.getTransactionsByClientId("client-x"))
@@ -122,8 +156,7 @@ class OwaspApiTop10TransactionWebMvcTest {
 
         mockMvc.perform(get("/api/v1/transactions/admin/legacy")
                         .header("Authorization", "Bearer admin-token"))
-                .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.message").value("An unexpected error occurred"));
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -153,6 +186,16 @@ class OwaspApiTop10TransactionWebMvcTest {
                 .header("alg", "none")
                 .subject("agent-42")
                 .claim("cognito:groups", List.of("AGENT"))
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(300))
+                .build();
+    }
+
+    private static Jwt rootAdminJwt() {
+        return Jwt.withTokenValue("root-admin-token")
+                .header("alg", "none")
+                .subject("root-admin-1")
+                .claim("cognito:groups", List.of("ROOT_ADMIN"))
                 .issuedAt(Instant.now())
                 .expiresAt(Instant.now().plusSeconds(300))
                 .build();

@@ -761,8 +761,8 @@ function Invoke-TransactionFocusedScan {
     if ([string]::IsNullOrWhiteSpace($agent2Sub)) { $agent2Sub = "agent2-sub-$runSuffix" }
 
     $agent2SeedTxn = $null
-    if ($AdminJwt) {
-        $agent2SeedTxn = New-TransactionSeed -BaseUrl $ZapTargetUrl -DockerNetworkName $DockerNetworkName -Token $AdminJwt -ClientId "zap-agent2-client-$runSuffix" -AgentId $agent2Sub -Suffix "agent2-$runSuffix"
+    if ($Agent2Jwt) {
+        $agent2SeedTxn = New-TransactionSeed -BaseUrl $ZapTargetUrl -DockerNetworkName $DockerNetworkName -Token $Agent2Jwt -ClientId "zap-agent2-client-$runSuffix" -AgentId $agent2Sub -Suffix "agent2-$runSuffix"
     }
 
     $checks = @(
@@ -774,7 +774,7 @@ function Invoke-TransactionFocusedScan {
     )
 
     if ($AdminJwt) {
-        $checks += @{ name = "transactions-admin-admin"; intent = "allow"; role = "admin"; method = "GET"; path = "/api/v1/transactions/admin?limit=1"; expectedStatuses = @("200"); token = $AdminJwt }
+        $checks += @{ name = "transactions-admin-admin-denied"; intent = "deny"; role = "admin"; method = "GET"; path = "/api/v1/transactions/admin?limit=1"; expectedStatuses = @("403"); token = $AdminJwt }
         $checks += @{ name = "transactions-agent-admin"; intent = "deny"; role = "admin"; method = "GET"; path = "/api/v1/transactions/agent"; expectedStatuses = @("403"); token = $AdminJwt }
     }
 
@@ -819,13 +819,13 @@ function Invoke-TransactionFocusedScan {
         $owaspChecks = @(
             @{ owaspId = "API1"; name = "bola-cross-agent-transaction-id"; intent = "deny"; role = "agent1"; method = "GET"; path = if ($agent2SeedTxn) { "/api/v1/transactions/$($agent2SeedTxn.id)" } else { "/api/v1/transactions/non-existent" }; expectedStatuses = @("403", "404"); token = $Agent1Jwt },
             @{ owaspId = "API2"; name = "broken-auth-admin-anon"; intent = "deny"; role = "anonymous"; method = "GET"; path = "/api/v1/transactions/admin?limit=1"; expectedStatuses = @("401", "403") },
-            @{ owaspId = "API3"; name = "mass-assignment-server-fields-ignored"; intent = "allow"; role = "admin"; method = "POST"; path = "/api/v1/transactions"; expectedStatuses = @("200", "201"); token = $AdminJwt; body = $api3Body; bodyMustContain = '"riskScore":null' },
-            @{ owaspId = "API4"; name = "resource-limit-high-does-not-500"; intent = "allow"; role = "admin"; method = "GET"; path = "/api/v1/transactions/admin?limit=99999"; expectedStatuses = @("200", "400"); token = $AdminJwt },
+            @{ owaspId = "API3"; name = "mass-assignment-server-fields-ignored"; intent = "allow"; role = "agent1"; method = "POST"; path = "/api/v1/transactions"; expectedStatuses = @("200", "201"); token = $Agent1Jwt; body = $api3Body; bodyMustContain = '"riskScore":null' },
+            @{ owaspId = "API4"; name = "resource-limit-high-does-not-500"; intent = "allow"; role = "agent1"; method = "GET"; path = "/api/v1/transactions/global-view?clientId=zap-client-$runSuffix&limit=99999"; expectedStatuses = @("200", "400"); token = $Agent1Jwt },
             @{ owaspId = "API5"; name = "function-authz-agent-cannot-admin"; intent = "deny"; role = "agent1"; method = "GET"; path = "/api/v1/transactions/admin?limit=1"; expectedStatuses = @("403"); token = $Agent1Jwt },
             @{ owaspId = "API6"; name = "business-flow-agent-can-view-fraud-queue"; intent = "allow"; role = "agent1"; method = "GET"; path = "/api/v1/fraud/pending"; expectedStatuses = @("200"); token = $Agent1Jwt },
             @{ owaspId = "API7"; name = "url-like-clientid-does-not-500"; intent = "allow"; role = "anonymous"; method = "POST"; path = "/api/v1/transactions"; expectedStatuses = @("200", "201", "400", "401", "403"); body = $api7Body },
-            @{ owaspId = "API8"; name = "errors-are-sanitized"; intent = "allow"; role = "admin"; method = "GET"; path = "/api/v1/transactions/admin/legacy"; expectedStatuses = @("404", "500"); token = $AdminJwt; bodyMustContain = "unexpected error occurred" },
-            @{ owaspId = "API9"; name = "unknown-admin-route-not-2xx"; intent = "deny"; role = "admin"; method = "GET"; path = "/api/v1/transactions/admin/legacy"; expectedStatuses = @("404", "500"); token = $AdminJwt },
+            @{ owaspId = "API8"; name = "errors-are-sanitized"; intent = "deny"; role = "admin"; method = "GET"; path = "/api/v1/transactions/admin/legacy"; expectedStatuses = @("403"); token = $AdminJwt },
+            @{ owaspId = "API9"; name = "unknown-admin-route-not-2xx"; intent = "deny"; role = "admin"; method = "GET"; path = "/api/v1/transactions/admin/legacy"; expectedStatuses = @("403"); token = $AdminJwt },
             @{ owaspId = "API10"; name = "agent-route-binds-jwt"; intent = "allow"; role = "agent1"; method = "GET"; path = "/api/v1/transactions/agent"; expectedStatuses = @("200"); token = $Agent1Jwt }
         )
 
