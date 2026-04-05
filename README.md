@@ -1,5 +1,7 @@
 # Scrooge Global Bank CRM
 
+**Live:** https://itsag1t2.com/
+
 A multi-microservice CRM system for Scrooge Global Bank, built on AWS. CRM staff (agents and admins) use the web frontend to manage bank client profiles, accounts, and transactions.
 
 ---
