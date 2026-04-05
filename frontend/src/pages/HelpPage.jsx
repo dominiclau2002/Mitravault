@@ -1,4 +1,10 @@
+import useAuth from '../hooks/useAuth';
+import { ROLES } from '../config/roles';
+
 function HelpPage() {
+  const { role } = useAuth();
+  const isAdminRole = role === ROLES.ROOT || role === ROLES.ADMIN;
+
   return (
     <div className="space-y-4 p-4">
       <section className="min-h-[calc(100vh-112px)] overflow-hidden">
@@ -18,8 +24,18 @@ function HelpPage() {
             <h2 className="text-lg font-semibold text-crm-text">Common Actions</h2>
             <ol className="space-y-2 text-sm text-crm-textMuted">
               <li>1. Use Profile to update your display details.</li>
-              <li>2. Use Transactions to review account flow and filters.</li>
-              <li>3. Use Client Management to manage your clients&apos; details and accounts.</li>
+              <li>
+                2.{' '}
+                {isAdminRole
+                  ? 'Use Users manage Agents of Scrooge Global Bank'
+                  : 'Use Transactions to review account flow and filters.'}
+              </li>
+              <li>
+                3.{' '}
+                {isAdminRole
+                  ? 'Use Transactions to monitor all transactions of Scrooge Global Bank'
+                  : 'Use Client Management to manage your clients&apos; details and accounts.'}
+              </li>
               <li>4. Contact support if access or data appears incorrect.</li>
             </ol>
           </section>
