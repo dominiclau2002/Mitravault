@@ -11,7 +11,6 @@ import AuthCallbackPage from '../pages/AuthCallbackPage';
 import AdminDashboardPage from '../pages/AdminDashboardPage';
 import AdminUsersPage from '../pages/AdminUsersPage';
 import AdminTransactionsPage from '../pages/AdminTransactionsPage';
-import AdminSettingsPage from '../pages/AdminSettingsPage';
 import AgentDashboardPage from '../pages/AgentDashboardPage';
 import AgentManageClientsPage from '../pages/AgentManageClientsPage';
 import ClientProfilePage from '../pages/ClientProfilePage';
@@ -106,7 +105,6 @@ function AppRouter() {
             <Route path="users" element={<AdminUsersPage />} />
             <Route path="accounts" element={<Navigate to="/admin/users" replace />} />
             <Route path="transactions" element={<AdminTransactionsPage />} />
-            <Route path="settings" element={<AdminSettingsPage />} />
             <Route path="profile" element={<ProfilePage />} />
           </Route>
 
