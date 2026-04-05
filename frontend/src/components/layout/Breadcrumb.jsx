@@ -13,7 +13,6 @@ const SEGMENT_LABELS = {
   transactions: 'Transactions',
   profile: 'Profile',
   help: 'Help',
-  settings: 'Settings',
 };
 
 /** Top-level role segments that should be hidden from the breadcrumb. */
