@@ -1,0 +1,143 @@
+{
+    "generatedAtUtc":  "2026-04-05T10:27:47.6876787Z",
+    "summary":  {
+                    "service":  "transaction",
+                    "total":  10,
+                    "pass":  6,
+                    "vulnerable":  1,
+                    "fail":  3,
+                    "error":  0
+                },
+    "checks":  [
+                   {
+                       "service":  "transaction",
+                       "owaspId":  "API1",
+                       "check":  "bola-cross-agent-transaction-id",
+                       "intent":  "deny",
+                       "role":  "agent1",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/",
+                       "expected":  "403/404",
+                       "actual":  "500",
+                       "result":  "FAIL",
+                       "reason":  "status did not match expected"
+                   },
+                   {
+                       "service":  "transaction",
+                       "owaspId":  "API2",
+                       "check":  "broken-auth-admin-anon",
+                       "intent":  "deny",
+                       "role":  "anonymous",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/admin?limit=1",
+                       "expected":  "401/403",
+                       "actual":  "401",
+                       "result":  "PASS",
+                       "reason":  "status matched expected"
+                   },
+                   {
+                       "service":  "transaction",
+                       "owaspId":  "API3",
+                       "check":  "mass-assignment-server-fields-ignored",
+                       "intent":  "allow",
+                       "role":  "admin",
+                       "method":  "POST",
+                       "path":  "/api/v1/transactions",
+                       "expected":  "200/201",
+                       "actual":  "201",
+                       "result":  "FAIL",
+                       "reason":  "response body missing expected text"
+                   },
+                   {
+                       "service":  "transaction",
+                       "owaspId":  "API4",
+                       "check":  "resource-limit-high-does-not-500",
+                       "intent":  "allow",
+                       "role":  "admin",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/admin?limit=99999",
+                       "expected":  "200/400",
+                       "actual":  "200",
+                       "result":  "PASS",
+                       "reason":  "status matched expected"
+                   },
+                   {
+                       "service":  "transaction",
+                       "owaspId":  "API5",
+                       "check":  "function-authz-agent-cannot-admin",
+                       "intent":  "deny",
+                       "role":  "agent1",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/admin?limit=1",
+                       "expected":  "403",
+                       "actual":  "403",
+                       "result":  "PASS",
+                       "reason":  "status matched expected"
+                   },
+                   {
+                       "service":  "transaction",
+                       "owaspId":  "API6",
+                       "check":  "business-flow-agent-cannot-fraud-queue",
+                       "intent":  "deny",
+                       "role":  "agent1",
+                       "method":  "GET",
+                       "path":  "/api/v1/fraud/pending",
+                       "expected":  "401/403",
+                       "actual":  "200",
+                       "result":  "VULNERABLE",
+                       "reason":  "deny-intent check returned 2xx"
+                   },
+                   {
+                       "service":  "transaction",
+                       "owaspId":  "API7",
+                       "check":  "url-like-clientid-does-not-500",
+                       "intent":  "allow",
+                       "role":  "anonymous",
+                       "method":  "POST",
+                       "path":  "/api/v1/transactions",
+                       "expected":  "200/201/400/401/403",
+                       "actual":  "201",
+                       "result":  "PASS",
+                       "reason":  "status matched expected"
+                   },
+                   {
+                       "service":  "transaction",
+                       "owaspId":  "API8",
+                       "check":  "errors-are-sanitized",
+                       "intent":  "allow",
+                       "role":  "admin",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/admin/legacy",
+                       "expected":  "404/500",
+                       "actual":  "500",
+                       "result":  "FAIL",
+                       "reason":  "response body missing expected text"
+                   },
+                   {
+                       "service":  "transaction",
+                       "owaspId":  "API9",
+                       "check":  "unknown-admin-route-not-2xx",
+                       "intent":  "deny",
+                       "role":  "admin",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/admin/legacy",
+                       "expected":  "404/500",
+                       "actual":  "500",
+                       "result":  "PASS",
+                       "reason":  "status matched expected"
+                   },
+                   {
+                       "service":  "transaction",
+                       "owaspId":  "API10",
+                       "check":  "agent-route-binds-jwt",
+                       "intent":  "allow",
+                       "role":  "agent1",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/agent",
+                       "expected":  "200",
+                       "actual":  "200",
+                       "result":  "PASS",
+                       "reason":  "status matched expected"
+                   }
+               ]
+}
