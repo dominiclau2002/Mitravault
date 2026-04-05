@@ -374,6 +374,12 @@ variable "alarm_emails" {
   default     = []
 }
 
+variable "cost_anomaly_emails" {
+  description = "List of email addresses to subscribe to the Cost Anomaly Detection subscription. Mirrors the manually-created Team Alert subscription. Empty list disables cost anomaly email alerts."
+  type        = list(string)
+  default     = []
+}
+
 # =============================================================================
 # Multi-Environment Variables
 # =============================================================================
