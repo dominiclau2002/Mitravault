@@ -121,11 +121,6 @@ variable "sqs_fraud_permanent_errors_name" {
 # Lambda Alarm Dimensions
 # =============================================================================
 
-variable "lambda_verification_name" {
-  description = "Verification Lambda function name  -  CloudWatch alarm FunctionName dimension"
-  type        = string
-}
-
 variable "lambda_anomaly_detection_name" {
   description = "Anomaly Detection Lambda function name  -  CloudWatch alarm FunctionName dimension"
   type        = string

@@ -693,32 +693,6 @@ resource "aws_cloudwatch_metric_alarm" "sqs_fraud_permanent_errors" {
 
 # --- Lambda Alarms ---
 
-# Alert on any Verification Lambda error (signup/KYC flow failure impacts new client onboarding)
-resource "aws_cloudwatch_metric_alarm" "lambda_verification_errors" {
-  alarm_name          = "${var.project_name}-${var.environment}-lambda-verification-errors"
-  alarm_description   = "Verification Lambda errors >= 1  -  client verification flow is failing; check SES + S3 + Cognito connectivity"
-  comparison_operator = "GreaterThanOrEqualToThreshold"
-  evaluation_periods  = 1
-  metric_name         = "Errors"
-  namespace           = "AWS/Lambda"
-  period              = 60
-  statistic           = "Sum"
-  threshold           = 1
-  treat_missing_data  = "notBreaching"
-
-  dimensions = {
-    FunctionName = var.lambda_verification_name
-  }
-
-  alarm_actions = [aws_sns_topic.alarms.arn]
-  ok_actions    = [aws_sns_topic.alarms.arn]
-
-  tags = {
-    Name      = "${var.project_name}-${var.environment}-lambda-verification-errors"
-    Component = "cloudwatch-alarm"
-  }
-}
-
 # Alert on any Anomaly Detection Lambda error (fraud scoring pipeline failure)
 resource "aws_cloudwatch_metric_alarm" "lambda_anomaly_errors" {
   alarm_name          = "${var.project_name}-${var.environment}-lambda-anomaly-errors"

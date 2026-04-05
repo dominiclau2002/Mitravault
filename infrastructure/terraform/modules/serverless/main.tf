@@ -26,14 +26,12 @@
 
 locals {
   # Lambda function names
-  lambda_verification_name = "${var.project_name}-${var.environment}-verification"
   lambda_logging_name      = "${var.project_name}-${var.environment}-logging"
   lambda_user_name         = "${var.project_name}-${var.environment}-user"
   lambda_sftp_fetch_name   = "${var.project_name}-${var.environment}-sftp-fetch"
   lambda_s3_ingest_name    = "${var.project_name}-${var.environment}-s3-ingest"
   lambda_anomaly_name      = "${var.project_name}-${var.environment}-anomaly-detection"
   # CloudWatch log group names (must match /aws/lambda/<function-name> convention)
-  log_group_lambda_verification = "/aws/lambda/${local.lambda_verification_name}"
   log_group_lambda_logging      = "/aws/lambda/${local.lambda_logging_name}"
   log_group_lambda_user         = "/aws/lambda/${local.lambda_user_name}"
   log_group_lambda_sftp_fetch   = "/aws/lambda/${local.lambda_sftp_fetch_name}"
@@ -233,18 +231,6 @@ resource "aws_sqs_queue" "fraud_permanent_errors" {
 # automatically write to the matching group without additional configuration.
 # =============================================================================
 
-# Log group for Verification Lambda (account signup, email verification flows)
-resource "aws_cloudwatch_log_group" "lambda_verification" {
-  name              = local.log_group_lambda_verification
-  retention_in_days = var.lambda_log_retention_days
-  kms_key_id        = var.kms_cloudwatch_arn # Encrypts log data at rest with CMK (CKV_AWS_158)
-
-  tags = {
-    Name      = local.log_group_lambda_verification
-    Component = "lambda-logs"
-  }
-}
-
 # Log group for Logging Lambda (drains ECS audit events from the Logging SQS queue)
 resource "aws_cloudwatch_log_group" "lambda_logging" {
   name              = local.log_group_lambda_logging
@@ -330,47 +316,6 @@ resource "aws_cloudwatch_log_group" "lambda_fraud_ai_explainer" {
 # depends_on the matching log group ensures the group exists before Lambda
 # attempts to write its first log stream, preventing a race condition.
 # =============================================================================
-
-# Verification Lambda  -  handles account signup confirmation and email verification;
-# sends transactional emails via SES; will write documents to S3 in Phase 9
-resource "aws_lambda_function" "verification" {
-  function_name = local.lambda_verification_name
-  role          = var.iam_role_lambda_verification_arn
-
-  runtime          = "python3.12"
-  handler          = "index.handler"
-  filename         = data.archive_file.lambda_placeholder.output_path
-  source_code_hash = data.archive_file.lambda_placeholder.output_base64sha256
-  publish          = true
-
-  # 30 s  -  verification flows involve Cognito + SES round-trips; generous timeout
-  timeout     = 30
-  memory_size = 256
-
-  # Reserved concurrency caps concurrent executions to prevent runaway Lambda costs
-  reserved_concurrent_executions = var.lambda_reserved_concurrency["verification"]
-
-  environment {
-    variables = {
-      ENVIRONMENT          = var.environment
-      COGNITO_USER_POOL_ID = var.cognito_user_pool_id
-      S3_BUCKET_DOCUMENTS  = var.s3_documents_bucket_name
-      SES_SENDER_EMAIL     = var.ses_sender_email
-    }
-  }
-
-  # Ensures the log group (with retention) exists before Lambda first invocation
-  depends_on = [aws_cloudwatch_log_group.lambda_verification]
-
-  lifecycle {
-    ignore_changes = [filename, source_code_hash]
-  }
-
-  tags = {
-    Name      = local.lambda_verification_name
-    Component = "lambda"
-  }
-}
 
 # Logging Lambda  -  drains the Logging SQS queue and persists audit records to
 # DynamoDB Logs table; triggered via SQS event source mapping below

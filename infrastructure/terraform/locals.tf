@@ -46,7 +46,6 @@ locals {
   log_group_ecs_client  = "/ecs/${var.project_name}-${var.environment}-client-service"
 
   # Lambda functions: /aws/lambda/[project]-[env]-[function]
-  log_group_lambda_verification = "/aws/lambda/${var.project_name}-${var.environment}-verification"
   log_group_lambda_logging      = "/aws/lambda/${var.project_name}-${var.environment}-logging"
   log_group_lambda_user         = "/aws/lambda/${var.project_name}-${var.environment}-user"
   log_group_lambda_sftp_fetch   = "/aws/lambda/${var.project_name}-${var.environment}-sftp-fetch"

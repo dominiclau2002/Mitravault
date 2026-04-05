@@ -125,11 +125,6 @@ output "iam_role_ecs_task_client_arn" {
   value       = module.security.iam_role_ecs_client_task_arn
 }
 
-output "iam_role_lambda_verification_arn" {
-  description = "ARN of the execution role for Verification Lambda (SES, S3 KYC documents, Cognito attribute update)"
-  value       = module.security.iam_role_lambda_verification_arn
-}
-
 output "iam_role_lambda_logging_arn" {
   description = "ARN of the execution role for Logging Lambda (SQS Logging queue consumer, DynamoDB Logs writer)"
   value       = module.security.iam_role_lambda_logging_arn
@@ -415,11 +410,6 @@ output "sqs_queue_fraud_notification_dlq_arn" {
 }
 
 # --- Lambda Function Outputs ---
-
-output "lambda_verification_arn" {
-  description = "Verification Lambda function ARN"
-  value       = module.serverless.lambda_verification_arn
-}
 
 output "lambda_logging_arn" {
   description = "Logging Lambda function ARN"
