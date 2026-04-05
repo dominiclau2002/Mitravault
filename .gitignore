@@ -93,3 +93,4 @@ infrastructure/terraform/tfplan*.out
 .env
 # Ignore generated transaction CSV docs
 transaction/docs/
+tfplan*
