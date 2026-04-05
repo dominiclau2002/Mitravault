@@ -36,7 +36,7 @@ logout_urls      = ["https://itsag1t2.com/logout", "https://itsag1t2.com/login",
 ses_sender_email = "dominic.lau.2023@scis.smu.edu.sg" # Must verify in SES after first apply
 
 # --- Compute (Phase 7) ---
-ecs_task_cpu            = 512  # 0.25 vCPU (dev); 1024+ for prod
+ecs_task_cpu            = 512  # 0.5 vCPU (dev); 1024+ for prod
 ecs_task_memory         = 1024 # MiB; must be compatible with cpu
 container_image_account = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-account-service:3da33bf73f5392e2c38aba0d71898fc01a2450d8"
 container_image_client  = "276374573009.dkr.ecr.ap-southeast-1.amazonaws.com/itsa-testing-setup-dev-client-service:8db6f103a81dcbf04924323cc57344bf1534057c"

@@ -1050,9 +1050,9 @@ resource "aws_ecs_task_definition" "client" {
 # target group per service  -  the ALB distributes requests across all healthy
 # tasks regardless of AZ.
 #
-# desired_count = 0 so services start stopped after every terraform apply.
-# Scale up manually via CLI when ready to test. lifecycle ignore_changes
-# prevents Terraform from resetting desired_count after autoscaling or manual changes.
+# desired_count = 1 so a fresh terraform apply starts one task per service immediately.
+# lifecycle ignore_changes prevents Terraform from resetting desired_count after
+# autoscaling or CI/CD changes the running count.
 #
 # depends_on = [aws_lb_listener.http] ensures the listener and its default
 # action exist before ECS attempts to register targets. Without this, the
@@ -1064,7 +1064,7 @@ resource "aws_ecs_service" "account_primary" {
   name                              = "${var.project_name}-${var.environment}-account-primary"
   cluster                           = aws_ecs_cluster.main.id
   task_definition                   = aws_ecs_task_definition.account.arn
-  desired_count                     = 0
+  desired_count                     = 1
   launch_type                       = "FARGATE"
   force_new_deployment              = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
   health_check_grace_period_seconds = 240
@@ -1098,7 +1098,7 @@ resource "aws_ecs_service" "account_secondary" {
   name                              = "${var.project_name}-${var.environment}-account-secondary"
   cluster                           = aws_ecs_cluster.main.id
   task_definition                   = aws_ecs_task_definition.account.arn
-  desired_count                     = 0
+  desired_count                     = 1
   launch_type                       = "FARGATE"
   force_new_deployment              = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
   health_check_grace_period_seconds = 240
@@ -1132,7 +1132,7 @@ resource "aws_ecs_service" "client_primary" {
   name                              = "${var.project_name}-${var.environment}-client-primary"
   cluster                           = aws_ecs_cluster.main.id
   task_definition                   = aws_ecs_task_definition.client.arn
-  desired_count                     = 0
+  desired_count                     = 1
   launch_type                       = "FARGATE"
   force_new_deployment              = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
   health_check_grace_period_seconds = 240   # App takes ~130s to start; 240s = 130s startup + 90s for 3 health checks to pass
@@ -1166,7 +1166,7 @@ resource "aws_ecs_service" "client_secondary" {
   name                              = "${var.project_name}-${var.environment}-client-secondary"
   cluster                           = aws_ecs_cluster.main.id
   task_definition                   = aws_ecs_task_definition.client.arn
-  desired_count                     = 0
+  desired_count                     = 1
   launch_type                       = "FARGATE"
   force_new_deployment              = false # CI/CD pipeline handles task replacement via update-service; enabling this would restart tasks on every terraform apply
   health_check_grace_period_seconds = 240   # App takes ~130s to start; 240s = 130s startup + 90s for 3 health checks to pass

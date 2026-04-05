@@ -850,15 +850,62 @@ These variables are required by most or all modules. Define them once in `enviro
 
 ### Prerequisites
 
-- Terraform >= 1.7
-- AWS CLI configured with profile `itsa-g1t2`
-- Remote state bucket and DynamoDB lock table already bootstrapped (see root `CLAUDE.md` for bootstrap commands)
+- Terraform >= 1.10 (required for native S3 locking via `use_lockfile`)
+- AWS CLI configured with a named profile (default: `itsa-g1t2`)
+
+### Step 0: Bootstrap Remote State (new AWS account — run once)
+
+`terraform init` will fail if the S3 state bucket does not exist. Run these AWS CLI commands **before** `terraform init`. Replace `<your-bucket-name>` and `<your-profile>` with your own values, then update `provider.tf` `backend "s3"` block with the same bucket name.
+
+```bash
+# 1. Create the state bucket
+aws s3api create-bucket \
+  --bucket <your-bucket-name> \
+  --region ap-southeast-1 \
+  --create-bucket-configuration LocationConstraint=ap-southeast-1 \
+  --profile <your-profile>
+
+# 2. Enable versioning (allows state rollback)
+aws s3api put-bucket-versioning \
+  --bucket <your-bucket-name> \
+  --versioning-configuration Status=Enabled \
+  --profile <your-profile>
+
+# 3. Enable server-side encryption
+aws s3api put-bucket-encryption \
+  --bucket <your-bucket-name> \
+  --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}' \
+  --profile <your-profile>
+
+# 4. Block all public access
+aws s3api put-public-access-block \
+  --bucket <your-bucket-name> \
+  --public-access-block-configuration "BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true" \
+  --profile <your-profile>
+```
+
+> **Note:** This project uses Terraform 1.10+ native S3 locking (`use_lockfile = true`) — no DynamoDB lock table is required.
+
+### Step 1: Create your backend.hcl
+
+Each environment has a `backend.hcl` file that points `terraform init` at the correct S3 state bucket. This file is **not** auto-generated — create it at `environments/dev/backend.hcl` before running `terraform init`:
+
+```hcl
+bucket  = "<your-bucket-name>"   # must match the bucket created in Step 0
+key     = "dev/terraform.tfstate"
+region  = "ap-southeast-1"
+profile = "<your-aws-profile>"
+```
+
+### Step 2: Create your dev.tfvars
+
+Copy `environments/dev/dev.tfvars` and update all values for your account. See the **Required `dev.tfvars` Keys** section below for the minimum required overrides.
 
 ### Workflow
 
 ```bash
 # 1. Initialize — download providers, configure remote state
-terraform init
+terraform init -backend-config="environments/dev/backend.hcl"
 
 # 2. Validate — check syntax and configuration
 terraform validate
