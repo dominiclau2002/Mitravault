@@ -52,12 +52,9 @@ class OwaspApiTop10TransactionWebMvcTest {
     private JwtDecoder jwtDecoder;
 
     @Test
-    void api1_bola_characterization_transactionByIdIsPublicWithoutToken() throws Exception {
-        when(transactionService.getTransactionById("tx-1")).thenReturn(sampleResponse("tx-1"));
-
+    void api1_bola_transactionByIdRequiresAuthentication() throws Exception {
         mockMvc.perform(get("/api/v1/transactions/tx-1"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value("tx-1"));
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -68,9 +65,11 @@ class OwaspApiTop10TransactionWebMvcTest {
 
     @Test
     void api3_bopla_createIgnoresUndeclaredRiskFields() throws Exception {
+        when(jwtDecoder.decode("agent-token")).thenReturn(agentJwt());
         when(transactionService.createTransaction(any())).thenReturn(sampleResponse("tx-created"));
 
         mockMvc.perform(post("/api/v1/transactions")
+                        .header("Authorization", "Bearer agent-token")
                         .contentType(APPLICATION_JSON)
                         .content("""
                                 {
@@ -107,10 +106,12 @@ class OwaspApiTop10TransactionWebMvcTest {
 
     @Test
     void api8_securityMisconfiguration_genericErrorsDoNotExposeStackTrace() throws Exception {
+        when(jwtDecoder.decode("agent-token")).thenReturn(agentJwt());
         when(transactionService.getTransactionsByClientId("client-x"))
                 .thenThrow(new RuntimeException("db password is secret"));
 
-        mockMvc.perform(get("/api/v1/transactions?clientId=client-x"))
+        mockMvc.perform(get("/api/v1/transactions?clientId=client-x")
+                        .header("Authorization", "Bearer agent-token"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.message").value("An unexpected error occurred"));
     }
