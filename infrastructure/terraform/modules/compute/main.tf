@@ -26,6 +26,9 @@ locals {
   log_group_ecs_k6      = "/ecs/${var.project_name}-${var.environment}-k6"
   ecs_cluster_name      = "${var.project_name}-${var.environment}-ecs-cluster"
   alb_name              = "${var.project_name}-${var.environment}-alb"
+  # Internal service-to-service base URL for GDPR cascade calls from client-service.
+  # Uses ALB DNS directly so URLs are always present even when custom domain is not configured.
+  gdpr_service_base_url = "http://${aws_lb.main.dns_name}"
 }
 
 
@@ -1071,6 +1074,9 @@ resource "aws_ecs_task_definition" "client" {
           { name = "COGNITO_ISSUER_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}" },
           { name = "COGNITO_JWKS_URI", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${var.cognito_user_pool_id}/.well-known/jwks.json" },
           { name = "CORS_ALLOWED_ORIGINS", value = var.cors_allowed_origins },
+          { name = "ACCOUNT_SERVICE_URL", value = local.gdpr_service_base_url },
+          { name = "TRANSACTION_SERVICE_URL", value = local.gdpr_service_base_url },
+          { name = "AUDIT_SERVICE_URL", value = local.gdpr_service_base_url },
           { name = "GDPR_ALERT_EMAIL", value = var.gdpr_alert_email },
           { name = "SPRING_PROFILES_ACTIVE", value = "prod" },
         ],

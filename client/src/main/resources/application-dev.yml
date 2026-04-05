@@ -4,10 +4,18 @@ logging:
   level:
     "[com.scrooge.clientservice]": DEBUG
     "[com.scrooge.clientservice.security]": INFO
-    "[org.springframework.security.oauth2.jwt]": DEBUG
+    "[com.scrooge.clientservice.config.AuthHeaderLoggingFilter]": INFO
+    "[org.springframework.security]": INFO
+    "[org.springframework.security.web.FilterChainProxy]": WARN
+    "[org.springframework.security.oauth2.jwt]": INFO
 
 client-service:
   security:
+    docs-public: ${DOCS_PUBLIC:true}
     cognito:
       issuer-uri: ${COGNITO_ISSUER_URI:http://localhost:9999}
       jwks-uri: ${COGNITO_JWKS_URI:http://localhost:9999/.well-known/jwks.json}
+  gdpr:
+    account-service-url: ${ACCOUNT_SERVICE_URL:http://localhost:8082}
+    transaction-service-url: ${TRANSACTION_SERVICE_URL:http://localhost:7001}
+    audit-service-url: ${AUDIT_SERVICE_URL:http://localhost:9000}

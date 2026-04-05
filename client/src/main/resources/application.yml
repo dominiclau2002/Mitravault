@@ -73,6 +73,7 @@ client-service:
       region: ${SQS_REGION:ap-southeast-1}
       endpoint: ${SQS_ENDPOINT:}
   security:
+    docs-public: ${DOCS_PUBLIC:false}
     cognito:
       issuer-uri: ${COGNITO_ISSUER_URI:https://example.auth.us-east-1.amazoncognito.com}
       jwks-uri: ${COGNITO_JWKS_URI:https://example.auth.us-east-1.amazoncognito.com/.well-known/jwks.json}
@@ -103,9 +104,9 @@ client-service:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   gdpr:
-    account-service-url: ${ACCOUNT_SERVICE_URL:http://localhost:8082}
-    transaction-service-url: ${TRANSACTION_SERVICE_URL:http://localhost:7001}
-    audit-service-url: ${AUDIT_SERVICE_URL:http://localhost:9000}
+    account-service-url: ${ACCOUNT_SERVICE_URL:}
+    transaction-service-url: ${TRANSACTION_SERVICE_URL:}
+    audit-service-url: ${AUDIT_SERVICE_URL:}
     alert-email: ${GDPR_ALERT_EMAIL:}
     erasure:
       batch-size: ${GDPR_ERASURE_BATCH_SIZE:25}

@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -19,19 +20,29 @@ public class HttpSecurityConfig {
 
     @Value("${client-service.cors.allowed-origins:http://localhost:5173}")
     private String allowedOrigins;
+    @Value("${client-service.security.docs-public:false}")
+    private boolean docsPublic;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        AuthHeaderLoggingFilter authHeaderLoggingFilter = new AuthHeaderLoggingFilter();
+
         http
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
-                        .requestMatchers("/api/v1/monitoring/inbox").authenticated()
-                        .requestMatchers("/api/v1/**").authenticated()
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers("/actuator/health/**", "/actuator/info").permitAll();
+                    if (docsPublic) {
+                        auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
+                    }
+                    auth.requestMatchers("/api/v1/monitoring/inbox").authenticated();
+                    auth.requestMatchers("/api/v1/**").authenticated();
+                    auth.anyRequest().authenticated();
+                })
                 .oauth2ResourceServer(oauth2 -> oauth2
-                        .jwt(Customizer.withDefaults()));
+                        .jwt(Customizer.withDefaults()))
+                // Log auth header presence before bearer token auth runs.
+                .addFilterBefore(authHeaderLoggingFilter, BearerTokenAuthenticationFilter.class);
         return http.build();
     }
 

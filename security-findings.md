@@ -95,7 +95,7 @@ Scope: Entire repository except `cognito-simulator` (excluded by request)
 
 ## High
 
-### F-003: Account service lacks object-level authorization controls
+### (DONE) F-003: Account service lacks object-level authorization controls
 
 - Severity: **High**
 - OWASP vulnerability mapping:
@@ -142,28 +142,37 @@ Scope: Entire repository except `cognito-simulator` (excluded by request)
   2. Implement compensating workflow/state machine with retry and completion status.
   3. Persist erasure job status and expose auditable completion evidence.
 
-### F-005: GDPR log deletion can be skipped or incomplete
+### (PARTIALLY DONE) F-005: GDPR log deletion path hardened, but prod URL wiring risk remains
 
 - Severity: **High**
 - OWASP vulnerability mapping:
   - API8:2023 Security Misconfiguration
   - API9:2023 Improper Inventory Management
 - Affected evidence:
+  - `client/src/main/resources/application.yml:107`
   - `client/src/main/resources/application.yml:108`
-  - `client/src/main/java/com/scrooge/clientservice/service/GdprService.java:100`
-  - `client/src/main/java/com/scrooge/clientservice/service/GdprService.java:104`
-  - `client/src/main/java/com/scrooge/clientservice/service/GdprService.java:113`
-  - `infrastructure/terraform/modules/compute/main.tf:1017`
+  - `client/src/main/resources/application.yml:109`
+  - `client/src/main/java/com/scrooge/clientservice/service/GdprService.java:92`
+  - `client/src/main/java/com/scrooge/clientservice/service/GdprService.java:94`
+  - `client/src/main/java/com/scrooge/clientservice/service/GdprService.java:97`
+  - `audit-query-lambda/handler.py:403`
+  - `audit-query-lambda/handler.py:411`
+  - `audit-query-lambda/handler.py:417`
+  - `audit-query-lambda/tests/test_handler.py:33`
+  - `infrastructure/terraform/modules/compute/main.tf:1055`
+  - `infrastructure/terraform/modules/compute/main.tf:1074`
 - Description:
-  - If `DYNAMODB_TABLE_LOGS` is unset, audit-log deletion is skipped.
-  - ECS client task definition does not inject `DYNAMODB_TABLE_LOGS`, and GDPR URL envs rely on local defaults.
-  - Audit log delete query performs a single query page and does not paginate.
+  - `client-service` no longer deletes logs directly from DynamoDB; it delegates to `audit-query` via `AUDIT_SERVICE_URL`.
+  - `audit-query` delete now paginates using `LastEvaluatedKey` and has test coverage for multi-page deletes.
+  - Remaining risk: ECS client task definition does not inject `ACCOUNT_SERVICE_URL`, `TRANSACTION_SERVICE_URL`, and `AUDIT_SERVICE_URL`; `application.yml` falls back to localhost defaults.
+  - This can cause GDPR erasure jobs to fail/retry/dead-letter in production if those env vars are omitted or misconfigured.
   - Compliance impact:
-  - Risk of incomplete/failed GDPR Article 17 erasure.
+  - Risk of delayed or failed GDPR Article 17 erasure completion due to downstream endpoint misconfiguration.
 - Recommended remediation:
-  1. Inject required GDPR env vars in ECS task definition (`DYNAMODB_TABLE_LOGS`, service URLs).
-  2. Implement paginated DynamoDB query deletion using `LastEvaluatedKey`.
-  3. Fail erasure job if log-delete prerequisites are missing.
+  1. Inject required GDPR endpoint env vars in ECS client task definition (`ACCOUNT_SERVICE_URL`, `TRANSACTION_SERVICE_URL`, `AUDIT_SERVICE_URL`).
+  2. Remove localhost defaults for these URLs in production profiles (or gate defaults to non-prod only).
+  3. Add startup validation in `client-service` to fail fast when GDPR service URLs are missing/invalid for prod.
+  4. Keep pagination and its tests in `audit-query` as mandatory controls.
 
 ### (DONE) F-006: PII is logged in plaintext in multiple services
 
