@@ -41,6 +41,8 @@ def _json(status_code: int, body: Any, headers: Optional[dict[str, str]] = None)
         "isBase64Encoded": False,
         "headers": {
             "Content-Type": "application/json",
+            "X-Content-Type-Options": "nosniff",
+            "Cross-Origin-Resource-Policy": "same-origin",
             **(headers or {}),
         },
         "body": json.dumps(body),

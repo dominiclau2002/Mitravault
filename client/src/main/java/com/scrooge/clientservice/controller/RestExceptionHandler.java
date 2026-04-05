@@ -14,6 +14,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
@@ -73,6 +74,14 @@ public class RestExceptionHandler {
         log.warn("Request failed: method={} path={} status=405 code=METHOD_NOT_ALLOWED message={}",
                 request.getMethod(), request.getRequestURI(), ex.getMessage());
         return error(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", ex.getMessage());
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Map<String, Object>> handleMethodArgumentTypeMismatch(
+            MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
+        log.warn("Request failed: method={} path={} status=400 code=BAD_REQUEST message={}",
+                request.getMethod(), request.getRequestURI(), ex.getMessage());
+        return error(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "Invalid path or query parameter format");
     }
 
     @ExceptionHandler(Exception.class)

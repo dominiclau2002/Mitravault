@@ -1,0 +1,68 @@
+{
+    "generatedAtUtc":  "2026-04-05T07:45:16.1543629Z",
+    "summary":  {
+                    "service":  "transaction",
+                    "role":  "anonymous",
+                    "total":  5,
+                    "pass":  0,
+                    "vulnerable":  0,
+                    "unexpected":  5
+                },
+    "checks":  [
+                   {
+                       "service":  "transaction",
+                       "role":  "anonymous",
+                       "check":  "transactions-by-client",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions?clientId=zap-client-20260405154250",
+                       "url":  "http://transaction-service:8080/api/v1/transactions?clientId=zap-client-20260405154250",
+                       "expected":  "401/403",
+                       "actual":  "CURL_ERROR",
+                       "result":  "UNEXPECTED"
+                   },
+                   {
+                       "service":  "transaction",
+                       "role":  "anonymous",
+                       "check":  "transaction-by-id",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/dcde6f96-39f6-4eaf-861f-03c9ae10bd8f",
+                       "url":  "http://transaction-service:8080/api/v1/transactions/dcde6f96-39f6-4eaf-861f-03c9ae10bd8f",
+                       "expected":  "401/403",
+                       "actual":  "CURL_ERROR",
+                       "result":  "UNEXPECTED"
+                   },
+                   {
+                       "service":  "transaction",
+                       "role":  "anonymous",
+                       "check":  "transactions-global-view",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/global-view?clientId=zap-client-20260405154250",
+                       "url":  "http://transaction-service:8080/api/v1/transactions/global-view?clientId=zap-client-20260405154250",
+                       "expected":  "401/403",
+                       "actual":  "CURL_ERROR",
+                       "result":  "UNEXPECTED"
+                   },
+                   {
+                       "service":  "transaction",
+                       "role":  "anonymous",
+                       "check":  "fraud-pending",
+                       "method":  "GET",
+                       "path":  "/api/v1/fraud/pending",
+                       "url":  "http://transaction-service:8080/api/v1/fraud/pending",
+                       "expected":  "401/403",
+                       "actual":  "CURL_ERROR",
+                       "result":  "UNEXPECTED"
+                   },
+                   {
+                       "service":  "transaction",
+                       "role":  "anonymous",
+                       "check":  "transactions-admin",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/admin?limit=1",
+                       "url":  "http://transaction-service:8080/api/v1/transactions/admin?limit=1",
+                       "expected":  "401/403",
+                       "actual":  "CURL_ERROR",
+                       "result":  "UNEXPECTED"
+                   }
+               ]
+}
