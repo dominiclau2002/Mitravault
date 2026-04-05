@@ -735,7 +735,7 @@ function TransactionsPage() {
             <div className="flex items-center gap-2">
               {activeView === 'global' ? (
                 <div className="inline-flex items-center gap-2">
-                  <div className="group relative inline-flex shrink-0">
+                  <div className="group relative z-50 inline-flex shrink-0">
                     <span
                       tabIndex={0}
                       aria-label="Global view information"
@@ -748,7 +748,7 @@ function TransactionsPage() {
                         i
                       </span>
                     </span>
-                    <span className="pointer-events-none absolute left-0 top-full z-20 mt-3 hidden w-80 max-w-[85vw] rounded-xl border border-crm-primary/35 bg-crm-bg/95 px-3.5 py-2.5 text-xs leading-relaxed text-crm-text shadow-[0_14px_32px_rgba(2,8,23,0.55)] backdrop-blur-sm group-hover:block group-focus-within:block">
+                    <span className="pointer-events-none absolute left-0 top-full z-[60] mt-3 hidden w-80 max-w-[85vw] rounded-xl border border-crm-primary/35 bg-crm-bg/95 px-3.5 py-2.5 text-xs leading-relaxed text-crm-text shadow-[0_14px_32px_rgba(2,8,23,0.55)] backdrop-blur-sm group-hover:block group-focus-within:block">
                       <span className="absolute -top-1.5 left-3 h-3 w-3 rotate-45 border-l border-t border-crm-primary/35 bg-crm-bg/95" aria-hidden="true" />
                       {GLOBAL_VIEW_TOOLTIP_TEXT}
                     </span>
