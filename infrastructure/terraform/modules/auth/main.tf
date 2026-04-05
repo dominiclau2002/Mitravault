@@ -14,7 +14,7 @@
 data "aws_caller_identity" "current" {}
 
 # -----------------------------------------------------------------------------
-# Cognito User Pool  -  identity store with MFA enforcement and SRP password security
+# Cognito User Pool  -  identity store with SRP password security (MFA optional / off for now)
 # -----------------------------------------------------------------------------
 resource "aws_cognito_user_pool" "main" {
   name = "${var.project_name}-${var.environment}-user-pool"
@@ -24,21 +24,19 @@ resource "aws_cognito_user_pool" "main" {
     allow_admin_create_user_only = true
   }
 
-  # MFA is required for all users (Admin and Agent staff only  -  clients are not in this pool)
-  # Email OTP is the MFA method — one-time code sent to verified email address
-  # Requires email_sending_account = "DEVELOPER" (SES) — AWS blocks email MFA on COGNITO_DEFAULT mailer
-  mfa_configuration = "ON"
-
+  # --- MFA disabled for now (re-enable: set mfa_configuration = "ON" and uncomment blocks below) ---
+  # MFA was required for staff; email OTP (SES) + TOTP. Email MFA needs email_sending_account = "DEVELOPER".
+  # mfa_configuration = "ON"
   # software_token_mfa_configuration {
   #   enabled = true
   # }
+  # email_mfa_configuration {
+  #   message = "Your CRM verification code is {####}. Do not share this code."
+  #   subject = "Your CRM Login Verification Code"
+  # }
+  mfa_configuration = "OFF"
 
-  email_mfa_configuration {
-    message = "Your CRM verification code is {####}. Do not share this code."
-    subject = "Your CRM Login Verification Code"
-  }
-
-  # SES email sending  -  required for email MFA; COGNITO_DEFAULT mailer cannot send MFA codes
+  # SES email sending for Cognito (verification, admin invites). Also required if email MFA is re-enabled.
   # source_arn must reference a verified SES identity; check SES console if email delivery fails
   email_configuration {
     email_sending_account = "DEVELOPER"

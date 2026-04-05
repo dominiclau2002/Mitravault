@@ -72,28 +72,28 @@ for i in $(seq 1 "$NUM_USERS"); do
       --message-action  SUPPRESS \
       --output text > /dev/null 2>&1; then
 
-    # ---- Set permanent password (bypasses FORCE_CHANGE_PASSWORD state) -----
-    aws cognito-idp admin-set-user-password \
-      --region       "$REGION" \
-      --user-pool-id "$POOL_ID" \
-      --username     "$USERNAME" \
-      --password     "$PASSWORD" \
-      --permanent > /dev/null
-
-    # ---- Add to AGENT group -------------------------------------------------
-    aws cognito-idp admin-add-user-to-group \
-      --region       "$REGION" \
-      --user-pool-id "$POOL_ID" \
-      --username     "$USERNAME" \
-      --group-name   AGENT > /dev/null
-
     echo "  [OK]     ${USERNAME}"
     (( created++ )) || true
 
   else
-    echo "  [EXISTS] ${USERNAME} — skipping"
+    echo "  [EXISTS] ${USERNAME} — resetting password"
     (( skipped++ )) || true
   fi
+
+  # ---- Always set permanent password (clears FORCE_CHANGE_PASSWORD state) --
+  aws cognito-idp admin-set-user-password \
+    --region       "$REGION" \
+    --user-pool-id "$POOL_ID" \
+    --username     "$USERNAME" \
+    --password     "$PASSWORD" \
+    --permanent > /dev/null
+
+  # ---- Ensure user is in AGENT group ---------------------------------------
+  aws cognito-idp admin-add-user-to-group \
+    --region       "$REGION" \
+    --user-pool-id "$POOL_ID" \
+    --username     "$USERNAME" \
+    --group-name   AGENT > /dev/null 2>&1 || true
 done
 
 echo ""

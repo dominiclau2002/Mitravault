@@ -49,9 +49,9 @@ A multi-microservice CRM system for Scrooge Global Bank, built on AWS. CRM staff
 
 **Zero Trust / JWT auth** — Every service validates the Cognito-issued JWT on every request. No service trusts another without a valid token. In local development the `cognito-simulator` issues equivalent signed tokens so the same validation logic runs end-to-end.
 
-**Audit logging** — All services write sanitised audit events to a shared SQS queue. The `logging-lambda` is the single consumer that persists records to DynamoDB, ensuring a consistent and tamper-resistant audit trail across the system.
+**Audit logging** — All services write sanitised audit events to a shared SQS queue. The `logging-lambda` is the single consumer that persists records to DynamoDB, ensuring a consistent and tamper-resistant audit trail across the system. Sensitive fields (passwords, raw PII) are masked before any event is logged.
 
-**GDPR compliance** — The `client` service implements Article 17 right-to-erasure (async delete + status tracking). The `audit-query-lambda` provides a corresponding audit-log erasure endpoint. Sensitive fields (passwords, raw PII) are masked before any event is logged.
+**GDPR compliance** — The `client` service implements Article 17 right-to-erasure (async delete + status tracking). The `audit-query-lambda` provides a corresponding audit-log erasure endpoint.
 
 ---
 
