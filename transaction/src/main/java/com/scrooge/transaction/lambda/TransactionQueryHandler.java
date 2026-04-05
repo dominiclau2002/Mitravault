@@ -71,6 +71,9 @@ public class TransactionQueryHandler
             .registerModule(new JavaTimeModule())
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
+    private record AuthContext(String token, String subject, boolean admin, boolean agent) {
+    }
+
     @Override
     public ApplicationLoadBalancerResponseEvent handleRequest(
             ApplicationLoadBalancerRequestEvent event, Context context) {
@@ -83,7 +86,11 @@ public class TransactionQueryHandler
             if ("POST".equals(method) && path.startsWith("/api/v1/fraud/") && path.endsWith("/resolve")) {
                 String txId = path.substring("/api/v1/fraud/".length(), path.length() - "/resolve".length());
                 if (!txId.isBlank()) {
-                    return handleResolve(event, txId);
+                    AuthContext auth = authenticate(event);
+                    if (auth == null) {
+                        return response(401, "{\"error\":\"Missing authorization token\"}");
+                    }
+                    return handleResolve(event, txId, auth);
                 }
             }
 
@@ -93,36 +100,68 @@ public class TransactionQueryHandler
 
             // Must evaluate specific sub-paths before the generic /{id} catch-all
             if (path.equals("/api/v1/transactions/agent")) {
-                return handleAgent(event);
+                AuthContext auth = authenticate(event);
+                if (auth == null) {
+                    return response(401, "{\"error\":\"Missing authorization token\"}");
+                }
+                return handleAgent(auth);
             }
 
             if (path.equals("/api/v1/transactions/admin/global-view")) {
-                return handleAdminGlobalView(event);
+                AuthContext auth = authenticate(event);
+                if (auth == null) {
+                    return response(401, "{\"error\":\"Missing authorization token\"}");
+                }
+                return handleAdminGlobalView(event, auth);
             }
 
             if (path.equals("/api/v1/transactions/admin")) {
-                return handleAdminList(event);
+                AuthContext auth = authenticate(event);
+                if (auth == null) {
+                    return response(401, "{\"error\":\"Missing authorization token\"}");
+                }
+                return handleAdminList(event, auth);
             }
 
             if (path.equals("/api/v1/transactions/global-view")) {
-                return handleGlobalView(event);
+                AuthContext auth = authenticate(event);
+                if (auth == null) {
+                    return response(401, "{\"error\":\"Missing authorization token\"}");
+                }
+                return handleGlobalView(event, auth);
             }
 
             if (path.equals("/api/v1/fraud/pending")) {
-                return handlePendingFraudReviews();
+                AuthContext auth = authenticate(event);
+                if (auth == null) {
+                    return response(401, "{\"error\":\"Missing authorization token\"}");
+                }
+                return handlePendingFraudReviews(auth);
             }
 
             if (path.startsWith("/api/v1/transactions/")) {
                 String rest = path.substring("/api/v1/transactions/".length());
                 // Reserve words: never treat these as transaction IDs (avoids "admin" → 404 from Dynamo).
                 if ("admin".equals(rest)) {
-                    return handleAdminList(event);
+                    AuthContext auth = authenticate(event);
+                    if (auth == null) {
+                        return response(401, "{\"error\":\"Missing authorization token\"}");
+                    }
+                    return handleAdminList(event, auth);
                 }
                 if ("admin/global-view".equals(rest)) {
-                    return handleAdminGlobalView(event);
+                    AuthContext auth = authenticate(event);
+                    if (auth == null) {
+                        return response(401, "{\"error\":\"Missing authorization token\"}");
+                    }
+                    return handleAdminGlobalView(event, auth);
                 }
                 if (!rest.isBlank()) {
-                    return handleGetById(rest);
+                    AuthContext auth = authenticate(event);
+                    if (auth == null) {
+                        return response(401, "{\"error\":\"Missing authorization token\"}");
+                    }
+                    return handleGetById(rest, auth);
                 }
             }
 
@@ -136,7 +175,11 @@ public class TransactionQueryHandler
             if (clientId == null || clientId.isBlank()) {
                 return response(400, "{\"error\":\"clientId is required\"}");
             }
-            return handleGetByClientId(clientId);
+            AuthContext auth = authenticate(event);
+            if (auth == null) {
+                return response(401, "{\"error\":\"Missing authorization token\"}");
+            }
+            return handleGetByClientId(clientId, auth);
 
         } catch (Exception e) {
             return response(500, "{\"error\":\"Internal server error\"}");
@@ -145,14 +188,17 @@ public class TransactionQueryHandler
 
     // ── Route handlers ────────────────────────────────────────────────────────
 
-    private ApplicationLoadBalancerResponseEvent handleGetByClientId(String clientId) throws Exception {
+    private ApplicationLoadBalancerResponseEvent handleGetByClientId(String clientId, AuthContext auth) throws Exception {
+        if (!isClientAccessible(auth, clientId)) {
+            return response(403, "{\"error\":\"Forbidden\"}");
+        }
         List<Map<String, Object>> results = queryByClientId(clientId).stream()
                 .map(this::toResponse)
                 .toList();
         return response(200, MAPPER.writeValueAsString(results));
     }
 
-    private ApplicationLoadBalancerResponseEvent handleGetById(String id) throws Exception {
+    private ApplicationLoadBalancerResponseEvent handleGetById(String id, AuthContext auth) throws Exception {
         var result = DYNAMO.query(QueryRequest.builder()
                 .tableName(TABLE)
                 .keyConditionExpression("transaction_id = :id")
@@ -162,11 +208,25 @@ public class TransactionQueryHandler
         if (result.items().isEmpty()) {
             return response(404, "{\"error\":\"Transaction not found\"}");
         }
-        return response(200, MAPPER.writeValueAsString(toResponse(fromAttributeMap(result.items().get(0)))));
+        Transaction tx = fromAttributeMap(result.items().get(0));
+        if (!isTransactionAccessible(auth, tx)) {
+            return response(403, "{\"error\":\"Forbidden\"}");
+        }
+        return response(200, MAPPER.writeValueAsString(toResponse(tx)));
     }
 
-    private ApplicationLoadBalancerResponseEvent handlePendingFraudReviews() throws Exception {
-        List<Map<String, Object>> results = findAllPendingReview().stream()
+    private ApplicationLoadBalancerResponseEvent handlePendingFraudReviews(AuthContext auth) throws Exception {
+        List<Transaction> visible = findAllPendingReview();
+        if (!auth.admin()) {
+            if (!auth.agent()) {
+                return response(403, "{\"error\":\"Role not permitted\"}");
+            }
+            Set<String> allowedClientIds = new HashSet<>(fetchClientIds(auth.token()));
+            visible = visible.stream()
+                    .filter(t -> t.getClientId() != null && allowedClientIds.contains(t.getClientId()))
+                    .toList();
+        }
+        List<Map<String, Object>> results = visible.stream()
                 .sorted((a, b) -> {
                     int ra = a.getRiskScore() != null ? a.getRiskScore() : 0;
                     int rb = b.getRiskScore() != null ? b.getRiskScore() : 0;
@@ -178,7 +238,11 @@ public class TransactionQueryHandler
     }
 
     private ApplicationLoadBalancerResponseEvent handleResolve(
-            ApplicationLoadBalancerRequestEvent event, String transactionId) throws Exception {
+            ApplicationLoadBalancerRequestEvent event, String transactionId, AuthContext auth) throws Exception {
+
+        if (!auth.admin() && !auth.agent()) {
+            return response(403, "{\"error\":\"Role not permitted\"}");
+        }
 
         JsonNode reqNode = MAPPER.readTree(event.getBody() != null ? event.getBody() : "{}");
         String action = reqNode.has("action") ? reqNode.get("action").asText("").toUpperCase() : "";
@@ -201,6 +265,9 @@ public class TransactionQueryHandler
 
         Map<String, AttributeValue> item = queryResult.items().get(0);
         Transaction tx = fromAttributeMap(item);
+        if (!isTransactionAccessible(auth, tx)) {
+            return response(403, "{\"error\":\"Forbidden\"}");
+        }
 
         if (tx.getStatus() != Transaction.TransactionStatus.PENDING_REVIEW) {
             return response(409, "{\"error\":\"Transaction is not in PENDING_REVIEW state (current: "
@@ -215,8 +282,8 @@ public class TransactionQueryHandler
         };
 
         if ("EMAIL_NOTIFY".equals(action)) {
-            String auth = header(event, "authorization");
-            sendClientEmail(tx.getClientId(), transactionId, tx.getAmount(), auth);
+            String authHeader = header(event, "authorization");
+            sendClientEmail(tx.getClientId(), transactionId, tx.getAmount(), authHeader);
         }
 
         // Update status in DynamoDB (hash key = transaction_id, range key = timestamp)
@@ -279,21 +346,8 @@ public class TransactionQueryHandler
         }
     }
 
-    private ApplicationLoadBalancerResponseEvent handleAgent(
-            ApplicationLoadBalancerRequestEvent event) throws Exception {
-
-        String auth = header(event, "authorization");
-        if (auth == null || !auth.startsWith("Bearer ")) {
-            return response(401, "{\"error\":\"Missing authorization token\"}");
-        }
-        String token = auth.substring(7);
-
-        Map<String, Object> claims = decodeJwtPayload(token);
-        String agentId = (String) claims.get("sub");
-        if (agentId == null || agentId.isBlank()) {
-            return response(401, "{\"error\":\"Missing subject claim\"}");
-        }
-        if (!hasAgentRole(claims.get("cognito:groups"))) {
+    private ApplicationLoadBalancerResponseEvent handleAgent(AuthContext auth) throws Exception {
+        if (!auth.agent()) {
             return response(403, "{\"error\":\"Role not permitted\"}");
         }
 
@@ -301,7 +355,7 @@ public class TransactionQueryHandler
             return response(503, "{\"error\":\"Client service URL not configured\"}");
         }
 
-        List<String> clientIds = fetchClientIds(token);
+        List<String> clientIds = fetchClientIds(auth.token());
         if (clientIds.isEmpty()) {
             return response(200, "[]");
         }
@@ -316,7 +370,7 @@ public class TransactionQueryHandler
     }
 
     private ApplicationLoadBalancerResponseEvent handleGlobalView(
-            ApplicationLoadBalancerRequestEvent event) throws Exception {
+            ApplicationLoadBalancerRequestEvent event, AuthContext auth) throws Exception {
 
         Map<String, String> params = event.getQueryStringParameters() != null
                 ? event.getQueryStringParameters() : Map.of();
@@ -328,6 +382,16 @@ public class TransactionQueryHandler
         }
         if (clientIds.size() > 200) {
             return response(400, "{\"error\":\"Too many clientIds (max 200)\"}");
+        }
+        if (!auth.admin()) {
+            if (!auth.agent()) {
+                return response(403, "{\"error\":\"Role not permitted\"}");
+            }
+            Set<String> allowedClientIds = new HashSet<>(fetchClientIds(auth.token()));
+            boolean hasForbiddenClient = clientIds.stream().anyMatch(cid -> !allowedClientIds.contains(cid));
+            if (hasForbiddenClient) {
+                return response(403, "{\"error\":\"Forbidden\"}");
+            }
         }
 
         String typeFilter = normalizeType(params.get("type"));
@@ -349,17 +413,11 @@ public class TransactionQueryHandler
         return response(200, MAPPER.writeValueAsString(buildGlobalViewPayloadMap(filtered, false)));
     }
 
-    private ApplicationLoadBalancerResponseEvent handleAdminList(ApplicationLoadBalancerRequestEvent event)
+    private ApplicationLoadBalancerResponseEvent handleAdminList(
+            ApplicationLoadBalancerRequestEvent event,
+            AuthContext auth)
             throws Exception {
-
-        String auth = header(event, "authorization");
-        if (auth == null || !auth.startsWith("Bearer ")) {
-            return response(401, "{\"error\":\"Missing authorization token\"}");
-        }
-        String token = auth.substring(7);
-
-        Map<String, Object> claims = decodeJwtPayload(token);
-        if (!hasAdminOrRootRole(claims.get("cognito:groups"))) {
+        if (!auth.admin()) {
             return response(403, "{\"error\":\"Role not permitted\"}");
         }
 
@@ -408,17 +466,11 @@ public class TransactionQueryHandler
         return response(200, MAPPER.writeValueAsString(body));
     }
 
-    private ApplicationLoadBalancerResponseEvent handleAdminGlobalView(ApplicationLoadBalancerRequestEvent event)
+    private ApplicationLoadBalancerResponseEvent handleAdminGlobalView(
+            ApplicationLoadBalancerRequestEvent event,
+            AuthContext auth)
             throws Exception {
-
-        String auth = header(event, "authorization");
-        if (auth == null || !auth.startsWith("Bearer ")) {
-            return response(401, "{\"error\":\"Missing authorization token\"}");
-        }
-        String token = auth.substring(7);
-
-        Map<String, Object> claims = decodeJwtPayload(token);
-        if (!hasAdminOrRootRole(claims.get("cognito:groups"))) {
+        if (!auth.admin()) {
             return response(403, "{\"error\":\"Role not permitted\"}");
         }
 
@@ -701,6 +753,54 @@ public class TransactionQueryHandler
         if (score <= 33) return "LOW";
         if (score <= 66) return "MEDIUM";
         return "HIGH";
+    }
+
+    private AuthContext authenticate(ApplicationLoadBalancerRequestEvent event) {
+        String authHeader = header(event, "authorization");
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return null;
+        }
+
+        String token = authHeader.substring(7).trim();
+        if (token.isBlank()) {
+            return null;
+        }
+
+        Map<String, Object> claims = decodeJwtPayload(token);
+        String subject = claims.get("sub") != null ? String.valueOf(claims.get("sub")) : null;
+        if (subject == null || subject.isBlank()) {
+            return null;
+        }
+
+        boolean admin = hasAdminOrRootRole(claims.get("cognito:groups"));
+        boolean agent = hasAgentRole(claims.get("cognito:groups"));
+        return new AuthContext(token, subject, admin, agent);
+    }
+
+    private boolean isClientAccessible(AuthContext auth, String clientId) {
+        if (auth.admin()) {
+            return true;
+        }
+        if (!auth.agent()) {
+            return false;
+        }
+        List<String> ownedClientIds = fetchClientIds(auth.token());
+        return ownedClientIds.contains(clientId);
+    }
+
+    private boolean isTransactionAccessible(AuthContext auth, Transaction tx) {
+        if (auth.admin()) {
+            return true;
+        }
+        if (!auth.agent()) {
+            return false;
+        }
+        String clientId = tx.getClientId();
+        if (clientId == null || clientId.isBlank()) {
+            return false;
+        }
+        List<String> ownedClientIds = fetchClientIds(auth.token());
+        return ownedClientIds.contains(clientId);
     }
 
     // ── JWT ───────────────────────────────────────────────────────────────────
