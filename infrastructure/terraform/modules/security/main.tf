@@ -2532,6 +2532,7 @@ resource "aws_iam_role_policy" "github_actions_lambda_deploy" {
         Effect = "Allow"
         Action = [
           "kms:CreateGrant",
+          "kms:GenerateDataKey",
           "kms:DescribeKey",
         ]
         Resource = aws_kms_key.lambda.arn
