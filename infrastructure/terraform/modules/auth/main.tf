@@ -19,6 +19,11 @@ data "aws_caller_identity" "current" {}
 resource "aws_cognito_user_pool" "main" {
   name = "${var.project_name}-${var.environment}-user-pool"
 
+  # Staff accounts are provisioned by admins only; disables Hosted UI self-sign-up.
+  admin_create_user_config {
+    allow_admin_create_user_only = true
+  }
+
   # MFA is required for all users (Admin and Agent staff only  -  clients are not in this pool)
   # Supports both TOTP (authenticator app) and email OTP  -  users choose at setup
   # Temporarily disabled for dev testing — set to "ON" and uncomment both MFA blocks before prod
