@@ -31,11 +31,6 @@ variable "environment" {
 # IAM Role ARNs (from security module)
 # =============================================================================
 
-variable "iam_role_lambda_verification_arn" {
-  description = "IAM role ARN for Verification Lambda"
-  type        = string
-}
-
 variable "iam_role_lambda_logging_arn" {
   description = "IAM role ARN for Logging Lambda"
   type        = string
@@ -254,7 +249,6 @@ variable "lambda_reserved_concurrency" {
   description = "Reserved concurrent execution limits per Lambda function. Setting to 0 disables the function entirely  -  never set sftp_fetch to 0."
   type        = map(number)
   default = {
-    verification       = -1
     logging            = -1
     user               = -1
     sftp_fetch         = -1

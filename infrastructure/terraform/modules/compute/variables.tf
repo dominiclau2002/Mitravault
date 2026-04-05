@@ -372,11 +372,6 @@ variable "k6_prometheus_rw_password" {
 # Phase 9  -  Lambda ALB Routing
 # =============================================================================
 
-variable "lambda_verification_arn" {
-  description = "Verification Lambda function ARN  -  registered as ALB Lambda target group target (path /api/clients/*/verify, priority 150)"
-  type        = string
-}
-
 variable "lambda_user_arn" {
   description = "User Lambda function ARN  -  registered as ALB Lambda target group target (path /api/users/*, priority 300)"
   type        = string

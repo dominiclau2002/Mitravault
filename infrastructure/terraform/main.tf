@@ -232,7 +232,6 @@ module "serverless" {
   environment  = var.environment
 
   # IAM roles (from security module  -  all 6 Lambda execution roles)
-  iam_role_lambda_verification_arn       = module.security.iam_role_lambda_verification_arn
   iam_role_lambda_logging_arn            = module.security.iam_role_lambda_logging_arn
   iam_role_lambda_user_arn               = module.security.iam_role_lambda_user_arn
   iam_role_lambda_sftp_fetch_arn         = module.security.iam_role_lambda_sftp_fetch_arn
@@ -382,7 +381,6 @@ module "compute" {
   # Phase 9  -  HTTPS listener + Lambda routing
   domain_name                  = var.domain_name
   acm_cert_alb_arn             = var.domain_name != "" ? aws_acm_certificate_validation.alb[0].certificate_arn : ""
-  lambda_verification_arn      = module.serverless.lambda_verification_arn
   lambda_user_arn              = module.serverless.lambda_user_arn
   lambda_transaction_query_arn = module.serverless.lambda_transaction_query_arn
   lambda_audit_query_arn       = module.serverless.lambda_audit_query_arn
@@ -469,7 +467,6 @@ module "monitoring" {
   sqs_fraud_permanent_errors_name = module.serverless.sqs_fraud_permanent_errors_name
 
   # Lambda alarm dimensions (from serverless module)
-  lambda_verification_name       = module.serverless.lambda_verification_function_name
   lambda_anomaly_detection_name  = module.serverless.lambda_anomaly_detection_function_name
   lambda_logging_name            = module.serverless.lambda_logging_function_name
   lambda_fraud_ai_explainer_name = module.serverless.lambda_fraud_ai_explainer_function_name

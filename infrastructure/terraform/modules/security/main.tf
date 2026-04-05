@@ -56,7 +56,6 @@ locals {
   log_group_ecs_k6      = "/ecs/${var.project_name}-${var.environment}-k6"
 
   # CloudWatch log group names  -  Lambda
-  log_group_lambda_verification = "/aws/lambda/${var.project_name}-${var.environment}-verification"
   log_group_lambda_logging      = "/aws/lambda/${var.project_name}-${var.environment}-logging"
   log_group_lambda_user         = "/aws/lambda/${var.project_name}-${var.environment}-user"
   log_group_lambda_sftp_fetch   = "/aws/lambda/${var.project_name}-${var.environment}-sftp-fetch"
@@ -1411,89 +1410,6 @@ resource "aws_iam_role_policy_attachment" "ecs_task_client" {
   policy_arn = aws_iam_policy.ecs_task_policy_client.arn
 }
 
-
-# --- Lambda 1: Verification Lambda ---
-
-resource "aws_iam_role" "lambda_execution_role_verification" {
-  name               = "${var.project_name}-${var.environment}-role-lambda-verification"
-  assume_role_policy = data.aws_iam_policy_document.lambda_assume_role.json
-  description        = "Execution role for Verification Lambda  -  SES email, S3 document storage, Cognito user attribute update"
-}
-
-data "aws_iam_policy_document" "lambda_policy_verification" {
-  statement {
-    sid    = "CloudWatchLogs"
-    effect = "Allow"
-    actions = [
-      "logs:CreateLogGroup",
-      "logs:CreateLogStream",
-      "logs:PutLogEvents",
-    ]
-    resources = [
-      "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:${local.log_group_lambda_verification}:*",
-    ]
-  }
-
-  statement {
-    sid    = "SESSendVerificationEmail"
-    effect = "Allow"
-    actions = [
-      "ses:SendEmail",
-      "ses:SendRawEmail",
-    ]
-    resources = [
-      var.ses_identity_arn,
-    ]
-  }
-
-  statement {
-    sid    = "S3StoreKYCDocuments"
-    effect = "Allow"
-    actions = [
-      "s3:PutObject",
-      "s3:GetObject",
-    ]
-    resources = [
-      "arn:aws:s3:::${local.s3_bucket_documents_name}/*",
-    ]
-  }
-
-  statement {
-    sid    = "KMSAccessS3"
-    effect = "Allow"
-    actions = [
-      "kms:Decrypt",
-      "kms:GenerateDataKey*",
-      "kms:DescribeKey",
-    ]
-    resources = [
-      aws_kms_key.s3.arn,
-    ]
-  }
-
-  statement {
-    sid    = "CognitoUpdateVerifiedAttributes"
-    effect = "Allow"
-    actions = [
-      "cognito-idp:AdminUpdateUserAttributes",
-      "cognito-idp:AdminGetUser",
-    ]
-    resources = [
-      var.cognito_user_pool_arn,
-    ]
-  }
-}
-
-resource "aws_iam_policy" "lambda_policy_verification" {
-  name        = "${var.project_name}-${var.environment}-policy-lambda-verification"
-  description = "Permissions for Verification Lambda: SES email, S3 KYC document storage, Cognito user attribute update"
-  policy      = data.aws_iam_policy_document.lambda_policy_verification.json
-}
-
-resource "aws_iam_role_policy_attachment" "lambda_verification" {
-  role       = aws_iam_role.lambda_execution_role_verification.name
-  policy_arn = aws_iam_policy.lambda_policy_verification.arn
-}
 
 # --- Lambda 2: Logging Lambda ---
 

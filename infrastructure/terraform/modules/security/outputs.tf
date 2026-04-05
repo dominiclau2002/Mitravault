@@ -115,11 +115,6 @@ output "iam_role_ecs_client_task_arn" {
   value       = aws_iam_role.ecs_task_role_client.arn
 }
 
-output "iam_role_lambda_verification_arn" {
-  description = "ARN of the execution role for Verification Lambda"
-  value       = aws_iam_role.lambda_execution_role_verification.arn
-}
-
 output "iam_role_lambda_logging_arn" {
   description = "ARN of the execution role for Logging Lambda"
   value       = aws_iam_role.lambda_execution_role_logging.arn
