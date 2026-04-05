@@ -33,6 +33,7 @@ Runtime token env variables produced by Playwright:
 `run-security-suite.ps1` also sets `AGENT_TOKEN = AGENT1_TOKEN` for backward compatibility.
 
 ## Run all security scripts
+**Note: The automatic token retrieval only works WITHOUT MFA. Otherwise it will have to be extracted from browser manually**
 
 ```powershell
 .\security\scripts\run-security-suite.ps1 -Services all -EnvFile security/.env -HeadedLogin

@@ -1,0 +1,133 @@
+{
+    "generatedAtUtc":  "2026-04-05T11:35:18.4739743Z",
+    "summary":  {
+                    "service":  "transaction",
+                    "total":  10,
+                    "pass":  9,
+                    "vulnerable":  0,
+                    "fail":  1,
+                    "error":  0
+                },
+    "checks":  [
+                   {
+                       "service":  "transaction",
+                       "check":  "transactions-admin-anon",
+                       "intent":  "deny",
+                       "role":  "anonymous",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/admin?limit=1",
+                       "url":  "http://transaction-service:8080/api/v1/transactions/admin?limit=1",
+                       "expected":  "401/403",
+                       "actual":  "401",
+                       "result":  "PASS"
+                   },
+                   {
+                       "service":  "transaction",
+                       "check":  "transactions-agent-anon",
+                       "intent":  "deny",
+                       "role":  "anonymous",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/agent",
+                       "url":  "http://transaction-service:8080/api/v1/transactions/agent",
+                       "expected":  "401/403",
+                       "actual":  "401",
+                       "result":  "PASS"
+                   },
+                   {
+                       "service":  "transaction",
+                       "check":  "transactions-by-client-anon",
+                       "intent":  "deny",
+                       "role":  "anonymous",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions?clientId=zap-client-20260405193508",
+                       "url":  "http://transaction-service:8080/api/v1/transactions?clientId=zap-client-20260405193508",
+                       "expected":  "401/403",
+                       "actual":  "401",
+                       "result":  "PASS"
+                   },
+                   {
+                       "service":  "transaction",
+                       "check":  "transactions-global-view-anon",
+                       "intent":  "deny",
+                       "role":  "anonymous",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/global-view?clientId=zap-client-20260405193508",
+                       "url":  "http://transaction-service:8080/api/v1/transactions/global-view?clientId=zap-client-20260405193508",
+                       "expected":  "401/403",
+                       "actual":  "401",
+                       "result":  "PASS"
+                   },
+                   {
+                       "service":  "transaction",
+                       "check":  "fraud-pending-anon",
+                       "intent":  "deny",
+                       "role":  "anonymous",
+                       "method":  "GET",
+                       "path":  "/api/v1/fraud/pending",
+                       "url":  "http://transaction-service:8080/api/v1/fraud/pending",
+                       "expected":  "401/403",
+                       "actual":  "401",
+                       "result":  "PASS"
+                   },
+                   {
+                       "service":  "transaction",
+                       "check":  "transactions-admin-admin",
+                       "intent":  "allow",
+                       "role":  "admin",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/admin?limit=1",
+                       "url":  "http://transaction-service:8080/api/v1/transactions/admin?limit=1",
+                       "expected":  "200",
+                       "actual":  "200",
+                       "result":  "PASS"
+                   },
+                   {
+                       "service":  "transaction",
+                       "check":  "transactions-agent-admin",
+                       "intent":  "deny",
+                       "role":  "admin",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/agent",
+                       "url":  "http://transaction-service:8080/api/v1/transactions/agent",
+                       "expected":  "403",
+                       "actual":  "403",
+                       "result":  "PASS"
+                   },
+                   {
+                       "service":  "transaction",
+                       "check":  "transactions-agent-agent1",
+                       "intent":  "allow",
+                       "role":  "agent1",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/agent",
+                       "url":  "http://transaction-service:8080/api/v1/transactions/agent",
+                       "expected":  "200",
+                       "actual":  "200",
+                       "result":  "PASS"
+                   },
+                   {
+                       "service":  "transaction",
+                       "check":  "transactions-admin-agent1",
+                       "intent":  "deny",
+                       "role":  "agent1",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/admin?limit=1",
+                       "url":  "http://transaction-service:8080/api/v1/transactions/admin?limit=1",
+                       "expected":  "403",
+                       "actual":  "403",
+                       "result":  "PASS"
+                   },
+                   {
+                       "service":  "transaction",
+                       "check":  "transactions-bola-agent1-cannot-read-agent2-id",
+                       "intent":  "deny",
+                       "role":  "agent1",
+                       "method":  "GET",
+                       "path":  "/api/v1/transactions/",
+                       "url":  "http://transaction-service:8080/api/v1/transactions/",
+                       "expected":  "403/404",
+                       "actual":  "500",
+                       "result":  "FAIL"
+                   }
+               ]
+}

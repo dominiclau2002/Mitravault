@@ -1,0 +1,989 @@
+{
+    "openapi":  "3.1.0",
+    "info":  {
+                 "title":  "Transaction Service API",
+                 "description":  "Scrooge Global Bank â transaction management and fraud review endpoints. All endpoints except the global-view and per-client queries require a Bearer JWT issued by AWS Cognito.",
+                 "version":  "1.0"
+             },
+    "servers":  [
+                    {
+                        "url":  "http://transaction-service:8080"
+                    }
+                ],
+    "security":  [
+                     {
+                         "bearerAuth":  [
+
+                                        ]
+                     }
+                 ],
+    "tags":  [
+                 {
+                     "name":  "Fraud Review",
+                     "description":  "Agent workflow for reviewing and resolving flagged transactions"
+                 },
+                 {
+                     "name":  "Transactions",
+                     "description":  "Create, query, and delete bank transactions"
+                 }
+             ],
+    "paths":  {
+                  "/api/v1/transactions":  {
+                                               "get":  {
+                                                           "tags":  [
+                                                                        "Transactions"
+                                                                    ],
+                                                           "summary":  "Get transactions for a client",
+                                                           "description":  "Returns all transactions belonging to the given clientId, ordered by timestamp descending.",
+                                                           "operationId":  "getTransactions",
+                                                           "parameters":  [
+                                                                              {
+                                                                                  "name":  "clientId",
+                                                                                  "in":  "query",
+                                                                                  "description":  "Bank client ID",
+                                                                                  "required":  true,
+                                                                                  "schema":  {
+                                                                                                 "type":  "string",
+                                                                                                 "example":  "zap-client-20260405201221"
+                                                                                             },
+                                                                                  "example":  "zap-client-20260405201221"
+                                                                              }
+                                                                          ],
+                                                           "responses":  {
+                                                                             "400":  {
+                                                                                         "description":  "Missing or blank clientId parameter",
+                                                                                         "content":  {
+                                                                                                         "*/*":  {
+                                                                                                                     "schema":  {
+                                                                                                                                    "type":  "array",
+                                                                                                                                    "items":  {
+                                                                                                                                                  "$ref":  "#/components/schemas/Response"
+                                                                                                                                              }
+                                                                                                                                }
+                                                                                                                 }
+                                                                                                     }
+                                                                                     },
+                                                                             "200":  {
+                                                                                         "description":  "Transactions returned",
+                                                                                         "content":  {
+                                                                                                         "*/*":  {
+                                                                                                                     "schema":  {
+                                                                                                                                    "type":  "array",
+                                                                                                                                    "items":  {
+                                                                                                                                                  "$ref":  "#/components/schemas/Response"
+                                                                                                                                              }
+                                                                                                                                }
+                                                                                                                 }
+                                                                                                     }
+                                                                                     }
+                                                                         }
+                                                       },
+                                               "post":  {
+                                                            "tags":  [
+                                                                         "Transactions"
+                                                                     ],
+                                                            "summary":  "Create a transaction",
+                                                            "description":  "Persists a new transaction and asynchronously runs anomaly detection via the fraud Lambda.",
+                                                            "operationId":  "createTransaction",
+                                                            "requestBody":  {
+                                                                                "content":  {
+                                                                                                "application/json":  {
+                                                                                                                         "schema":  {
+                                                                                                                                        "$ref":  "#/components/schemas/CreateRequest"
+                                                                                                                                    }
+                                                                                                                     }
+                                                                                            },
+                                                                                "required":  true
+                                                                            },
+                                                            "responses":  {
+                                                                              "201":  {
+                                                                                          "description":  "Transaction created",
+                                                                                          "content":  {
+                                                                                                          "*/*":  {
+                                                                                                                      "schema":  {
+                                                                                                                                     "$ref":  "#/components/schemas/Response"
+                                                                                                                                 }
+                                                                                                                  }
+                                                                                                      }
+                                                                                      },
+                                                                              "400":  {
+                                                                                          "description":  "Validation error â see message for details",
+                                                                                          "content":  {
+                                                                                                          "*/*":  {
+                                                                                                                      "schema":  {
+                                                                                                                                     "$ref":  "#/components/schemas/Response"
+                                                                                                                                 }
+                                                                                                                  }
+                                                                                                      }
+                                                                                      }
+                                                                          }
+                                                        }
+                                           },
+                  "/api/v1/fraud/{id}/resolve":  {
+                                                     "post":  {
+                                                                  "tags":  [
+                                                                               "Fraud Review"
+                                                                           ],
+                                                                  "summary":  "Resolve a flagged transaction",
+                                                                  "description":  "Applies an agent decision to a PENDING_REVIEW transaction. Valid actions: APPROVE (clears the flag), BLOCK (rejects the transaction), EMAIL_NOTIFY (sends an email alert to the client and keeps the transaction pending).",
+                                                                  "operationId":  "resolve",
+                                                                  "parameters":  [
+                                                                                     {
+                                                                                         "name":  "id",
+                                                                                         "in":  "path",
+                                                                                         "description":  "Transaction ID",
+                                                                                         "required":  true,
+                                                                                         "schema":  {
+                                                                                                        "type":  "string",
+                                                                                                        "example":  "8ed62dd6-83f1-4445-8968-b554728e9a0f"
+                                                                                                    },
+                                                                                         "example":  "8ed62dd6-83f1-4445-8968-b554728e9a0f"
+                                                                                     }
+                                                                                 ],
+                                                                  "requestBody":  {
+                                                                                      "content":  {
+                                                                                                      "application/json":  {
+                                                                                                                               "schema":  {
+                                                                                                                                              "$ref":  "#/components/schemas/ResolveRequest"
+                                                                                                                                          }
+                                                                                                                           }
+                                                                                                  },
+                                                                                      "required":  true
+                                                                                  },
+                                                                  "responses":  {
+                                                                                    "404":  {
+                                                                                                "description":  "Transaction not found",
+                                                                                                "content":  {
+                                                                                                                "*/*":  {
+                                                                                                                            "schema":  {
+                                                                                                                                           "$ref":  "#/components/schemas/PendingResponse"
+                                                                                                                                       }
+                                                                                                                        }
+                                                                                                            }
+                                                                                            },
+                                                                                    "400":  {
+                                                                                                "description":  "Invalid or missing action",
+                                                                                                "content":  {
+                                                                                                                "*/*":  {
+                                                                                                                            "schema":  {
+                                                                                                                                           "$ref":  "#/components/schemas/PendingResponse"
+                                                                                                                                       }
+                                                                                                                        }
+                                                                                                            }
+                                                                                            },
+                                                                                    "200":  {
+                                                                                                "description":  "Transaction resolved",
+                                                                                                "content":  {
+                                                                                                                "*/*":  {
+                                                                                                                            "schema":  {
+                                                                                                                                           "$ref":  "#/components/schemas/PendingResponse"
+                                                                                                                                       }
+                                                                                                                        }
+                                                                                                            }
+                                                                                            }
+                                                                                }
+                                                              }
+                                                 },
+                  "/api/v1/fraud/{id}/flag":  {
+                                                  "post":  {
+                                                               "tags":  [
+                                                                            "Fraud Review"
+                                                                        ],
+                                                               "summary":  "Flag a transaction for review (test/debug only)",
+                                                               "description":  "Manually sets a transaction to PENDING_REVIEW with the given risk score and signals. Simulates what the FraudDetectionHandler Lambda does. Not intended for production use.",
+                                                               "operationId":  "flag",
+                                                               "parameters":  [
+                                                                                  {
+                                                                                      "name":  "id",
+                                                                                      "in":  "path",
+                                                                                      "description":  "Transaction ID",
+                                                                                      "required":  true,
+                                                                                      "schema":  {
+                                                                                                     "type":  "string",
+                                                                                                     "example":  "8ed62dd6-83f1-4445-8968-b554728e9a0f"
+                                                                                                 },
+                                                                                      "example":  "8ed62dd6-83f1-4445-8968-b554728e9a0f"
+                                                                                  }
+                                                                              ],
+                                                               "requestBody":  {
+                                                                                   "content":  {
+                                                                                                   "application/json":  {
+                                                                                                                            "schema":  {
+                                                                                                                                           "type":  "object",
+                                                                                                                                           "additionalProperties":  {
+                                                                                                                                                                        "type":  "object"
+                                                                                                                                                                    }
+                                                                                                                                       }
+                                                                                                                        }
+                                                                                               },
+                                                                                   "required":  true
+                                                                               },
+                                                               "responses":  {
+                                                                                 "404":  {
+                                                                                             "description":  "Transaction not found"
+                                                                                         },
+                                                                                 "200":  {
+                                                                                             "description":  "Transaction flagged"
+                                                                                         }
+                                                                             }
+                                                           }
+                                              },
+                  "/api/v1/transactions/{id}":  {
+                                                    "get":  {
+                                                                "tags":  [
+                                                                             "Transactions"
+                                                                         ],
+                                                                "summary":  "Get a transaction by ID",
+                                                                "operationId":  "getTransactionById",
+                                                                "parameters":  [
+                                                                                   {
+                                                                                       "name":  "id",
+                                                                                       "in":  "path",
+                                                                                       "description":  "Transaction ID",
+                                                                                       "required":  true,
+                                                                                       "schema":  {
+                                                                                                      "type":  "string",
+                                                                                                      "example":  "8ed62dd6-83f1-4445-8968-b554728e9a0f"
+                                                                                                  },
+                                                                                       "example":  "8ed62dd6-83f1-4445-8968-b554728e9a0f"
+                                                                                   }
+                                                                               ],
+                                                                "responses":  {
+                                                                                  "404":  {
+                                                                                              "description":  "Transaction not found",
+                                                                                              "content":  {
+                                                                                                              "*/*":  {
+                                                                                                                          "schema":  {
+                                                                                                                                         "$ref":  "#/components/schemas/Response"
+                                                                                                                                     }
+                                                                                                                      }
+                                                                                                          }
+                                                                                          },
+                                                                                  "200":  {
+                                                                                              "description":  "Transaction found",
+                                                                                              "content":  {
+                                                                                                              "*/*":  {
+                                                                                                                          "schema":  {
+                                                                                                                                         "$ref":  "#/components/schemas/Response"
+                                                                                                                                     }
+                                                                                                                      }
+                                                                                                          }
+                                                                                          }
+                                                                              }
+                                                            },
+                                                    "delete":  {
+                                                                   "tags":  [
+                                                                                "Transactions"
+                                                                            ],
+                                                                   "summary":  "Delete a transaction by ID",
+                                                                   "operationId":  "deleteTransaction",
+                                                                   "parameters":  [
+                                                                                      {
+                                                                                          "name":  "id",
+                                                                                          "in":  "path",
+                                                                                          "description":  "Transaction ID",
+                                                                                          "required":  true,
+                                                                                          "schema":  {
+                                                                                                         "type":  "string",
+                                                                                                         "example":  "8ed62dd6-83f1-4445-8968-b554728e9a0f"
+                                                                                                     },
+                                                                                          "example":  "8ed62dd6-83f1-4445-8968-b554728e9a0f"
+                                                                                      }
+                                                                                  ],
+                                                                   "responses":  {
+                                                                                     "404":  {
+                                                                                                 "description":  "Transaction not found"
+                                                                                             },
+                                                                                     "204":  {
+                                                                                                 "description":  "Transaction deleted"
+                                                                                             }
+                                                                                 }
+                                                               }
+                                                },
+                  "/api/v1/transactions/global-view":  {
+                                                           "get":  {
+                                                                       "tags":  [
+                                                                                    "Transactions"
+                                                                                ],
+                                                                       "summary":  "Global transaction view (geo + summary)",
+                                                                       "description":  "Aggregates transactions across up to 200 client IDs. Returns a summary, Cesium terrain config, and a list of geo-located transaction flows for the 3D map visualisation. Supports optional filters: type (D/W), date range, and amount range.",
+                                                                       "operationId":  "getGlobalView",
+                                                                       "parameters":  [
+                                                                                          {
+                                                                                              "name":  "clientId",
+                                                                                              "in":  "query",
+                                                                                              "description":  "One or more bank client IDs (max 200)",
+                                                                                              "required":  true,
+                                                                                              "schema":  {
+                                                                                                             "type":  "array",
+                                                                                                             "items":  {
+                                                                                                                           "type":  "string"
+                                                                                                                       },
+                                                                                                             "example":  "zap-client-20260405201221"
+                                                                                                         },
+                                                                                              "example":  "zap-client-20260405201221"
+                                                                                          },
+                                                                                          {
+                                                                                              "name":  "type",
+                                                                                              "in":  "query",
+                                                                                              "description":  "Transaction type filter: D (Deposit) or W (Withdrawal)",
+                                                                                              "required":  false,
+                                                                                              "schema":  {
+                                                                                                             "type":  "string"
+                                                                                                         }
+                                                                                          },
+                                                                                          {
+                                                                                              "name":  "dateFrom",
+                                                                                              "in":  "query",
+                                                                                              "description":  "Start date filter (ISO 8601)",
+                                                                                              "required":  false,
+                                                                                              "schema":  {
+                                                                                                             "type":  "string",
+                                                                                                             "format":  "date"
+                                                                                                         },
+                                                                                              "example":  "2025-01-01"
+                                                                                          },
+                                                                                          {
+                                                                                              "name":  "dateTo",
+                                                                                              "in":  "query",
+                                                                                              "description":  "End date filter (ISO 8601)",
+                                                                                              "required":  false,
+                                                                                              "schema":  {
+                                                                                                             "type":  "string",
+                                                                                                             "format":  "date"
+                                                                                                         },
+                                                                                              "example":  "2025-12-31"
+                                                                                          },
+                                                                                          {
+                                                                                              "name":  "minAmount",
+                                                                                              "in":  "query",
+                                                                                              "description":  "Minimum transaction amount (inclusive)",
+                                                                                              "required":  false,
+                                                                                              "schema":  {
+                                                                                                             "type":  "number"
+                                                                                                         }
+                                                                                          },
+                                                                                          {
+                                                                                              "name":  "maxAmount",
+                                                                                              "in":  "query",
+                                                                                              "description":  "Maximum transaction amount (inclusive)",
+                                                                                              "required":  false,
+                                                                                              "schema":  {
+                                                                                                             "type":  "number"
+                                                                                                         }
+                                                                                          },
+                                                                                          {
+                                                                                              "name":  "limit",
+                                                                                              "in":  "query",
+                                                                                              "description":  "Maximum number of flow items to return (default 500)",
+                                                                                              "required":  false,
+                                                                                              "schema":  {
+                                                                                                             "type":  "integer",
+                                                                                                             "format":  "int32",
+                                                                                                             "default":  500
+                                                                                                         }
+                                                                                          }
+                                                                                      ],
+                                                                       "responses":  {
+                                                                                         "400":  {
+                                                                                                     "description":  "No valid clientIds supplied or more than 200 provided",
+                                                                                                     "content":  {
+                                                                                                                     "*/*":  {
+                                                                                                                                 "schema":  {
+                                                                                                                                                "$ref":  "#/components/schemas/Response"
+                                                                                                                                            }
+                                                                                                                             }
+                                                                                                                 }
+                                                                                                 },
+                                                                                         "200":  {
+                                                                                                     "description":  "Global view data returned",
+                                                                                                     "content":  {
+                                                                                                                     "*/*":  {
+                                                                                                                                 "schema":  {
+                                                                                                                                                "$ref":  "#/components/schemas/Response"
+                                                                                                                                            }
+                                                                                                                             }
+                                                                                                                 }
+                                                                                                 }
+                                                                                     }
+                                                                   }
+                                                       },
+                  "/api/v1/transactions/agent":  {
+                                                     "get":  {
+                                                                 "tags":  [
+                                                                              "Transactions"
+                                                                          ],
+                                                                 "summary":  "Get transactions for the authenticated agent",
+                                                                 "description":  "Returns all transactions associated with the agent whose Cognito sub is in the JWT. AGENT role required.",
+                                                                 "operationId":  "getTransactionsForAuthenticatedAgent",
+                                                                 "responses":  {
+                                                                                   "401":  {
+                                                                                               "description":  "Missing or invalid JWT",
+                                                                                               "content":  {
+                                                                                                               "*/*":  {
+                                                                                                                           "schema":  {
+                                                                                                                                          "type":  "array",
+                                                                                                                                          "items":  {
+                                                                                                                                                        "$ref":  "#/components/schemas/Response"
+                                                                                                                                                    }
+                                                                                                                                      }
+                                                                                                                       }
+                                                                                                           }
+                                                                                           },
+                                                                                   "403":  {
+                                                                                               "description":  "Caller does not have the AGENT role",
+                                                                                               "content":  {
+                                                                                                               "*/*":  {
+                                                                                                                           "schema":  {
+                                                                                                                                          "type":  "array",
+                                                                                                                                          "items":  {
+                                                                                                                                                        "$ref":  "#/components/schemas/Response"
+                                                                                                                                                    }
+                                                                                                                                      }
+                                                                                                                       }
+                                                                                                           }
+                                                                                           },
+                                                                                   "200":  {
+                                                                                               "description":  "Transactions returned",
+                                                                                               "content":  {
+                                                                                                               "*/*":  {
+                                                                                                                           "schema":  {
+                                                                                                                                          "type":  "array",
+                                                                                                                                          "items":  {
+                                                                                                                                                        "$ref":  "#/components/schemas/Response"
+                                                                                                                                                    }
+                                                                                                                                      }
+                                                                                                                       }
+                                                                                                           }
+                                                                                           }
+                                                                               }
+                                                             }
+                                                 },
+                  "/api/v1/transactions/admin":  {
+                                                     "get":  {
+                                                                 "tags":  [
+                                                                              "Transactions"
+                                                                          ],
+                                                                 "summary":  "List all transactions (platform admin)",
+                                                                 "description":  "Cursor-paged list via GlobalTimeIndex. ADMIN or ROOT_ADMIN Cognito group required.",
+                                                                 "operationId":  "listTransactionsForAdmin",
+                                                                 "parameters":  [
+                                                                                    {
+                                                                                        "name":  "limit",
+                                                                                        "in":  "query",
+                                                                                        "required":  false,
+                                                                                        "schema":  {
+                                                                                                       "type":  "integer",
+                                                                                                       "format":  "int32",
+                                                                                                       "default":  50
+                                                                                                   }
+                                                                                    },
+                                                                                    {
+                                                                                        "name":  "cursor",
+                                                                                        "in":  "query",
+                                                                                        "required":  false,
+                                                                                        "schema":  {
+                                                                                                       "type":  "string"
+                                                                                                   }
+                                                                                    }
+                                                                                ],
+                                                                 "responses":  {
+                                                                                   "403":  {
+                                                                                               "description":  "Caller is not ADMIN or ROOT_ADMIN",
+                                                                                               "content":  {
+                                                                                                               "*/*":  {
+                                                                                                                           "schema":  {
+                                                                                                                                          "$ref":  "#/components/schemas/AdminListResponse"
+                                                                                                                                      }
+                                                                                                                       }
+                                                                                                           }
+                                                                                           },
+                                                                                   "200":  {
+                                                                                               "description":  "Page returned",
+                                                                                               "content":  {
+                                                                                                               "*/*":  {
+                                                                                                                           "schema":  {
+                                                                                                                                          "$ref":  "#/components/schemas/AdminListResponse"
+                                                                                                                                      }
+                                                                                                                       }
+                                                                                                           }
+                                                                                           },
+                                                                                   "401":  {
+                                                                                               "description":  "Missing or invalid JWT",
+                                                                                               "content":  {
+                                                                                                               "*/*":  {
+                                                                                                                           "schema":  {
+                                                                                                                                          "$ref":  "#/components/schemas/AdminListResponse"
+                                                                                                                                      }
+                                                                                                                       }
+                                                                                                           }
+                                                                                           },
+                                                                                   "400":  {
+                                                                                               "description":  "Invalid cursor",
+                                                                                               "content":  {
+                                                                                                               "*/*":  {
+                                                                                                                           "schema":  {
+                                                                                                                                          "$ref":  "#/components/schemas/AdminListResponse"
+                                                                                                                                      }
+                                                                                                                       }
+                                                                                                           }
+                                                                                           }
+                                                                               }
+                                                             }
+                                                 },
+                  "/api/v1/transactions/admin/global-view":  {
+                                                                 "get":  {
+                                                                             "tags":  [
+                                                                                          "Transactions"
+                                                                                      ],
+                                                                             "summary":  "Global transaction view for platform admins",
+                                                                             "description":  "Same payload as /global-view but scopes data via GlobalTimeIndex (no clientId list). ADMIN or ROOT_ADMIN required.",
+                                                                             "operationId":  "getAdminGlobalView",
+                                                                             "parameters":  [
+                                                                                                {
+                                                                                                    "name":  "type",
+                                                                                                    "in":  "query",
+                                                                                                    "description":  "Transaction type filter: D (Deposit) or W (Withdrawal)",
+                                                                                                    "required":  false,
+                                                                                                    "schema":  {
+                                                                                                                   "type":  "string"
+                                                                                                               }
+                                                                                                },
+                                                                                                {
+                                                                                                    "name":  "dateFrom",
+                                                                                                    "in":  "query",
+                                                                                                    "description":  "Start date filter (ISO 8601)",
+                                                                                                    "required":  false,
+                                                                                                    "schema":  {
+                                                                                                                   "type":  "string",
+                                                                                                                   "format":  "date"
+                                                                                                               },
+                                                                                                    "example":  "2025-01-01"
+                                                                                                },
+                                                                                                {
+                                                                                                    "name":  "dateTo",
+                                                                                                    "in":  "query",
+                                                                                                    "description":  "End date filter (ISO 8601)",
+                                                                                                    "required":  false,
+                                                                                                    "schema":  {
+                                                                                                                   "type":  "string",
+                                                                                                                   "format":  "date"
+                                                                                                               },
+                                                                                                    "example":  "2025-12-31"
+                                                                                                },
+                                                                                                {
+                                                                                                    "name":  "minAmount",
+                                                                                                    "in":  "query",
+                                                                                                    "description":  "Minimum transaction amount (inclusive)",
+                                                                                                    "required":  false,
+                                                                                                    "schema":  {
+                                                                                                                   "type":  "number"
+                                                                                                               }
+                                                                                                },
+                                                                                                {
+                                                                                                    "name":  "maxAmount",
+                                                                                                    "in":  "query",
+                                                                                                    "description":  "Maximum transaction amount (inclusive)",
+                                                                                                    "required":  false,
+                                                                                                    "schema":  {
+                                                                                                                   "type":  "number"
+                                                                                                               }
+                                                                                                },
+                                                                                                {
+                                                                                                    "name":  "limit",
+                                                                                                    "in":  "query",
+                                                                                                    "description":  "Maximum number of flow items to return (default 500)",
+                                                                                                    "required":  false,
+                                                                                                    "schema":  {
+                                                                                                                   "type":  "integer",
+                                                                                                                   "format":  "int32",
+                                                                                                                   "default":  500
+                                                                                                               }
+                                                                                                }
+                                                                                            ],
+                                                                             "responses":  {
+                                                                                               "403":  {
+                                                                                                           "description":  "Caller is not ADMIN or ROOT_ADMIN",
+                                                                                                           "content":  {
+                                                                                                                           "*/*":  {
+                                                                                                                                       "schema":  {
+                                                                                                                                                      "$ref":  "#/components/schemas/Response"
+                                                                                                                                                  }
+                                                                                                                                   }
+                                                                                                                       }
+                                                                                                       },
+                                                                                               "401":  {
+                                                                                                           "description":  "Missing or invalid JWT",
+                                                                                                           "content":  {
+                                                                                                                           "*/*":  {
+                                                                                                                                       "schema":  {
+                                                                                                                                                      "$ref":  "#/components/schemas/Response"
+                                                                                                                                                  }
+                                                                                                                                   }
+                                                                                                                       }
+                                                                                                       },
+                                                                                               "200":  {
+                                                                                                           "description":  "Global view data returned",
+                                                                                                           "content":  {
+                                                                                                                           "*/*":  {
+                                                                                                                                       "schema":  {
+                                                                                                                                                      "$ref":  "#/components/schemas/Response"
+                                                                                                                                                  }
+                                                                                                                                   }
+                                                                                                                       }
+                                                                                                       }
+                                                                                           }
+                                                                         }
+                                                             },
+                  "/api/v1/fraud/pending":  {
+                                                "get":  {
+                                                            "tags":  [
+                                                                         "Fraud Review"
+                                                                     ],
+                                                            "summary":  "List pending fraud reviews",
+                                                            "description":  "Returns all transactions currently in PENDING_REVIEW status, sorted by risk score descending.",
+                                                            "operationId":  "getPendingReviews",
+                                                            "responses":  {
+                                                                              "200":  {
+                                                                                          "description":  "Pending reviews returned",
+                                                                                          "content":  {
+                                                                                                          "*/*":  {
+                                                                                                                      "schema":  {
+                                                                                                                                     "type":  "array",
+                                                                                                                                     "items":  {
+                                                                                                                                                   "$ref":  "#/components/schemas/PendingResponse"
+                                                                                                                                               }
+                                                                                                                                 }
+                                                                                                                  }
+                                                                                                      }
+                                                                                      }
+                                                                          }
+                                                        }
+                                            },
+                  "/api/v1/transactions/client/{clientId}":  {
+                                                                 "delete":  {
+                                                                                "tags":  [
+                                                                                             "Transactions"
+                                                                                         ],
+                                                                                "summary":  "Delete all transactions for a client",
+                                                                                "description":  "Bulk-deletes every transaction belonging to the given clientId. Used by the GDPR erasure flow.",
+                                                                                "operationId":  "deleteTransactionsByClientId",
+                                                                                "parameters":  [
+                                                                                                   {
+                                                                                                       "name":  "clientId",
+                                                                                                       "in":  "path",
+                                                                                                       "description":  "Bank client ID",
+                                                                                                       "required":  true,
+                                                                                                       "schema":  {
+                                                                                                                      "type":  "string",
+                                                                                                                      "example":  "zap-client-20260405201221"
+                                                                                                                  },
+                                                                                                       "example":  "zap-client-20260405201221"
+                                                                                                   },
+                                                                                                   {
+                                                                                                       "name":  "X-Erasure-Request-Id",
+                                                                                                       "in":  "header",
+                                                                                                       "required":  false,
+                                                                                                       "schema":  {
+                                                                                                                      "type":  "string"
+                                                                                                                  }
+                                                                                                   }
+                                                                                               ],
+                                                                                "responses":  {
+                                                                                                  "204":  {
+                                                                                                              "description":  "Transactions deleted"
+                                                                                                          }
+                                                                                              }
+                                                                            }
+                                                             }
+              },
+    "components":  {
+                       "schemas":  {
+                                       "CreateRequest":  {
+                                                             "type":  "object",
+                                                             "description":  "Request body for creating a new transaction",
+                                                             "properties":  {
+                                                                                "clientId":  {
+                                                                                                 "type":  "string",
+                                                                                                 "description":  "Bank client ID",
+                                                                                                 "example":  "zap-client-20260405201221"
+                                                                                             },
+                                                                                "accountId":  {
+                                                                                                  "type":  "string",
+                                                                                                  "description":  "Bank account ID",
+                                                                                                  "example":  "acct-456"
+                                                                                              },
+                                                                                "agentId":  {
+                                                                                                "type":  "string",
+                                                                                                "description":  "CRM agent ID (Cognito sub)",
+                                                                                                "example":  "agent-789"
+                                                                                            },
+                                                                                "type":  {
+                                                                                             "type":  "string",
+                                                                                             "description":  "D = Deposit, W = Withdrawal",
+                                                                                             "enum":  [
+                                                                                                          "D",
+                                                                                                          "W"
+                                                                                                      ],
+                                                                                             "example":  "D"
+                                                                                         },
+                                                                                "amount":  {
+                                                                                               "type":  "number",
+                                                                                               "description":  "Transaction amount (max 2 decimal places)",
+                                                                                               "example":  1500.5,
+                                                                                               "minimum":  0.01
+                                                                                           },
+                                                                                "date":  {
+                                                                                             "type":  "string",
+                                                                                             "format":  "date",
+                                                                                             "description":  "Transaction date (ISO 8601, must not be in the future)",
+                                                                                             "example":  "2025-03-15"
+                                                                                         },
+                                                                                "status":  {
+                                                                                               "type":  "string",
+                                                                                               "description":  "Initial transaction status",
+                                                                                               "enum":  [
+                                                                                                            "COMPLETED",
+                                                                                                            "PENDING",
+                                                                                                            "FAILED",
+                                                                                                            "APPROVED",
+                                                                                                            "PENDING_REVIEW",
+                                                                                                            "REJECTED"
+                                                                                                        ],
+                                                                                               "example":  "COMPLETED"
+                                                                                           },
+                                                                                "country":  {
+                                                                                                "type":  "string",
+                                                                                                "description":  "ISO 3166-1 alpha-2 country code â defaults to SG if omitted",
+                                                                                                "example":  "SG"
+                                                                                            }
+                                                                            },
+                                                             "required":  [
+                                                                              "amount",
+                                                                              "clientId",
+                                                                              "date",
+                                                                              "status",
+                                                                              "type"
+                                                                          ]
+                                                         },
+                                       "Response":  {
+                                                        "type":  "object",
+                                                        "description":  "Transaction response payload",
+                                                        "properties":  {
+                                                                           "id":  {
+                                                                                      "type":  "string",
+                                                                                      "description":  "Transaction ID (UUID)",
+                                                                                      "example":  "8ed62dd6-83f1-4445-8968-b554728e9a0f"
+                                                                                  },
+                                                                           "clientId":  {
+                                                                                            "type":  "string",
+                                                                                            "description":  "Bank client ID",
+                                                                                            "example":  "zap-client-20260405201221"
+                                                                                        },
+                                                                           "accountId":  {
+                                                                                             "type":  "string",
+                                                                                             "description":  "Bank account ID",
+                                                                                             "example":  "acct-456"
+                                                                                         },
+                                                                           "agentId":  {
+                                                                                           "type":  "string",
+                                                                                           "description":  "CRM agent ID",
+                                                                                           "example":  "agent-789"
+                                                                                       },
+                                                                           "type":  {
+                                                                                        "type":  "string",
+                                                                                        "description":  "D = Deposit, W = Withdrawal",
+                                                                                        "enum":  [
+                                                                                                     "D",
+                                                                                                     "W"
+                                                                                                 ],
+                                                                                        "example":  "D"
+                                                                                    },
+                                                                           "amount":  {
+                                                                                          "type":  "number",
+                                                                                          "description":  "Transaction amount",
+                                                                                          "example":  1500.5
+                                                                                      },
+                                                                           "date":  {
+                                                                                        "type":  "string",
+                                                                                        "format":  "date",
+                                                                                        "description":  "Transaction date (ISO 8601)",
+                                                                                        "example":  "2025-03-15"
+                                                                                    },
+                                                                           "status":  {
+                                                                                          "type":  "string",
+                                                                                          "description":  "Transaction status",
+                                                                                          "enum":  [
+                                                                                                       "COMPLETED",
+                                                                                                       "PENDING",
+                                                                                                       "FAILED",
+                                                                                                       "APPROVED",
+                                                                                                       "PENDING_REVIEW",
+                                                                                                       "REJECTED"
+                                                                                                   ],
+                                                                                          "example":  "COMPLETED"
+                                                                                      },
+                                                                           "country":  {
+                                                                                           "type":  "string",
+                                                                                           "description":  "ISO 3166-1 alpha-2 country code",
+                                                                                           "example":  "SG"
+                                                                                       },
+                                                                           "createdAt":  {
+                                                                                             "type":  "integer",
+                                                                                             "format":  "int64",
+                                                                                             "description":  "Creation timestamp (epoch milliseconds)",
+                                                                                             "example":  1741996800000
+                                                                                         },
+                                                                           "riskScore":  {
+                                                                                             "type":  "integer",
+                                                                                             "format":  "int32",
+                                                                                             "description":  "Fraud risk score 0â100 (null until anomaly detection runs)",
+                                                                                             "example":  42
+                                                                                         },
+                                                                           "triggeredSignals":  {
+                                                                                                    "type":  "string",
+                                                                                                    "description":  "Comma-separated anomaly signals that fired (null until evaluated)",
+                                                                                                    "example":  "Z_SCORE,VELOCITY"
+                                                                                                },
+                                                                           "aiExplanation":  {
+                                                                                                 "type":  "string",
+                                                                                                 "description":  "Plain-English AI fraud explanation from Bedrock (null until generated)"
+                                                                                             },
+                                                                           "aiExplanationGeneratedAt":  {
+                                                                                                            "type":  "integer",
+                                                                                                            "format":  "int64",
+                                                                                                            "description":  "Epoch milliseconds when the AI explanation was generated",
+                                                                                                            "example":  1741996900000
+                                                                                                        }
+                                                                       }
+                                                    },
+                                       "ResolveRequest":  {
+                                                              "type":  "object",
+                                                              "description":  "Request body for resolving a flagged transaction",
+                                                              "properties":  {
+                                                                                 "action":  {
+                                                                                                "type":  "string",
+                                                                                                "description":  "Agent decision: APPROVE clears the flag, BLOCK rejects the transaction, EMAIL_NOTIFY alerts the client via email",
+                                                                                                "enum":  [
+                                                                                                             "APPROVE",
+                                                                                                             "BLOCK",
+                                                                                                             "EMAIL_NOTIFY"
+                                                                                                         ],
+                                                                                                "example":  "APPROVE"
+                                                                                            },
+                                                                                 "note":  {
+                                                                                              "type":  "string",
+                                                                                              "description":  "Optional agent note logged alongside the decision",
+                                                                                              "example":  "Verified with client directly"
+                                                                                          }
+                                                                             },
+                                                              "required":  [
+                                                                               "action"
+                                                                           ]
+                                                          },
+                                       "PendingResponse":  {
+                                                               "type":  "object",
+                                                               "description":  "A transaction awaiting agent fraud review",
+                                                               "properties":  {
+                                                                                  "id":  {
+                                                                                             "type":  "string",
+                                                                                             "description":  "Transaction ID (UUID)",
+                                                                                             "example":  "8ed62dd6-83f1-4445-8968-b554728e9a0f"
+                                                                                         },
+                                                                                  "clientId":  {
+                                                                                                   "type":  "string",
+                                                                                                   "description":  "Bank client ID",
+                                                                                                   "example":  "zap-client-20260405201221"
+                                                                                               },
+                                                                                  "agentId":  {
+                                                                                                  "type":  "string",
+                                                                                                  "description":  "CRM agent ID",
+                                                                                                  "example":  "agent-789"
+                                                                                              },
+                                                                                  "type":  {
+                                                                                               "type":  "string",
+                                                                                               "description":  "D = Deposit, W = Withdrawal",
+                                                                                               "enum":  [
+                                                                                                            "D",
+                                                                                                            "W"
+                                                                                                        ],
+                                                                                               "example":  "W"
+                                                                                           },
+                                                                                  "amount":  {
+                                                                                                 "type":  "number",
+                                                                                                 "description":  "Transaction amount",
+                                                                                                 "example":  9500.0
+                                                                                             },
+                                                                                  "date":  {
+                                                                                               "type":  "string",
+                                                                                               "format":  "date",
+                                                                                               "description":  "Transaction date (ISO 8601)",
+                                                                                               "example":  "2025-03-15"
+                                                                                           },
+                                                                                  "status":  {
+                                                                                                 "type":  "string",
+                                                                                                 "description":  "Transaction status â will be PENDING_REVIEW for items in this list",
+                                                                                                 "enum":  [
+                                                                                                              "COMPLETED",
+                                                                                                              "PENDING",
+                                                                                                              "FAILED",
+                                                                                                              "APPROVED",
+                                                                                                              "PENDING_REVIEW",
+                                                                                                              "REJECTED"
+                                                                                                          ],
+                                                                                                 "example":  "PENDING_REVIEW"
+                                                                                             },
+                                                                                  "country":  {
+                                                                                                  "type":  "string",
+                                                                                                  "description":  "ISO 3166-1 alpha-2 country code",
+                                                                                                  "example":  "US"
+                                                                                              },
+                                                                                  "createdAt":  {
+                                                                                                    "type":  "integer",
+                                                                                                    "format":  "int64",
+                                                                                                    "description":  "Creation timestamp (epoch milliseconds)",
+                                                                                                    "example":  1741996800000
+                                                                                                },
+                                                                                  "riskScore":  {
+                                                                                                    "type":  "integer",
+                                                                                                    "format":  "int32",
+                                                                                                    "description":  "Fraud risk score 0â100",
+                                                                                                    "example":  87
+                                                                                                },
+                                                                                  "riskLevel":  {
+                                                                                                    "type":  "string",
+                                                                                                    "description":  "Human-readable risk level: LOW, MEDIUM, or HIGH",
+                                                                                                    "example":  "HIGH"
+                                                                                                },
+                                                                                  "triggeredSignals":  {
+                                                                                                           "type":  "string",
+                                                                                                           "description":  "Comma-separated anomaly signals that fired",
+                                                                                                           "example":  "Z_SCORE,VELOCITY"
+                                                                                                       }
+                                                                              }
+                                                           },
+                                       "AdminListResponse":  {
+                                                                 "type":  "object",
+                                                                 "description":  "Cursor-paged list of all transactions (ADMIN / ROOT_ADMIN only)",
+                                                                 "properties":  {
+                                                                                    "items":  {
+                                                                                                  "type":  "array",
+                                                                                                  "items":  {
+                                                                                                                "$ref":  "#/components/schemas/Response"
+                                                                                                            }
+                                                                                              },
+                                                                                    "nextCursor":  {
+                                                                                                       "type":  "string"
+                                                                                                   }
+                                                                                }
+                                                             }
+                                   },
+                       "securitySchemes":  {
+                                               "bearerAuth":  {
+                                                                  "scheme":  "bearer",
+                                                                  "type":  "http",
+                                                                  "bearerFormat":  "JWT"
+                                                              }
+                                           }
+                   }
+}
