@@ -1,0 +1,615 @@
+﻿{
+    "openapi":  "3.1.0",
+    "info":  {
+                 "title":  "OpenAPI definition",
+                 "version":  "v0"
+             },
+    "servers":  [
+                    {
+                        "url":  "http://client-service:8080"
+                    }
+                ],
+    "paths":  {
+                  "/api/v1/clients/{clientId}":  {
+                                                     "get":  {
+                                                                 "tags":  [
+                                                                              "client-controller"
+                                                                          ],
+                                                                 "operationId":  "getClient",
+                                                                 "parameters":  [
+                                                                                    {
+                                                                                        "name":  "clientId",
+                                                                                        "in":  "path",
+                                                                                        "required":  true,
+                                                                                        "schema":  {
+                                                                                                       "type":  "integer",
+                                                                                                       "format":  "int64",
+                                                                                                       "example":  6
+                                                                                                   },
+                                                                                        "example":  6
+                                                                                    }
+                                                                                ],
+                                                                 "responses":  {
+                                                                                   "200":  {
+                                                                                               "description":  "OK",
+                                                                                               "content":  {
+                                                                                                               "*/*":  {
+                                                                                                                           "schema":  {
+                                                                                                                                          "$ref":  "#/components/schemas/ClientResponse"
+                                                                                                                                      }
+                                                                                                                       }
+                                                                                                           }
+                                                                                           }
+                                                                               }
+                                                             },
+                                                     "put":  {
+                                                                 "tags":  [
+                                                                              "client-controller"
+                                                                          ],
+                                                                 "operationId":  "putClient",
+                                                                 "parameters":  [
+                                                                                    {
+                                                                                        "name":  "clientId",
+                                                                                        "in":  "path",
+                                                                                        "required":  true,
+                                                                                        "schema":  {
+                                                                                                       "type":  "integer",
+                                                                                                       "format":  "int64",
+                                                                                                       "example":  6
+                                                                                                   },
+                                                                                        "example":  6
+                                                                                    }
+                                                                                ],
+                                                                 "requestBody":  {
+                                                                                     "content":  {
+                                                                                                     "application/json":  {
+                                                                                                                              "schema":  {
+                                                                                                                                             "$ref":  "#/components/schemas/ClientWriteRequest"
+                                                                                                                                         }
+                                                                                                                          }
+                                                                                                 },
+                                                                                     "required":  true
+                                                                                 },
+                                                                 "responses":  {
+                                                                                   "200":  {
+                                                                                               "description":  "OK",
+                                                                                               "content":  {
+                                                                                                               "*/*":  {
+                                                                                                                           "schema":  {
+                                                                                                                                          "$ref":  "#/components/schemas/IdResponse"
+                                                                                                                                      }
+                                                                                                                       }
+                                                                                                           }
+                                                                                           }
+                                                                               }
+                                                             },
+                                                     "delete":  {
+                                                                    "tags":  [
+                                                                                 "client-controller"
+                                                                             ],
+                                                                    "operationId":  "deleteClient",
+                                                                    "parameters":  [
+                                                                                       {
+                                                                                           "name":  "clientId",
+                                                                                           "in":  "path",
+                                                                                           "required":  true,
+                                                                                           "schema":  {
+                                                                                                          "type":  "integer",
+                                                                                                          "format":  "int64",
+                                                                                                          "example":  6
+                                                                                                      },
+                                                                                           "example":  6
+                                                                                       }
+                                                                                   ],
+                                                                    "responses":  {
+                                                                                      "200":  {
+                                                                                                  "description":  "OK",
+                                                                                                  "content":  {
+                                                                                                                  "*/*":  {
+                                                                                                                              "schema":  {
+                                                                                                                                             "$ref":  "#/components/schemas/DeleteResponse"
+                                                                                                                                         }
+                                                                                                                          }
+                                                                                                              }
+                                                                                              }
+                                                                                  }
+                                                                },
+                                                     "patch":  {
+                                                                   "tags":  [
+                                                                                "client-controller"
+                                                                            ],
+                                                                   "operationId":  "patchClient",
+                                                                   "parameters":  [
+                                                                                      {
+                                                                                          "name":  "clientId",
+                                                                                          "in":  "path",
+                                                                                          "required":  true,
+                                                                                          "schema":  {
+                                                                                                         "type":  "integer",
+                                                                                                         "format":  "int64",
+                                                                                                         "example":  6
+                                                                                                     },
+                                                                                          "example":  6
+                                                                                      }
+                                                                                  ],
+                                                                   "requestBody":  {
+                                                                                       "content":  {
+                                                                                                       "application/json":  {
+                                                                                                                                "schema":  {
+                                                                                                                                               "$ref":  "#/components/schemas/ClientWriteRequest"
+                                                                                                                                           }
+                                                                                                                            }
+                                                                                                   },
+                                                                                       "required":  true
+                                                                                   },
+                                                                   "responses":  {
+                                                                                     "200":  {
+                                                                                                 "description":  "OK",
+                                                                                                 "content":  {
+                                                                                                                 "*/*":  {
+                                                                                                                             "schema":  {
+                                                                                                                                            "$ref":  "#/components/schemas/IdResponse"
+                                                                                                                                        }
+                                                                                                                         }
+                                                                                                             }
+                                                                                             }
+                                                                                 }
+                                                               }
+                                                 },
+                  "/api/v1/monitoring/test-email":  {
+                                                        "post":  {
+                                                                     "tags":  [
+                                                                                  "admin-controller"
+                                                                              ],
+                                                                     "operationId":  "sendTestEmail",
+                                                                     "responses":  {
+                                                                                       "200":  {
+                                                                                                   "description":  "OK",
+                                                                                                   "content":  {
+                                                                                                                   "*/*":  {
+                                                                                                                               "schema":  {
+                                                                                                                                              "type":  "object",
+                                                                                                                                              "additionalProperties":  {
+                                                                                                                                                                           "type":  "string"
+                                                                                                                                                                       }
+                                                                                                                                          }
+                                                                                                                           }
+                                                                                                               }
+                                                                                               }
+                                                                                   }
+                                                                 }
+                                                    },
+                  "/api/v1/clients":  {
+                                          "get":  {
+                                                      "tags":  [
+                                                                   "client-controller"
+                                                               ],
+                                                      "operationId":  "getClients",
+                                                      "responses":  {
+                                                                        "200":  {
+                                                                                    "description":  "OK",
+                                                                                    "content":  {
+                                                                                                    "*/*":  {
+                                                                                                                "schema":  {
+                                                                                                                               "type":  "array",
+                                                                                                                               "items":  {
+                                                                                                                                             "$ref":  "#/components/schemas/ClientResponse"
+                                                                                                                                         }
+                                                                                                                           }
+                                                                                                            }
+                                                                                                }
+                                                                                }
+                                                                    }
+                                                  },
+                                          "post":  {
+                                                       "tags":  [
+                                                                    "client-controller"
+                                                                ],
+                                                       "operationId":  "createClient",
+                                                       "requestBody":  {
+                                                                           "content":  {
+                                                                                           "application/json":  {
+                                                                                                                    "schema":  {
+                                                                                                                                   "$ref":  "#/components/schemas/ClientWriteRequest"
+                                                                                                                               }
+                                                                                                                }
+                                                                                       },
+                                                                           "required":  true
+                                                                       },
+                                                       "responses":  {
+                                                                         "200":  {
+                                                                                     "description":  "OK",
+                                                                                     "content":  {
+                                                                                                     "*/*":  {
+                                                                                                                 "schema":  {
+                                                                                                                                "$ref":  "#/components/schemas/IdResponse"
+                                                                                                                            }
+                                                                                                             }
+                                                                                                 }
+                                                                                 }
+                                                                     }
+                                                   }
+                                      },
+                  "/api/v1/clients/{clientId}/verify":  {
+                                                            "patch":  {
+                                                                          "tags":  [
+                                                                                       "client-controller"
+                                                                                   ],
+                                                                          "operationId":  "updateVerificationStatus",
+                                                                          "parameters":  [
+                                                                                             {
+                                                                                                 "name":  "clientId",
+                                                                                                 "in":  "path",
+                                                                                                 "required":  true,
+                                                                                                 "schema":  {
+                                                                                                                "type":  "integer",
+                                                                                                                "format":  "int64",
+                                                                                                                "example":  6
+                                                                                                            },
+                                                                                                 "example":  6
+                                                                                             }
+                                                                                         ],
+                                                                          "requestBody":  {
+                                                                                              "content":  {
+                                                                                                              "application/json":  {
+                                                                                                                                       "schema":  {
+                                                                                                                                                      "$ref":  "#/components/schemas/UpdateVerificationStatusRequest"
+                                                                                                                                                  }
+                                                                                                                                   }
+                                                                                                          },
+                                                                                              "required":  true
+                                                                                          },
+                                                                          "responses":  {
+                                                                                            "200":  {
+                                                                                                        "description":  "OK",
+                                                                                                        "content":  {
+                                                                                                                        "*/*":  {
+                                                                                                                                    "schema":  {
+                                                                                                                                                   "$ref":  "#/components/schemas/ClientResponse"
+                                                                                                                                               }
+                                                                                                                                }
+                                                                                                                    }
+                                                                                                    }
+                                                                                        }
+                                                                      }
+                                                        },
+                  "/api/v1/monitoring/inbox":  {
+                                                   "get":  {
+                                                               "tags":  [
+                                                                            "inbox-metrics-controller"
+                                                                        ],
+                                                               "operationId":  "getMetrics",
+                                                               "responses":  {
+                                                                                 "200":  {
+                                                                                             "description":  "OK",
+                                                                                             "content":  {
+                                                                                                             "*/*":  {
+                                                                                                                         "schema":  {
+                                                                                                                                        "$ref":  "#/components/schemas/InboxMetricsResponse"
+                                                                                                                                    }
+                                                                                                                     }
+                                                                                                         }
+                                                                                         }
+                                                                             }
+                                                           }
+                                               },
+                  "/api/v1/clients/{clientId}/gdpr/{erasureRequestId}":  {
+                                                                             "get":  {
+                                                                                         "tags":  [
+                                                                                                      "client-controller"
+                                                                                                  ],
+                                                                                         "operationId":  "gdprDeleteStatus",
+                                                                                         "parameters":  [
+                                                                                                            {
+                                                                                                                "name":  "clientId",
+                                                                                                                "in":  "path",
+                                                                                                                "required":  true,
+                                                                                                                "schema":  {
+                                                                                                                               "type":  "integer",
+                                                                                                                               "format":  "int64",
+                                                                                                                               "example":  7
+                                                                                                                           },
+                                                                                                                "example":  7
+                                                                                                            },
+                                                                                                            {
+                                                                                                                "name":  "erasureRequestId",
+                                                                                                                "in":  "path",
+                                                                                                                "required":  true,
+                                                                                                                "schema":  {
+                                                                                                                               "type":  "string",
+                                                                                                                               "example":  "14c02846-bda4-43cc-83ed-3995ed40095f"
+                                                                                                                           },
+                                                                                                                "example":  "14c02846-bda4-43cc-83ed-3995ed40095f"
+                                                                                                            }
+                                                                                                        ],
+                                                                                         "responses":  {
+                                                                                                           "200":  {
+                                                                                                                       "description":  "OK",
+                                                                                                                       "content":  {
+                                                                                                                                       "*/*":  {
+                                                                                                                                                   "schema":  {
+                                                                                                                                                                  "$ref":  "#/components/schemas/GdprErasureJobResponse"
+                                                                                                                                                              }
+                                                                                                                                               }
+                                                                                                                                   }
+                                                                                                                   }
+                                                                                                       }
+                                                                                     }
+                                                                         },
+                  "/api/v1/clients/{clientId}/export":  {
+                                                            "get":  {
+                                                                        "tags":  [
+                                                                                     "client-controller"
+                                                                                 ],
+                                                                        "operationId":  "exportClient",
+                                                                        "parameters":  [
+                                                                                           {
+                                                                                               "name":  "clientId",
+                                                                                               "in":  "path",
+                                                                                               "required":  true,
+                                                                                               "schema":  {
+                                                                                                              "type":  "integer",
+                                                                                                              "format":  "int64",
+                                                                                                              "example":  6
+                                                                                                          },
+                                                                                               "example":  6
+                                                                                           }
+                                                                                       ],
+                                                                        "responses":  {
+                                                                                          "200":  {
+                                                                                                      "description":  "OK",
+                                                                                                      "content":  {
+                                                                                                                      "*/*":  {
+                                                                                                                                  "schema":  {
+                                                                                                                                                 "type":  "string",
+                                                                                                                                                 "format":  "byte"
+                                                                                                                                             }
+                                                                                                                              }
+                                                                                                                  }
+                                                                                                  }
+                                                                                      }
+                                                                    }
+                                                        },
+                  "/api/v1/clients/{clientId}/gdpr":  {
+                                                          "delete":  {
+                                                                         "tags":  [
+                                                                                      "client-controller"
+                                                                                  ],
+                                                                         "operationId":  "gdprDeleteClient",
+                                                                         "parameters":  [
+                                                                                            {
+                                                                                                "name":  "clientId",
+                                                                                                "in":  "path",
+                                                                                                "required":  true,
+                                                                                                "schema":  {
+                                                                                                               "type":  "integer",
+                                                                                                               "format":  "int64",
+                                                                                                               "example":  6
+                                                                                                           },
+                                                                                                "example":  6
+                                                                                            }
+                                                                                        ],
+                                                                         "responses":  {
+                                                                                           "200":  {
+                                                                                                       "description":  "OK",
+                                                                                                       "content":  {
+                                                                                                                       "*/*":  {
+                                                                                                                                   "schema":  {
+                                                                                                                                                  "$ref":  "#/components/schemas/GdprErasureJobResponse"
+                                                                                                                                              }
+                                                                                                                               }
+                                                                                                                   }
+                                                                                                   }
+                                                                                       }
+                                                                     }
+                                                      }
+              },
+    "components":  {
+                       "schemas":  {
+                                       "ClientWriteRequest":  {
+                                                                  "type":  "object",
+                                                                  "properties":  {
+                                                                                     "firstName":  {
+                                                                                                       "type":  "string",
+                                                                                                       "example":  "Zap"
+                                                                                                   },
+                                                                                     "lastName":  {
+                                                                                                      "type":  "string",
+                                                                                                      "example":  "Scan"
+                                                                                                  },
+                                                                                     "dateOfBirth":  {
+                                                                                                         "type":  "string",
+                                                                                                         "format":  "date"
+                                                                                                     },
+                                                                                     "gender":  {
+                                                                                                    "type":  "string"
+                                                                                                },
+                                                                                     "email":  {
+                                                                                                   "type":  "string",
+                                                                                                   "example":  "zap-20260405065550@example.com"
+                                                                                               },
+                                                                                     "phone":  {
+                                                                                                   "type":  "string",
+                                                                                                   "example":  "6599893910"
+                                                                                               },
+                                                                                     "address":  {
+                                                                                                     "type":  "string"
+                                                                                                 },
+                                                                                     "city":  {
+                                                                                                  "type":  "string"
+                                                                                              },
+                                                                                     "state":  {
+                                                                                                   "type":  "string"
+                                                                                               },
+                                                                                     "country":  {
+                                                                                                     "type":  "string"
+                                                                                                 },
+                                                                                     "postalCode":  {
+                                                                                                        "type":  "string"
+                                                                                                    }
+                                                                                 }
+                                                              },
+                                       "IdResponse":  {
+                                                          "type":  "object",
+                                                          "properties":  {
+                                                                             "clientId":  {
+                                                                                              "type":  "integer",
+                                                                                              "format":  "int64"
+                                                                                          }
+                                                                         }
+                                                      },
+                                       "UpdateVerificationStatusRequest":  {
+                                                                               "type":  "object",
+                                                                               "properties":  {
+                                                                                                  "verificationStatus":  {
+                                                                                                                             "type":  "string",
+                                                                                                                             "enum":  [
+                                                                                                                                          "NOT_VERIFIED",
+                                                                                                                                          "PENDING",
+                                                                                                                                          "VERIFIED",
+                                                                                                                                          "REJECTED"
+                                                                                                                                      ]
+                                                                                                                         }
+                                                                                              }
+                                                                           },
+                                       "ClientResponse":  {
+                                                              "type":  "object",
+                                                              "properties":  {
+                                                                                 "clientId":  {
+                                                                                                  "type":  "integer",
+                                                                                                  "format":  "int64"
+                                                                                              },
+                                                                                 "firstName":  {
+                                                                                                   "type":  "string",
+                                                                                                   "example":  "Zap"
+                                                                                               },
+                                                                                 "lastName":  {
+                                                                                                  "type":  "string",
+                                                                                                  "example":  "Scan"
+                                                                                              },
+                                                                                 "dateOfBirth":  {
+                                                                                                     "type":  "string",
+                                                                                                     "format":  "date"
+                                                                                                 },
+                                                                                 "gender":  {
+                                                                                                "type":  "string"
+                                                                                            },
+                                                                                 "email":  {
+                                                                                               "type":  "string",
+                                                                                               "example":  "zap-20260405065550@example.com"
+                                                                                           },
+                                                                                 "phone":  {
+                                                                                               "type":  "string",
+                                                                                               "example":  "6599893910"
+                                                                                           },
+                                                                                 "address":  {
+                                                                                                 "type":  "string"
+                                                                                             },
+                                                                                 "city":  {
+                                                                                              "type":  "string"
+                                                                                          },
+                                                                                 "state":  {
+                                                                                               "type":  "string"
+                                                                                           },
+                                                                                 "country":  {
+                                                                                                 "type":  "string"
+                                                                                             },
+                                                                                 "postalCode":  {
+                                                                                                    "type":  "string"
+                                                                                                },
+                                                                                 "verificationStatus":  {
+                                                                                                            "type":  "string",
+                                                                                                            "enum":  [
+                                                                                                                         "NOT_VERIFIED",
+                                                                                                                         "PENDING",
+                                                                                                                         "VERIFIED",
+                                                                                                                         "REJECTED"
+                                                                                                                     ]
+                                                                                                        }
+                                                                             }
+                                                          },
+                                       "InboxMetricsResponse":  {
+                                                                    "type":  "object",
+                                                                    "properties":  {
+                                                                                       "reassignmentDeadLetterCount":  {
+                                                                                                                           "type":  "integer",
+                                                                                                                           "format":  "int64"
+                                                                                                                       },
+                                                                                       "gdprDeadLetterCount":  {
+                                                                                                                   "type":  "integer",
+                                                                                                                   "format":  "int64"
+                                                                                                               },
+                                                                                       "totalDeadLetterCount":  {
+                                                                                                                    "type":  "integer",
+                                                                                                                    "format":  "int64"
+                                                                                                                },
+                                                                                       "oldestReassignmentDeadLetterAgeMinutes":  {
+                                                                                                                                      "type":  "integer",
+                                                                                                                                      "format":  "int64"
+                                                                                                                                  },
+                                                                                       "reassignmentFailedDueCount":  {
+                                                                                                                          "type":  "integer",
+                                                                                                                          "format":  "int64"
+                                                                                                                      },
+                                                                                       "observedAt":  {
+                                                                                                          "type":  "string"
+                                                                                                      }
+                                                                                   }
+                                                                },
+                                       "GdprErasureJobResponse":  {
+                                                                      "type":  "object",
+                                                                      "properties":  {
+                                                                                         "erasureRequestId":  {
+                                                                                                                  "type":  "string"
+                                                                                                              },
+                                                                                         "clientId":  {
+                                                                                                          "type":  "integer",
+                                                                                                          "format":  "int64"
+                                                                                                      },
+                                                                                         "status":  {
+                                                                                                        "type":  "string"
+                                                                                                    },
+                                                                                         "accountsStatus":  {
+                                                                                                                "type":  "string"
+                                                                                                            },
+                                                                                         "transactionsStatus":  {
+                                                                                                                    "type":  "string"
+                                                                                                                },
+                                                                                         "auditLogsStatus":  {
+                                                                                                                 "type":  "string"
+                                                                                                             },
+                                                                                         "clientStatus":  {
+                                                                                                              "type":  "string"
+                                                                                                          },
+                                                                                         "attemptCount":  {
+                                                                                                              "type":  "integer",
+                                                                                                              "format":  "int32"
+                                                                                                          },
+                                                                                         "lastError":  {
+                                                                                                           "type":  "string"
+                                                                                                       },
+                                                                                         "deadLettered":  {
+                                                                                                              "type":  "boolean"
+                                                                                                          },
+                                                                                         "createdAt":  {
+                                                                                                           "type":  "string"
+                                                                                                       },
+                                                                                         "updatedAt":  {
+                                                                                                           "type":  "string"
+                                                                                                       },
+                                                                                         "completedAt":  {
+                                                                                                             "type":  "string"
+                                                                                                         }
+                                                                                     }
+                                                                  },
+                                       "DeleteResponse":  {
+                                                              "type":  "object",
+                                                              "properties":  {
+                                                                                 "deleted":  {
+                                                                                                 "type":  "boolean"
+                                                                                             }
+                                                                             }
+                                                          }
+                                   }
+                   }
+}
