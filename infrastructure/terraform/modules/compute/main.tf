@@ -1111,10 +1111,6 @@ resource "aws_ecs_task_definition" "client" {
     Name      = "${var.project_name}-${var.environment}-client-service"
     Component = "ecs-task"
   }
-
-  lifecycle {
-    ignore_changes = [container_definitions] # image tag managed by CI/CD; Terraform must not replace the task definition after every deploy
-  }
 }
 
 
