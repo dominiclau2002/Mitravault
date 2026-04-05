@@ -2527,6 +2527,20 @@ resource "aws_iam_role_policy" "github_actions_lambda_deploy" {
           "arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${var.project_name}-${var.environment}-audit-query",
         ]
       },
+      {
+        Sid    = "KMSLambdaDeployGrant"
+        Effect = "Allow"
+        Action = [
+          "kms:CreateGrant",
+          "kms:DescribeKey",
+        ]
+        Resource = aws_kms_key.lambda.arn
+        Condition = {
+          Bool = {
+            "kms:GrantIsForAWSResource" = "true"
+          }
+        }
+      },
     ]
   })
 }
