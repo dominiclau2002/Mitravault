@@ -2543,13 +2543,12 @@ resource "aws_iam_role_policy" "github_actions_lambda_deploy" {
         }
       },
       {
-        Sid    = "KMSLambdaEncryptDecrypt"
+        Sid    = "KMSLambdaEncrypt"
         Effect = "Allow"
         Action = [
           "kms:GenerateDataKey",
           "kms:GenerateDataKeyWithoutPlaintext",
           "kms:Encrypt",
-          "kms:Decrypt",
         ]
         Resource = aws_kms_key.lambda.arn
       },
