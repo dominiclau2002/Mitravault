@@ -462,6 +462,55 @@ const resolveRemoteCandidates = async ({ searchTerm, explicitClientId, viewer })
 };
 
 const isPrivilegedViewer = (viewer) => viewer?.role === ROLES.ROOT || viewer?.role === ROLES.ADMIN;
+const sortClientIds = (ids = []) =>
+  [...new Set((ids || []).map((id) => toLookupId(id)).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+
+const buildGlobalViewQueryParams = ({
+  clientIds = [],
+  clientIdMode = 'csv',
+  type,
+  dateFrom,
+  dateTo,
+  minAmount,
+  maxAmount,
+  limit,
+} = {}) => {
+  const params = new URLSearchParams();
+  const normalizedClientIds = (clientIds || []).map((id) => toLookupId(id)).filter(Boolean);
+
+  if (normalizedClientIds.length) {
+    if (clientIdMode === 'multi') {
+      normalizedClientIds.forEach((id) => params.append('clientId', id));
+    } else {
+      params.set('clientId', normalizedClientIds.join(','));
+    }
+  }
+
+  const normalizedType = normalizeType(type);
+  if (normalizedType && normalizedType !== 'ALL') {
+    params.set('type', normalizedType);
+  }
+
+  const normalizedDateFrom = toDateOnly(dateFrom);
+  const normalizedDateTo = toDateOnly(dateTo);
+  if (normalizedDateFrom) {
+    params.set('dateFrom', normalizedDateFrom);
+  }
+  if (normalizedDateTo) {
+    params.set('dateTo', normalizedDateTo);
+  }
+
+  if (minAmount !== '' && minAmount !== undefined) {
+    params.set('minAmount', String(minAmount));
+  }
+  if (maxAmount !== '' && maxAmount !== undefined) {
+    params.set('maxAmount', String(maxAmount));
+  }
+
+  params.set('limit', String(limit));
+  return params;
+};
 
 const canViewAccount = (accountId, viewer) => {
   const account = mockState.accounts.find((entry) => entry.id === accountId);
@@ -954,57 +1003,104 @@ export const getTransactionGlobalView = async ({
     viewer,
   });
 
-  const uniqueClientIds = Array.from(new Set(candidateClientIds.filter(Boolean)));
+  const uniqueClientIds = sortClientIds(candidateClientIds);
   if (!uniqueClientIds.length) {
     return normalizeGlobalViewResponse({});
   }
 
-  const params = new URLSearchParams();
-  // Single comma-separated clientId: ALB/Lambda queryStringParameters only keeps one value per key,
-  // so repeated ?clientId=a&clientId=b would collapse to one ID on hosted and return no/wrong flows.
-  params.set('clientId', uniqueClientIds.map((id) => toLookupId(id)).filter(Boolean).join(','));
+  // Primary mode: comma-separated client IDs for ALB/Lambda environments that flatten duplicate keys.
+  const csvParams = buildGlobalViewQueryParams({
+    clientIds: uniqueClientIds,
+    clientIdMode: 'csv',
+    type,
+    dateFrom,
+    dateTo,
+    minAmount,
+    maxAmount,
+    limit: normalizedLimit,
+  });
 
-  const normalizedType = normalizeType(type);
-  if (normalizedType && normalizedType !== 'ALL') {
-    params.set('type', normalizedType);
+  let normalizedResponse = normalizeGlobalViewResponse(
+    await apiRequest(`/api/v1/transactions/global-view?${csvParams.toString()}`)
+  );
+
+  if (!normalizedResponse.items.length && uniqueClientIds.length > 1) {
+    // Compatibility retry for deployments that only support repeated query keys.
+    const multiParams = buildGlobalViewQueryParams({
+      clientIds: uniqueClientIds,
+      clientIdMode: 'multi',
+      type,
+      dateFrom,
+      dateTo,
+      minAmount,
+      maxAmount,
+      limit: normalizedLimit,
+    });
+
+    try {
+      const retried = normalizeGlobalViewResponse(
+        await apiRequest(`/api/v1/transactions/global-view?${multiParams.toString()}`)
+      );
+      if (retried.items.length) {
+        normalizedResponse = retried;
+      }
+    } catch (error) {
+      if (!isIgnorableLookupError(error)) {
+        throw error;
+      }
+    }
   }
 
-  const normalizedDateFrom = toDateOnly(dateFrom);
-  const normalizedDateTo = toDateOnly(dateTo);
+  if (!normalizedResponse.items.length && viewer?.role === ROLES.AGENT) {
+    // Last-resort resilience: derive globe flows from the authenticated agent feed.
+    try {
+      const agentRecords = await fetchTransactionsForAuthenticatedAgent();
+      const normalizedAgentTransactions = dedupeTransactions(
+        agentRecords.map((entry) => normalizeTransaction(entry))
+      );
+      const fallbackFiltered = applyCommonFilters({
+        transactions: normalizedAgentTransactions,
+        clientLookup: new Map(),
+        clientId,
+        search: searchTerm,
+        type,
+        status: 'all',
+        riskLevel: 'all',
+        dateFrom,
+        dateTo,
+        minAmount,
+        maxAmount,
+      });
+      const fallbackItems = sortTransactions(fallbackFiltered, 'date', 'desc')
+        .slice(0, normalizedLimit)
+        .map((entry) => normalizeMapFlow(entry, normalizedResponse.bank || DEFAULT_BANK_ORIGIN));
 
-  if (normalizedDateFrom) {
-    params.set('dateFrom', normalizedDateFrom);
+      if (fallbackItems.length) {
+        normalizedResponse = {
+          ...normalizedResponse,
+          items: fallbackItems,
+          total: fallbackItems.length,
+          summary: buildGlobalSummary(fallbackItems),
+        };
+      }
+    } catch (error) {
+      if (!isIgnorableLookupError(error)) {
+        throw error;
+      }
+    }
   }
 
-  if (normalizedDateTo) {
-    params.set('dateTo', normalizedDateTo);
-  }
-
-  if (minAmount !== '' && minAmount !== undefined) {
-    params.set('minAmount', String(minAmount));
-  }
-
-  if (maxAmount !== '' && maxAmount !== undefined) {
-    params.set('maxAmount', String(maxAmount));
-  }
-
-  params.set('limit', String(normalizedLimit));
-
-  const response = await apiRequest(`/api/v1/transactions/global-view?${params.toString()}`);
-  const normalizedResponse = normalizeGlobalViewResponse(response);
   const normalizedStatus = normalizeStatus(status);
   if (!normalizedStatus || normalizedStatus === 'ALL') {
     return { ...normalizedResponse, candidateClientIds: uniqueClientIds };
   }
 
   const items = normalizedResponse.items.filter((entry) => normalizeStatus(entry?.status) === normalizedStatus);
-  const filteredCandidateIds = [
-    ...new Set(items.map((entry) => toLookupId(entry?.clientId)).filter(Boolean)),
-  ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  const filteredCandidateIds = sortClientIds(items.map((entry) => entry?.clientId));
 
   return {
     ...normalizedResponse,
-    candidateClientIds: filteredCandidateIds,
+    candidateClientIds: filteredCandidateIds.length ? filteredCandidateIds : uniqueClientIds,
     items,
     total: items.length,
     summary: buildGlobalSummary(items),
