@@ -43,7 +43,6 @@ function Sidebar({ user, role, open, onNavigate, onLogout }) {
   const displayName = useMemo(() => deriveDisplayName(user), [user]);
   const initials = useMemo(() => deriveInitials(displayName), [displayName]);
   const profilePath = isAdminRole ? '/admin/profile' : '/profile';
-  const settingsPath = isAdminRole ? '/admin/settings' : null;
   const helpPath = '/help';
 
   useEffect(() => {
@@ -109,18 +108,6 @@ function Sidebar({ user, role, open, onNavigate, onLogout }) {
           <div ref={accountMenuRef} className="relative mt-4 border-t border-crm-border pt-4 px-1 pb-2">
             {accountMenuOpen ? (
               <div className="absolute bottom-full left-1 right-1 z-30 mb-2 rounded-xl border border-crm-border/80 bg-crm-bg/95 p-2 shadow-[0_18px_45px_rgba(2,8,23,0.45)] backdrop-blur-sm">
-                {settingsPath ? (
-                  <Link
-                    to={settingsPath}
-                    onClick={() => {
-                      setAccountMenuOpen(false);
-                      onNavigate?.();
-                    }}
-                    className="block rounded-md px-3 py-2 text-sm text-crm-text transition-colors hover:bg-crm-surface hover:text-crm-primary"
-                  >
-                    Settings
-                  </Link>
-                ) : null}
                 <Link
                   to={profilePath}
                   onClick={() => {
