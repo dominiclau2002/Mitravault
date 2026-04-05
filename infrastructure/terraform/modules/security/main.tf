@@ -2528,11 +2528,11 @@ resource "aws_iam_role_policy" "github_actions_lambda_deploy" {
         ]
       },
       {
-        Sid    = "KMSLambdaDeployGrant"
+        Sid    = "KMSLambdaGrantManagement"
         Effect = "Allow"
         Action = [
           "kms:CreateGrant",
-          "kms:GenerateDataKey",
+          "kms:RetireGrant",
           "kms:DescribeKey",
         ]
         Resource = aws_kms_key.lambda.arn
@@ -2541,6 +2541,17 @@ resource "aws_iam_role_policy" "github_actions_lambda_deploy" {
             "kms:GrantIsForAWSResource" = "true"
           }
         }
+      },
+      {
+        Sid    = "KMSLambdaEncryptDecrypt"
+        Effect = "Allow"
+        Action = [
+          "kms:GenerateDataKey",
+          "kms:GenerateDataKeyWithoutPlaintext",
+          "kms:Encrypt",
+          "kms:Decrypt",
+        ]
+        Resource = aws_kms_key.lambda.arn
       },
     ]
   })
