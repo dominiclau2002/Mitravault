@@ -30,6 +30,8 @@ public class HttpSecurityConfig {
         http
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
+                // Explicitly enforce X-Content-Type-Options: nosniff for API hardening.
+                .headers(headers -> headers.contentTypeOptions(Customizer.withDefaults()))
                 .authorizeHttpRequests(auth -> {
                     auth.requestMatchers("/actuator/health/**", "/actuator/info").permitAll();
                     if (docsPublic) {
