@@ -87,11 +87,6 @@ output "sqs_queue_reassignment_arn" {
 # Lambda Function ARNs
 # =============================================================================
 
-output "lambda_verification_arn" {
-  description = "ARN of the Verification Lambda function"
-  value       = aws_lambda_function.verification.arn
-}
-
 output "lambda_logging_arn" {
   description = "ARN of the Logging Lambda function"
   value       = aws_lambda_function.logging.arn
@@ -156,11 +151,6 @@ output "eventbridge_transaction_review_arn" {
 # =============================================================================
 # Phase 10  -  Function Names (needed by monitoring module alarm dimensions)
 # =============================================================================
-
-output "lambda_verification_function_name" {
-  description = "Verification Lambda function name  -  used as CloudWatch alarm FunctionName dimension"
-  value       = aws_lambda_function.verification.function_name
-}
 
 output "lambda_anomaly_detection_function_name" {
   description = "Anomaly Detection Lambda function name  -  used as CloudWatch alarm FunctionName dimension"

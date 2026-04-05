@@ -232,7 +232,6 @@ module "serverless" {
   environment  = var.environment
 
   # IAM roles (from security module  -  all 6 Lambda execution roles)
-  iam_role_lambda_verification_arn       = module.security.iam_role_lambda_verification_arn
   iam_role_lambda_logging_arn            = module.security.iam_role_lambda_logging_arn
   iam_role_lambda_user_arn               = module.security.iam_role_lambda_user_arn
   iam_role_lambda_sftp_fetch_arn         = module.security.iam_role_lambda_sftp_fetch_arn
@@ -249,9 +248,8 @@ module "serverless" {
   dynamodb_table_users_name        = module.data-layer.dynamodb_table_users_name
   dynamodb_table_transactions_name = module.data-layer.dynamodb_table_transactions_name
 
-  # Storage  -  S3 SFTP bucket + Phase 9 Documents bucket
-  s3_sftp_bucket_name      = module.storage.s3_sftp_bucket_name
-  s3_documents_bucket_name = module.storage.s3_documents_bucket_name
+  # Storage  -  S3 SFTP bucket
+  s3_sftp_bucket_name = module.storage.s3_sftp_bucket_name
 
   # Auth  -  Cognito + SES
   cognito_user_pool_id  = module.auth.cognito_user_pool_id
@@ -260,6 +258,8 @@ module "serverless" {
 
   # KMS key for Lambda log group encryption (from security module)
   kms_cloudwatch_arn = module.security.kms_cloudwatch_arn
+  # KMS key for Lambda environment variable encryption at rest (from security module)
+  kms_lambda_arn     = module.security.kms_lambda_arn
 
   # Config (with defaults  -  override in tfvars)
   lambda_log_retention_days     = var.lambda_log_retention_days
@@ -294,6 +294,10 @@ module "serverless" {
   # Outbox Poller Lambda
   iam_role_lambda_outbox_poller_arn      = module.security.iam_role_lambda_outbox_poller_arn
   dynamodb_table_transaction_outbox_name = module.data-layer.dynamodb_table_transaction_outbox_name
+
+  # EventBridge bus resource policy  -  publisher role ARNs (Gap 5B)
+  lambda_sftp_fetch_role_arn = module.security.iam_role_lambda_sftp_fetch_arn
+  lambda_s3_ingest_role_arn  = module.security.iam_role_lambda_s3_ingest_arn
 }
 
 
@@ -382,7 +386,6 @@ module "compute" {
   # Phase 9  -  HTTPS listener + Lambda routing
   domain_name                  = var.domain_name
   acm_cert_alb_arn             = var.domain_name != "" ? aws_acm_certificate_validation.alb[0].certificate_arn : ""
-  lambda_verification_arn      = module.serverless.lambda_verification_arn
   lambda_user_arn              = module.serverless.lambda_user_arn
   lambda_transaction_query_arn = module.serverless.lambda_transaction_query_arn
   lambda_audit_query_arn       = module.serverless.lambda_audit_query_arn
@@ -469,7 +472,6 @@ module "monitoring" {
   sqs_fraud_permanent_errors_name = module.serverless.sqs_fraud_permanent_errors_name
 
   # Lambda alarm dimensions (from serverless module)
-  lambda_verification_name       = module.serverless.lambda_verification_function_name
   lambda_anomaly_detection_name  = module.serverless.lambda_anomaly_detection_function_name
   lambda_logging_name            = module.serverless.lambda_logging_function_name
   lambda_fraud_ai_explainer_name = module.serverless.lambda_fraud_ai_explainer_function_name
@@ -484,7 +486,8 @@ module "monitoring" {
   kms_s3_arn         = module.security.kms_s3_arn
 
   # Developer email subscriptions  -  each address gets an opt-in confirmation email on first apply
-  alarm_emails = var.alarm_emails
+  alarm_emails        = var.alarm_emails
+  cost_anomaly_emails = var.cost_anomaly_emails
 }
 
 module "backup" {

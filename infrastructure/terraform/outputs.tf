@@ -125,11 +125,6 @@ output "iam_role_ecs_task_client_arn" {
   value       = module.security.iam_role_ecs_client_task_arn
 }
 
-output "iam_role_lambda_verification_arn" {
-  description = "ARN of the execution role for Verification Lambda (SES, S3 KYC documents, Cognito attribute update)"
-  value       = module.security.iam_role_lambda_verification_arn
-}
-
 output "iam_role_lambda_logging_arn" {
   description = "ARN of the execution role for Logging Lambda (SQS Logging queue consumer, DynamoDB Logs writer)"
   value       = module.security.iam_role_lambda_logging_arn
@@ -416,11 +411,6 @@ output "sqs_queue_fraud_notification_dlq_arn" {
 
 # --- Lambda Function Outputs ---
 
-output "lambda_verification_arn" {
-  description = "Verification Lambda function ARN"
-  value       = module.serverless.lambda_verification_arn
-}
-
 output "lambda_logging_arn" {
   description = "Logging Lambda function ARN"
   value       = module.serverless.lambda_logging_arn
@@ -458,16 +448,6 @@ output "eventbridge_transaction_review_arn" {
 # =============================================================================
 
 # --- S3 Bucket Outputs ---
-
-output "s3_bucket_documents_name" {
-  description = "Documents S3 bucket name  -  injected into Verification Lambda as S3_BUCKET_DOCUMENTS"
-  value       = module.storage.s3_documents_bucket_name
-}
-
-output "s3_bucket_documents_arn" {
-  description = "Documents S3 bucket ARN"
-  value       = module.storage.s3_documents_bucket_arn
-}
 
 output "s3_bucket_frontend_id" {
   description = "Frontend S3 bucket ID (name)  -  deploy compiled React SPA assets here"

@@ -37,8 +37,7 @@ locals {
   log_group_lambda_email = "/aws/lambda/${var.project_name}-${var.environment}-email"
 
   # S3 bucket names
-  s3_bucket_sftp_name      = "${var.project_name}-${var.environment}-bucket-sftp"
-  s3_bucket_documents_name = "${var.project_name}-${var.environment}-bucket-documents"
+  s3_bucket_sftp_name = "${var.project_name}-${var.environment}-bucket-sftp"
 
   # ECR repository names
   ecr_repo_account_service_name = "${var.project_name}-${var.environment}-account-service"
@@ -56,7 +55,6 @@ locals {
   log_group_ecs_k6      = "/ecs/${var.project_name}-${var.environment}-k6"
 
   # CloudWatch log group names  -  Lambda
-  log_group_lambda_verification = "/aws/lambda/${var.project_name}-${var.environment}-verification"
   log_group_lambda_logging      = "/aws/lambda/${var.project_name}-${var.environment}-logging"
   log_group_lambda_user         = "/aws/lambda/${var.project_name}-${var.environment}-user"
   log_group_lambda_sftp_fetch   = "/aws/lambda/${var.project_name}-${var.environment}-sftp-fetch"
@@ -743,6 +741,7 @@ resource "aws_security_group_rule" "alb_ingress_nat_gw_k6" {
 }
 
 
+
 # =============================================================================
 # VPC Endpoint Security Group Associations
 #
@@ -1012,6 +1011,40 @@ resource "aws_kms_key" "secrets_manager" {
 resource "aws_kms_alias" "secrets_manager" {
   name          = "alias/${var.project_name}-${var.environment}-secretsmanager"
   target_key_id = aws_kms_key.secrets_manager.key_id
+}
+
+# Lambda environment variable KMS key  -  encrypts env vars at rest for all Lambda
+# functions. Lambda execution roles receive kms:Decrypt via their IAM policies;
+# the key policy only needs root account admin access.
+resource "aws_kms_key" "lambda" {
+  description             = "Customer-managed KMS key for Lambda environment variable encryption at rest"
+  enable_key_rotation     = true
+  deletion_window_in_days = 30
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "RootAccountAdmin"
+        Effect = "Allow"
+        Principal = {
+          AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
+        }
+        Action   = "kms:*"
+        Resource = "*"
+      },
+    ]
+  })
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-kms-lambda"
+    Component = "kms-lambda"
+  }
+}
+
+resource "aws_kms_alias" "lambda" {
+  name          = "alias/${var.project_name}-${var.environment}-lambda"
+  target_key_id = aws_kms_key.lambda.key_id
 }
 
 # CloudWatch Logs KMS key  -  encrypts ECS, Lambda, CloudTrail, and VPC Flow Log groups.
@@ -1412,89 +1445,6 @@ resource "aws_iam_role_policy_attachment" "ecs_task_client" {
 }
 
 
-# --- Lambda 1: Verification Lambda ---
-
-resource "aws_iam_role" "lambda_execution_role_verification" {
-  name               = "${var.project_name}-${var.environment}-role-lambda-verification"
-  assume_role_policy = data.aws_iam_policy_document.lambda_assume_role.json
-  description        = "Execution role for Verification Lambda  -  SES email, S3 document storage, Cognito user attribute update"
-}
-
-data "aws_iam_policy_document" "lambda_policy_verification" {
-  statement {
-    sid    = "CloudWatchLogs"
-    effect = "Allow"
-    actions = [
-      "logs:CreateLogGroup",
-      "logs:CreateLogStream",
-      "logs:PutLogEvents",
-    ]
-    resources = [
-      "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:${local.log_group_lambda_verification}:*",
-    ]
-  }
-
-  statement {
-    sid    = "SESSendVerificationEmail"
-    effect = "Allow"
-    actions = [
-      "ses:SendEmail",
-      "ses:SendRawEmail",
-    ]
-    resources = [
-      var.ses_identity_arn,
-    ]
-  }
-
-  statement {
-    sid    = "S3StoreKYCDocuments"
-    effect = "Allow"
-    actions = [
-      "s3:PutObject",
-      "s3:GetObject",
-    ]
-    resources = [
-      "arn:aws:s3:::${local.s3_bucket_documents_name}/*",
-    ]
-  }
-
-  statement {
-    sid    = "KMSAccessS3"
-    effect = "Allow"
-    actions = [
-      "kms:Decrypt",
-      "kms:GenerateDataKey*",
-      "kms:DescribeKey",
-    ]
-    resources = [
-      aws_kms_key.s3.arn,
-    ]
-  }
-
-  statement {
-    sid    = "CognitoUpdateVerifiedAttributes"
-    effect = "Allow"
-    actions = [
-      "cognito-idp:AdminUpdateUserAttributes",
-      "cognito-idp:AdminGetUser",
-    ]
-    resources = [
-      var.cognito_user_pool_arn,
-    ]
-  }
-}
-
-resource "aws_iam_policy" "lambda_policy_verification" {
-  name        = "${var.project_name}-${var.environment}-policy-lambda-verification"
-  description = "Permissions for Verification Lambda: SES email, S3 KYC document storage, Cognito user attribute update"
-  policy      = data.aws_iam_policy_document.lambda_policy_verification.json
-}
-
-resource "aws_iam_role_policy_attachment" "lambda_verification" {
-  role       = aws_iam_role.lambda_execution_role_verification.name
-  policy_arn = aws_iam_policy.lambda_policy_verification.arn
-}
-
 # --- Lambda 2: Logging Lambda ---
 
 resource "aws_iam_role" "lambda_execution_role_logging" {
@@ -1566,6 +1516,13 @@ data "aws_iam_policy_document" "lambda_policy_logging" {
     resources = [
       aws_kms_key.dynamodb.arn,
     ]
+  }
+
+  statement {
+    sid       = "KMSDecryptLambdaEnvVars"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.lambda.arn]
   }
 }
 
@@ -1660,6 +1617,13 @@ data "aws_iam_policy_document" "lambda_policy_user" {
     resources = [
       aws_kms_key.dynamodb.arn,
     ]
+  }
+
+  statement {
+    sid       = "KMSDecryptLambdaEnvVars"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.lambda.arn]
   }
 }
 
@@ -1783,6 +1747,13 @@ data "aws_iam_policy_document" "lambda_policy_sftp_fetch" {
       "arn:aws:events:${var.aws_region}:${data.aws_caller_identity.current.account_id}:event-bus/default",
     ]
   }
+
+  statement {
+    sid       = "KMSDecryptLambdaEnvVars"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.lambda.arn]
+  }
 }
 
 resource "aws_iam_policy" "lambda_policy_sftp_fetch" {
@@ -1887,6 +1858,13 @@ data "aws_iam_policy_document" "lambda_policy_s3_ingest" {
       "arn:aws:events:${var.aws_region}:${data.aws_caller_identity.current.account_id}:event-bus/default",
     ]
   }
+
+  statement {
+    sid       = "KMSDecryptLambdaEnvVars"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.lambda.arn]
+  }
 }
 
 resource "aws_iam_policy" "lambda_policy_s3_ingest" {
@@ -1968,6 +1946,13 @@ data "aws_iam_policy_document" "lambda_policy_anomaly_detection" {
       aws_kms_key.dynamodb.arn,
     ]
   }
+
+  statement {
+    sid       = "KMSDecryptLambdaEnvVars"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.lambda.arn]
+  }
 }
 
 resource "aws_iam_policy" "lambda_policy_anomaly_detection" {
@@ -2026,6 +2011,13 @@ data "aws_iam_policy_document" "lambda_policy_email" {
     resources = [
       var.ses_identity_arn,
     ]
+  }
+
+  statement {
+    sid       = "KMSDecryptLambdaEnvVars"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.lambda.arn]
   }
 }
 
@@ -2131,6 +2123,13 @@ data "aws_iam_policy_document" "lambda_policy_fraud_ai_explainer" {
       "arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0",
     ]
   }
+
+  statement {
+    sid       = "KMSDecryptLambdaEnvVars"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.lambda.arn]
+  }
 }
 
 resource "aws_iam_policy" "lambda_policy_fraud_ai_explainer" {
@@ -2214,6 +2213,13 @@ data "aws_iam_policy_document" "lambda_policy_transaction_query" {
       aws_kms_key.dynamodb.arn,
     ]
   }
+
+  statement {
+    sid       = "KMSDecryptLambdaEnvVars"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.lambda.arn]
+  }
 }
 
 resource "aws_iam_policy" "lambda_policy_transaction_query" {
@@ -2272,6 +2278,13 @@ data "aws_iam_policy_document" "lambda_policy_audit_query" {
     resources = [
       aws_kms_key.dynamodb.arn,
     ]
+  }
+
+  statement {
+    sid       = "KMSDecryptLambdaEnvVars"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.lambda.arn]
   }
 }
 
@@ -2342,6 +2355,13 @@ data "aws_iam_policy_document" "lambda_policy_outbox_poller" {
       aws_kms_key.dynamodb.arn,
     ]
   }
+
+  statement {
+    sid       = "KMSDecryptLambdaEnvVars"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.lambda.arn]
+  }
 }
 
 resource "aws_iam_policy" "lambda_policy_outbox_poller" {
@@ -2354,6 +2374,8 @@ resource "aws_iam_role_policy_attachment" "lambda_outbox_poller" {
   role       = aws_iam_role.lambda_execution_role_outbox_poller.name
   policy_arn = aws_iam_policy.lambda_policy_outbox_poller.arn
 }
+
+
 
 # --- GitHub Actions Deploy Role ---
 
@@ -2600,5 +2622,25 @@ resource "aws_iam_policy" "ops_sqs_dlq_redrive" {
   name        = "${var.project_name}-${var.environment}-policy-ops-sqs-dlq-redrive"
   description = "Allows operators to redrive fraud_notification DLQ messages via StartMessageMoveTask after root-cause investigation"
   policy      = data.aws_iam_policy_document.ops_sqs_dlq_redrive.json
+}
+
+
+# =============================================================================
+# IAM Access Analyzer  -  External Access Analysis
+#
+# Continuously monitors resource-based policies (S3, IAM, KMS, Lambda, SQS)
+# for unintended external access. Findings appear in the IAM console.
+# Type = ACCOUNT scopes analysis to this AWS account only.
+# External access analysis is free; unused access analysis is NOT enabled.
+# =============================================================================
+
+resource "aws_accessanalyzer_analyzer" "main" {
+  analyzer_name = "${var.project_name}-${var.environment}-access-analyzer"
+  type          = "ACCOUNT"
+
+  tags = {
+    Name      = "${var.project_name}-${var.environment}-access-analyzer"
+    Component = "iam-access-analyzer"
+  }
 }
 

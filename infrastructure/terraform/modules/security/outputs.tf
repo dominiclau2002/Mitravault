@@ -91,6 +91,11 @@ output "kms_cloudwatch_arn" {
   value       = aws_kms_key.cloudwatch.arn
 }
 
+output "kms_lambda_arn" {
+  description = "ARN of the customer-managed KMS key for Lambda environment variable encryption"
+  value       = aws_kms_key.lambda.arn
+}
+
 # =============================================================================
 # IAM Role ARN Outputs
 # =============================================================================
@@ -113,11 +118,6 @@ output "iam_role_ecs_client_execution_arn" {
 output "iam_role_ecs_client_task_arn" {
   description = "ARN of the ECS task role for Client Service"
   value       = aws_iam_role.ecs_task_role_client.arn
-}
-
-output "iam_role_lambda_verification_arn" {
-  description = "ARN of the execution role for Verification Lambda"
-  value       = aws_iam_role.lambda_execution_role_verification.arn
 }
 
 output "iam_role_lambda_logging_arn" {

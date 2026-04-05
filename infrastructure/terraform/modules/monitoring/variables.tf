@@ -121,11 +121,6 @@ variable "sqs_fraud_permanent_errors_name" {
 # Lambda Alarm Dimensions
 # =============================================================================
 
-variable "lambda_verification_name" {
-  description = "Verification Lambda function name  -  CloudWatch alarm FunctionName dimension"
-  type        = string
-}
-
 variable "lambda_anomaly_detection_name" {
   description = "Anomaly Detection Lambda function name  -  CloudWatch alarm FunctionName dimension"
   type        = string
@@ -163,6 +158,12 @@ variable "sqs_logging_dlq_name" {
 
 variable "alarm_emails" {
   description = "List of email addresses to subscribe to the CloudWatch alarm SNS topic. Each address receives an opt-in confirmation email on first apply. Empty list disables email subscriptions."
+  type        = list(string)
+  default     = []
+}
+
+variable "cost_anomaly_emails" {
+  description = "List of email addresses to subscribe to the Cost Anomaly Detection subscription. Each address receives a direct email when a spend anomaly is detected (no SNS opt-in required)."
   type        = list(string)
   default     = []
 }

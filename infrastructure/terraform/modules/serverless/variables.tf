@@ -31,11 +31,6 @@ variable "environment" {
 # IAM Role ARNs (from security module)
 # =============================================================================
 
-variable "iam_role_lambda_verification_arn" {
-  description = "IAM role ARN for Verification Lambda"
-  type        = string
-}
-
 variable "iam_role_lambda_logging_arn" {
   description = "IAM role ARN for Logging Lambda"
   type        = string
@@ -152,6 +147,11 @@ variable "kms_cloudwatch_arn" {
   type        = string
 }
 
+variable "kms_lambda_arn" {
+  description = "ARN of the customer-managed KMS key for Lambda environment variable encryption at rest"
+  type        = string
+}
+
 variable "sftp_schedule_expression" {
   description = "EventBridge schedule expression for SFTP fetch (e.g. rate(5 minutes))"
   type        = string
@@ -226,16 +226,6 @@ variable "s3_processed_prefix" {
 }
 
 # =============================================================================
-# Phase 9  -  Documents S3 Bucket
-# =============================================================================
-
-variable "s3_documents_bucket_name" {
-  description = "Documents S3 bucket name  -  injected into Verification Lambda as S3_BUCKET_DOCUMENTS env var (was empty placeholder in Phase 8)"
-  type        = string
-}
-
-
-# =============================================================================
 # Phase 10  -  DynamoDB Stream ARNs
 # =============================================================================
 
@@ -254,7 +244,6 @@ variable "lambda_reserved_concurrency" {
   description = "Reserved concurrent execution limits per Lambda function. Setting to 0 disables the function entirely  -  never set sftp_fetch to 0."
   type        = map(number)
   default = {
-    verification       = -1
     logging            = -1
     user               = -1
     sftp_fetch         = -1
@@ -293,4 +282,19 @@ variable "outbox_poller_schedule_expression" {
   description = "EventBridge schedule expression for the outbox poller (e.g. rate(1 minute))"
   type        = string
   default     = "rate(1 minute)"
+}
+
+
+# =============================================================================
+# EventBridge Bus Resource Policy  -  Publisher Role ARNs
+# =============================================================================
+
+variable "lambda_sftp_fetch_role_arn" {
+  description = "ARN of the SFTP Fetch Lambda execution role  -  used in EventBridge bus resource policy"
+  type        = string
+}
+
+variable "lambda_s3_ingest_role_arn" {
+  description = "ARN of the S3 Ingest Lambda execution role  -  used in EventBridge bus resource policy"
+  type        = string
 }

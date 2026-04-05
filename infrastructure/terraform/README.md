@@ -4,7 +4,7 @@
 **Provider:** AWS (hashicorp/aws ~> 5.40)
 **State Backend:** S3 + DynamoDB lock table
 
-This directory contains the complete Infrastructure as Code for the Scrooge Global Bank CRM system — a cloud-native, zero-trust, event-driven platform built on AWS. The root module orchestrates ten child modules that provision networking, identity, security, data, compute, serverless, CDN, and observability layers.
+This directory contains the complete Infrastructure as Code for the Scrooge Global Bank CRM system — a cloud-native, zero-trust, event-driven platform built on AWS. The root module orchestrates twelve child modules that provision networking, identity, security, data, compute, serverless, CDN, observability, and backup layers.
 
 ---
 
@@ -20,10 +20,12 @@ This directory contains the complete Infrastructure as Code for the Scrooge Glob
    - [data-layer](#data-layer)
    - [storage](#storage)
    - [serverless](#serverless)
+   - [sftp-ec2](#sftp-ec2)
    - [sftp-pipeline](#sftp-pipeline)
    - [compute](#compute)
    - [cdn](#cdn)
    - [monitoring](#monitoring)
+   - [backup](#backup)
 5. [Cross-Module Dependency Graph](#cross-module-dependency-graph)
 6. [Common Variables](#common-variables)
 7. [Getting Started](#getting-started)
@@ -33,38 +35,53 @@ This directory contains the complete Infrastructure as Code for the Scrooge Glob
 ## Architecture Overview
 
 ```
-Internet
-   │
-   ▼
-Route 53 ──► CloudFront (WAF) ──────────► S3 (Frontend SPA)
-                   │
-                   │ /api/*
-                   ▼
-            ALB (public subnets)
-            [CloudFront-prefix-list ingress only]
-                   │
-         ┌─────────┴─────────┐
-         ▼                   ▼
-  ECS Account Svc     ECS Client Svc
-  (private-app-1/2)   (private-app-1/2)
-    DynamoDB + Redis     RDS + Redis
-         │                   │
-         └─────────┬─────────┘
-                   │ SQS (logging)
-                   ▼
-           Logging Lambda ──► Logs DynamoDB
+Internet Users
+     │
+     ▼
+[Route 53] ── A alias ──► [CloudFront Distribution]
+                                 │
+                    WAF Web ACL (us-east-1):
+                      • AWSManagedRulesCommonRuleSet (OWASP Top 10)
+                      • AWSManagedRulesKnownBadInputsRuleSet
+                      • AWSManagedRulesSQLiRuleSet
+                      • IPRateLimit (2000 req/5 min/IP)
+                                 │
+          ┌──────────────────────┴──────────────────────────┐
+          │ path: /api/*                  path: /* (default) │
+          ▼                                                  ▼
+  [ALB Origin]                                   [S3 Frontend Bucket]
+  api-origin.{domain} → ALB (HTTPS/443)         React SPA via OAC/SigV4
+          │
+          ▼
+  [Application Load Balancer]   ◄── SG: ingress from CloudFront prefix list only
+          │
+          │  Path-based routing:
+          ├──► /api/v1/accounts/*          → Account Service ECS
+          ├──► /api/v1/clients/*/verify    → Verification Lambda
+          ├──► /api/v1/clients/*           → Client Service ECS
+          ├──► /api/v1/admin/*             → Client Service ECS
+          ├──► /api/v1/monitoring/*        → Client Service ECS
+          ├──► /api/v1/transactions/*      → Transaction Query Lambda
+          ├──► /api/v1/fraud/*             → Transaction Query Lambda
+          ├──► /api/v1/logs/*              → Audit Query Lambda
+          ├──► /api/v1/clients/*/activity  → Audit Query Lambda
+          └──► /api/v1/users/*             → User Lambda
 
-EventBridge (schedule)
-   │
-   ▼
-SFTP Fetch Lambda ──► EventBridge (transaction-for-review)
-                              │
-                              ▼
-                    Anomaly Detection Lambda
-                    ├──► Transactions DynamoDB (write result)
-                    └──► SQS Fraud Notification ──► Notification Lambda ──► SES (agent alert)
+EventBridge (schedules)
+   ├──► sftp_fetch Lambda (rate 5 min) ──► SFTP EC2 (52.220.209.77:2222) ──► S3 SFTP Bucket
+   ├──► s3_ingest Lambda (rate 5 min) ──► S3 SFTP Bucket ──► DynamoDB Transactions ──► EventBridge
+   ├──► outbox_poller Lambda (rate 1 min) ──► DynamoDB Outbox ──► SQS Logging
+   └──► anomaly_detection Lambda ◄── EventBridge (transaction-for-review event)
+              │
+              ▼
+        SQS Fraud Notification ──► fraud_ai_explainer Lambda ──► Amazon Bedrock (Claude Haiku)
+              │                                   │
+              │                                   ▼
+              │                        SQS Email Notifications ──► email Lambda ──► SES
+              │
+              └──► DynamoDB Transactions (write result)
 
-Cognito (public endpoint) — JWT issued to browser on login; validated by every ECS request
+Cognito (public endpoint) — JWT issued to browser on login; validated by every ECS/Lambda request
 ```
 
 **Subnet Layout:**
@@ -82,16 +99,18 @@ Cognito (public endpoint) — JWT issued to browser on login; validated by every
 
 | Order | Module | Reason |
 |---|---|---|
-| 1 | `vpc-networking` | No dependencies — foundation |
+| 1 | `vpc-networking` | No dependencies — network foundation |
+| 1a | `sftp-ec2` | Optional (`count = var.enable_sftp_ec2 ? 1 : 0`); needs VPC only |
 | 2 | `auth` | No dependencies — Cognito and SES are public AWS APIs |
 | 3 | `security` | Requires VPC IDs (vpc-networking) and Cognito/SES ARNs (auth) |
 | 4 | `data-layer` | Requires subnet IDs, SG IDs, and KMS ARNs (security) |
 | 5 | `storage` | Requires KMS S3 ARN (security) |
-| 6 | `serverless` | Requires KMS, SG, DynamoDB, S3, Cognito from upstream modules |
-| 7 | `sftp-pipeline` | Requires S3 SFTP bucket (storage) and KMS keys (security) |
-| 8 | `compute` | Requires everything upstream + SQS URL (serverless) |
+| 6 | `serverless` | Requires KMS, DynamoDB, S3, Cognito from upstream modules |
+| 7 | `sftp-pipeline` | Optional (Transfer Family); requires S3 SFTP bucket + KMS |
+| 8 | `compute` | Requires everything upstream + SQS URLs (serverless) |
 | 9 | `cdn` | Requires S3 frontend (storage) + ALB DNS (compute) |
 | 10 | `monitoring` | Terminal consumer — depends on all compute outputs for alarm dimensions |
+| 11 | `backup` | Terminal consumer — depends on data-layer ARNs only |
 
 ---
 
@@ -99,16 +118,18 @@ Cognito (public endpoint) — JWT issued to browser on login; validated by every
 
 | Module | Path | Key AWS Services | Purpose |
 |---|---|---|---|
-| `vpc-networking` | `modules/vpc-networking` | VPC, Subnets, NAT GW, VPC Endpoints | Network foundation and private egress |
+| `vpc-networking` | `modules/vpc-networking` | VPC, Subnets, NAT GW, VPC Endpoints, NACLs | Network foundation and private egress |
 | `auth` | `modules/auth` | Cognito, SES | Identity, RBAC, and transactional email |
 | `security` | `modules/security` | KMS, IAM, Security Groups | Zero-trust perimeter — SGs, keys, roles |
 | `data-layer` | `modules/data-layer` | Aurora PG, DynamoDB, ElastiCache, Secrets Manager | All persistent data stores |
 | `storage` | `modules/storage` | S3 | Multi-tier object storage |
-| `serverless` | `modules/serverless` | Lambda, SQS, EventBridge | Event-driven processing pipeline |
-| `sftp-pipeline` | `modules/sftp-pipeline` | Transfer Family | External SFTP ingest for batch transactions |
+| `serverless` | `modules/serverless` | Lambda (11), SQS (9), EventBridge (4) | Event-driven processing pipeline |
+| `sftp-ec2` | `modules/sftp-ec2` | EC2, EIP, Security Group | SFTP server (mock core banking mainframe) |
+| `sftp-pipeline` | `modules/sftp-pipeline` | Transfer Family | Optional managed SFTP alternative (not active by default) |
 | `compute` | `modules/compute` | ECS Fargate, ALB, ECR, Auto Scaling | Containerized application tier |
 | `cdn` | `modules/cdn` | CloudFront, WAF, Route 53 | Global content delivery and WAF protection |
 | `monitoring` | `modules/monitoring` | CloudTrail, CloudWatch, VPC Flow Logs, SNS | Observability and audit logging |
+| `backup` | `modules/backup` | AWS Backup | Centralised backup policy for RDS + DynamoDB |
 
 ---
 
@@ -116,7 +137,7 @@ Cognito (public endpoint) — JWT issued to browser on login; validated by every
 
 **Files:** `main.tf`, `variables.tf`, `outputs.tf`, `locals.tf`, `provider.tf`
 
-The root module acts as the orchestration layer. Beyond invoking child modules, it owns two resources that cannot live in child modules due to provider or circular-dependency constraints:
+The root module acts as the orchestration layer. Beyond invoking child modules, it owns two resource groups that cannot live in child modules due to provider or circular-dependency constraints:
 
 ### ACM Certificates
 
@@ -131,7 +152,7 @@ Both certificates are created only when `var.domain_name != ""`. Omitting `domai
 
 ### Route 53
 
-`data.aws_route53_zone.main` looks up the hosted zone by `route53_zone_name` (or falls back to `domain_name`). The zone ID is passed to the `cdn` module for alias record creation.
+`data.aws_route53_zone.main` looks up the hosted zone by `route53_zone_name` (or falls back to `domain_name`). The zone ID is passed to the `cdn` module for alias record creation. Three alias records are created: apex (`itsag1t2.com`), `www`, and `api-origin` (points directly to the ALB — used as CloudFront's API origin).
 
 ### Providers
 
@@ -149,7 +170,7 @@ Two AWS provider aliases are configured in `provider.tf`:
 
 **Path:** `modules/vpc-networking/`
 
-Establishes the multi-AZ network foundation. Creates one VPC spanning two availability zones with three subnet tiers (public, private-app, private-db), dual NAT Gateways for AZ-local egress, and four VPC endpoints for private connectivity to AWS services. Intentionally omits VPC endpoints for DynamoDB, SQS, and CloudWatch — these services route via NAT Gateway by architectural decision.
+Establishes the multi-AZ network foundation. Creates one VPC spanning two availability zones with three subnet tiers (public, private-app, private-db), dual NAT Gateways for AZ-local egress, four VPC endpoints for private connectivity to AWS services, and three-tier NACLs for stateless perimeter defence. Intentionally omits VPC endpoints for DynamoDB, SQS, Cognito, CloudWatch, and Bedrock — these services route via NAT Gateway by architectural decision.
 
 #### Resources
 
@@ -176,6 +197,9 @@ Establishes the multi-AZ network foundation. Creates one VPC spanning two availa
 | `aws_vpc_endpoint` | `ecr_dkr` | PrivateLink interface endpoint for ECR image manifest pulls |
 | `aws_vpc_endpoint` | `ecr_api` | PrivateLink interface endpoint for ECR authentication |
 | `aws_vpc_endpoint` | `s3` | Gateway endpoint — injected into private route tables (no ENI, no cost) |
+| `aws_network_acl` | `public` | Stateless NACL: allows 80/443 inbound from internet; app_port to private-app tier |
+| `aws_network_acl` | `private_app` | Stateless NACL: allows app_port from public tier; 5432/6379 to db tier |
+| `aws_network_acl` | `private_db` | Stateless NACL: allows 5432/6379 from app tier; Aurora replication |
 
 #### Inputs
 
@@ -184,7 +208,7 @@ Establishes the multi-AZ network foundation. Creates one VPC spanning two availa
 | `aws_region` | `string` | Yes | AWS region (e.g. `ap-southeast-1`) |
 | `project_name` | `string` | Yes | Resource naming prefix |
 | `environment` | `string` | Yes | `dev` or `prod` |
-| `vpc_cidr` | `string` | Yes | VPC CIDR block (e.g. `10.0.0.0/16`) |
+| `vpc_cidr` | `string` | Yes | VPC CIDR block (`10.0.0.0/16` dev, `10.1.0.0/16` prod) |
 | `availability_zones` | `list(string)` | Yes | Exactly 2 AZs (e.g. `["ap-southeast-1a", "ap-southeast-1b"]`) |
 | `public_subnet_cidrs` | `list(string)` | Yes | 2 public subnet CIDRs |
 | `private_app_subnet_cidrs` | `list(string)` | Yes | 2 private app subnet CIDRs |
@@ -194,12 +218,11 @@ Establishes the multi-AZ network foundation. Creates one VPC spanning two availa
 
 | Name | Description | Consumed By |
 |---|---|---|
-| `vpc_id` | VPC ID | security, compute, monitoring |
+| `vpc_id` | VPC ID | security, compute, monitoring, sftp-ec2 |
 | `vpc_cidr` | VPC CIDR block | security |
-| `public_subnet_1_id` / `public_subnet_2_id` | Public subnet IDs (AZ-1a/1b) | compute (ALB) |
+| `public_subnet_1_id` / `public_subnet_2_id` | Public subnet IDs (AZ-1a/1b) | compute (ALB), sftp-ec2 |
 | `private_app_subnet_1_id` / `private_app_subnet_2_id` | Private app subnet IDs | compute (ECS) |
 | `private_db_subnet_1_id` / `private_db_subnet_2_id` | Private DB subnet IDs | data-layer |
-| `private_route_table_1_id` / `private_route_table_2_id` | Private route table IDs | — |
 | `secretsmanager_endpoint_id` | Secrets Manager VPC endpoint ID | security (SG association) |
 | `ecr_dkr_endpoint_id` | ECR DKR VPC endpoint ID | security (SG association) |
 | `ecr_api_endpoint_id` | ECR API VPC endpoint ID | security (SG association) |
@@ -207,10 +230,10 @@ Establishes the multi-AZ network foundation. Creates one VPC spanning two availa
 
 #### Design Notes
 
-- **Circular dependency avoidance:** Interface VPC endpoints (`secretsmanager`, `ecr_dkr`, `ecr_api`) are created here *without* security group IDs. The **security** module attaches SGs via separate `aws_vpc_endpoint_security_group_association` resources. This prevents a circular reference between vpc-networking and security.
-- **Dual NAT Gateways:** One NAT per AZ ensures private subnet traffic from AZ-1b does not cross AZ boundaries (cost and latency). Each private route table routes via its local NAT.
-- **Deliberate omissions:** DynamoDB, SQS, CloudWatch Logs, and EventBridge do *not* have VPC endpoints. These services route via NAT Gateway. Do not add endpoints for these services without re-evaluating route table and security group configurations.
-- **S3 gateway endpoint:** Gateway endpoints are free and injected directly into route tables. No ENI; no security group required.
+- **Circular dependency avoidance:** Interface VPC endpoints (`secretsmanager`, `ecr_dkr`, `ecr_api`) are created here *without* security group IDs. The **security** module attaches SGs via separate `aws_vpc_endpoint_security_group_association` resources.
+- **Dual NAT Gateways:** One NAT per AZ ensures private subnet traffic from AZ-1b does not cross AZ boundaries (cost and latency).
+- **3-tier NACLs:** Stateless NACL enforcement at each subnet boundary provides defence-in-depth alongside stateful security groups.
+- **Deliberate omissions:** DynamoDB, SQS, Cognito, CloudWatch Logs, Bedrock, and EventBridge do *not* have VPC endpoints. These services route via NAT Gateway. Do not add endpoints for these services without re-evaluating route table and security group configurations.
 
 ---
 
@@ -218,18 +241,20 @@ Establishes the multi-AZ network foundation. Creates one VPC spanning two availa
 
 **Path:** `modules/auth/`
 
-Manages the OAuth 2.0 identity layer with AWS Cognito and SES. Creates a Cognito User Pool with mandatory TOTP MFA, email-based sign-in, two RBAC groups (Admin/Agent), and a verified SES email identity for transactional email. This module has no dependencies on other modules — its outputs feed *into* the security module via the root orchestrator.
+Manages the OAuth 2.0 identity layer with AWS Cognito and SES. Creates a Cognito User Pool with TOTP MFA (prod) / MFA off (dev), email-based sign-in, three RBAC groups (ROOT_ADMIN/ADMIN/AGENT), two app clients (SPA + k6 load test), and a verified SES email identity. This module has no dependencies on other modules.
 
 #### Resources
 
 | Resource Type | Logical Name | Purpose |
 |---|---|---|
-| `aws_cognito_user_pool` | `main` | Identity store — TOTP MFA, SRP password policy, email sign-in |
+| `aws_cognito_user_pool` | `main` | Identity store — TOTP MFA (prod), SRP password policy, email sign-in |
 | `aws_cognito_user_pool_domain` | `main` | Hosted UI domain for OAuth 2.0 Authorization Code flow |
 | `aws_cognito_user_pool_client` | `main` | Public SPA app client — PKCE, no client secret |
-| `aws_cognito_user_group` | `admin` | Admin RBAC group (full system access) |
-| `aws_cognito_user_group` | `agent` | Agent RBAC group (client and transaction management) |
-| `aws_ses_email_identity` | `sender` | Verified sender identity for Verification and Notification Lambdas |
+| `aws_cognito_user_pool_client` | `k6` | Private app client — ALLOW_USER_PASSWORD_AUTH for k6 load testing |
+| `aws_cognito_user_group` | `root_admin` | ROOT_ADMIN RBAC group (full system access) |
+| `aws_cognito_user_group` | `admin` | ADMIN RBAC group |
+| `aws_cognito_user_group` | `agent` | AGENT RBAC group (client and account management) |
+| `aws_ses_email_identity` | `sender` | Verified sender identity for Verification and Email Lambdas |
 
 #### Inputs
 
@@ -238,8 +263,8 @@ Manages the OAuth 2.0 identity layer with AWS Cognito and SES. Creates a Cognito
 | `aws_region` | `string` | Yes | — | AWS region for ARN construction |
 | `project_name` | `string` | Yes | — | Resource naming prefix |
 | `environment` | `string` | Yes | — | `dev` or `prod` |
-| `cognito_domain_prefix` | `string` | No | `null` (uses `project_name-environment`) | Hosted UI domain prefix — must be globally unique across all AWS accounts |
-| `callback_urls` | `list(string)` | Yes | — | OAuth 2.0 callback URLs (e.g. `http://localhost:3000/callback` for dev) |
+| `cognito_domain_prefix` | `string` | No | `null` | Hosted UI domain prefix — globally unique across all AWS accounts |
+| `callback_urls` | `list(string)` | Yes | — | OAuth 2.0 callback URLs |
 | `logout_urls` | `list(string)` | Yes | — | OAuth 2.0 logout redirect URLs |
 | `ses_sender_email` | `string` | Yes | — | Email address to verify as SES sender identity |
 
@@ -248,21 +273,16 @@ Manages the OAuth 2.0 identity layer with AWS Cognito and SES. Creates a Cognito
 | Name | Description | Consumed By |
 |---|---|---|
 | `cognito_user_pool_id` | User pool ID | serverless (Lambda env vars), compute (ECS env vars) |
-| `cognito_user_pool_arn` | Full user pool ARN | security (IAM policy scoping — replaces wildcard `userpool/*`) |
-| `cognito_user_pool_endpoint` | Base URL for JWKS discovery (`.well-known/jwks.json`) | — |
-| `cognito_client_id` | App client ID | cdn (frontend config) |
-| `cognito_domain` | Full hosted UI domain URL | — |
-| `ses_identity_arn` | Constructed SES sender ARN | security (IAM policy for Lambda Verification and Notification) |
+| `cognito_user_pool_arn` | Full user pool ARN | security (IAM policy scoping) |
+| `cognito_client_id` | SPA app client ID | cdn (frontend config) |
+| `ses_identity_arn` | Constructed SES sender ARN | security (IAM policy for Lambda) |
 
 #### Design Notes
 
-- **MFA enforcement:** `mfa_configuration = "ON"` with TOTP only. SMS MFA is not configured — no SNS SMS spend.
-- **PKCE Authorization Code flow:** `generate_secret = false` for the SPA client. Only `ALLOW_REFRESH_TOKEN_AUTH` is enabled on the client (explicit auth flows). Admin operations (User Lambda) use `AdminInitiateAuth` via backend, not the SPA client.
-- **Token lifetimes:** Access/ID tokens: 1 hour. Refresh tokens: 30 days. Consistent with session management requirements.
-- **User enumeration prevention:** `prevent_user_existence_errors = "ENABLED"` — returns the same error for invalid user or wrong password.
-- **SES ARN construction:** `aws_ses_email_identity` does not expose a `.arn` attribute in AWS provider v5.x. The module constructs the ARN locally using `data.aws_caller_identity.current.account_id`.
-- **Manual step after first apply:** The SES email identity requires a one-time manual verification. Check the inbox of `ses_sender_email` and click the verification link. Lambda functions cannot send email until this is complete.
-- **RBAC via JWT claims:** Cognito groups appear as the `cognito:groups` claim in access tokens. ECS services validate this claim on every request to enforce Admin vs Agent access control.
+- **MFA per environment:** `mfa_configuration = "OFF"` in dev for ease of testing; `"ON"` with TOTP only in prod. No SNS SMS spend.
+- **PKCE Authorization Code flow:** `generate_secret = false` for the SPA client. The k6 client uses `ALLOW_USER_PASSWORD_AUTH` for non-interactive load test authentication.
+- **RBAC via JWT claims:** Groups appear as the `cognito:groups` claim in access tokens. ECS services and Lambdas validate this claim on every request.
+- **Manual step after first apply:** The SES email identity requires one-time manual verification. Check the inbox of `ses_sender_email` and click the verification link.
 
 ---
 
@@ -270,7 +290,7 @@ Manages the OAuth 2.0 identity layer with AWS Cognito and SES. Creates a Cognito
 
 **Path:** `modules/security/`
 
-The zero-trust perimeter module. Creates all security groups that define the network policy, six customer-managed KMS keys for encryption at rest, and fourteen IAM roles (execution and task roles for ECS services plus execution roles for all six Lambda functions). This module is the largest in the codebase and is consumed by every downstream module.
+The zero-trust perimeter module. Creates all security groups defining the network policy, six customer-managed KMS keys for encryption at rest, and IAM roles for ECS services and all Lambda functions.
 
 #### Resources
 
@@ -294,60 +314,40 @@ The zero-trust perimeter module. Creates all security groups that define the net
 | Key | Alias | Service Principal | Used For |
 |---|---|---|---|
 | `kms_rds` | `alias/…-kms-rds` | `rds.amazonaws.com` | Aurora cluster + Performance Insights |
-| `kms_dynamodb` | `alias/…-kms-dynamodb` | `dynamodb.amazonaws.com` | All 4 DynamoDB tables |
+| `kms_dynamodb` | `alias/…-kms-dynamodb` | `dynamodb.amazonaws.com` | All 5 DynamoDB tables |
 | `kms_elasticache` | `alias/…-kms-elasticache` | `elasticache.amazonaws.com` | Both Redis clusters |
-| `kms_s3` | `alias/…-kms-s3` | `cloudtrail.amazonaws.com` | SFTP bucket, Documents bucket, CloudTrail logs |
+| `kms_s3` | `alias/…-kms-s3` | `cloudtrail.amazonaws.com` | SFTP bucket, Documents bucket, Frontend bucket |
 | `kms_secrets_manager` | `alias/…-kms-secrets-manager` | `secretsmanager.amazonaws.com` | All Secrets Manager secrets |
 | `kms_cloudwatch` | `alias/…-kms-cloudwatch` | `logs.ap-southeast-1.amazonaws.com`, `sns.amazonaws.com` | CloudWatch Log Groups + SNS topic |
 
 All keys: 30-day deletion window, annual key rotation enabled, root account retains full `kms:*`.
 
-**IAM Roles (14):**
+**IAM Roles (ECS — 4, Lambda — 11+):**
 
 | Role | Trust | Key Permissions |
 |---|---|---|
-| `ecs_execution_role_account` | ecs-tasks | ECR pull (Account repo), CloudWatch log creation, Secrets Manager GetSecretValue (account secrets prefix) |
+| `ecs_execution_role_account` | ecs-tasks | ECR pull (Account repo), CloudWatch log creation, Secrets Manager GetSecretValue (account prefix) |
 | `ecs_task_role_account` | ecs-tasks | DynamoDB CRUD on Accounts + Transactions tables, SQS SendMessage to Logging queue, KMS decrypt |
-| `ecs_execution_role_client` | ecs-tasks | ECR pull (Client repo), CloudWatch log creation, Secrets Manager GetSecretValue (client secrets prefix) |
-| `ecs_task_role_client` | ecs-tasks | SQS SendMessage to Logging queue, DynamoDB Query on Logs table (ClientIndex GSI), KMS decrypt |
-| `lambda_execution_role_verification` | lambda | CloudWatch logs, SES SendEmail, S3 PutObject/GetObject on Documents bucket, Cognito AdminUpdateUserAttributes/AdminGetUser |
-| `lambda_execution_role_logging` | lambda | CloudWatch logs, SQS ReceiveMessage/DeleteMessage on Logging queue, DynamoDB PutItem on Logs table, DynamoDB Streams read on Transactions |
-| `lambda_execution_role_user` | lambda | CloudWatch logs, Cognito Admin CRUD (AdminCreateUser, AdminSetUserPassword, AdminDisableUser, etc.), DynamoDB CRUD on Users table |
-| `lambda_execution_role_sftp_fetch` | lambda | CloudWatch logs, Transfer DescribeServer, Secrets Manager (sftp prefix), S3 ListBucket + object operations on `transactions/*`, DynamoDB BatchWrite to Transactions, KMS |
-| `lambda_execution_role_anomaly_detection` | lambda | CloudWatch logs, DynamoDB GetItem/Query on Transactions (baseline read), DynamoDB PutItem/UpdateItem on Transactions (result write), SQS SendMessage to Fraud queue + DLQ, DynamoDB Streams read on Accounts |
-| `lambda_execution_role_notification` | lambda | CloudWatch logs, SQS ReceiveMessage/DeleteMessage on Fraud queue, SES SendEmail, DynamoDB GetItem/Query on Accounts + Users tables |
-
-#### Inputs
-
-| Name | Type | Required | Description |
-|---|---|---|---|
-| `vpc_id` | `string` | Yes | VPC ID from vpc-networking |
-| `app_port` | `number` | Yes | Port ECS containers listen on |
-| `aws_region` | `string` | Yes | Region for ARN construction |
-| `project_name` | `string` | Yes | Resource naming prefix |
-| `environment` | `string` | Yes | `dev` or `prod` |
-| `secretsmanager_endpoint_id` | `string` | Yes | VPC endpoint ID from vpc-networking (SG association) |
-| `ecr_dkr_endpoint_id` | `string` | Yes | VPC endpoint ID from vpc-networking (SG association) |
-| `ecr_api_endpoint_id` | `string` | Yes | VPC endpoint ID from vpc-networking (SG association) |
-| `cognito_user_pool_arn` | `string` | Yes | Full Cognito user pool ARN from auth module |
-| `ses_identity_arn` | `string` | Yes | Full SES email identity ARN from auth module |
-
-#### Outputs
-
-**Security Group IDs (10):** `sg_alb_id`, `sg_ecs_account_primary_id`, `sg_ecs_account_secondary_id`, `sg_ecs_client_primary_id`, `sg_ecs_client_secondary_id`, `sg_rds_primary_id`, `sg_elasticache_account_id`, `sg_elasticache_client_id`, `sg_secretsmanager_endpoint_id`, `sg_ecr_endpoint_id`
-
-**KMS Key ARNs (6):** `kms_rds_arn`, `kms_dynamodb_arn`, `kms_elasticache_arn`, `kms_s3_arn`, `kms_secrets_manager_arn`, `kms_cloudwatch_arn`
-
-**IAM Role ARNs (10):** `iam_role_ecs_account_execution_arn`, `iam_role_ecs_account_task_arn`, `iam_role_ecs_client_execution_arn`, `iam_role_ecs_client_task_arn`, `iam_role_lambda_verification_arn`, `iam_role_lambda_logging_arn`, `iam_role_lambda_user_arn`, `iam_role_lambda_sftp_fetch_arn`, `iam_role_lambda_anomaly_detection_arn`, `iam_role_lambda_notification_arn`
+| `ecs_execution_role_client` | ecs-tasks | ECR pull (Client repo), CloudWatch log creation, Secrets Manager GetSecretValue (client prefix) |
+| `ecs_task_role_client` | ecs-tasks | SQS SendMessage to Logging, Email, and Reassignment queues, KMS decrypt |
+| `lambda_execution_role_logging` | lambda | CloudWatch logs, SQS ReceiveMessage/DeleteMessage on Logging queue, DynamoDB PutItem on Logs table |
+| `lambda_execution_role_user` | lambda | CloudWatch logs, Cognito Admin CRUD, DynamoDB CRUD on Users table, SQS SendMessage to Reassignment queue |
+| `lambda_execution_role_sftp_fetch` | lambda | CloudWatch logs, Secrets Manager (sftp prefix), S3 operations on `transactions/*`, EventBridge PutEvents |
+| `lambda_execution_role_s3_ingest` | lambda | CloudWatch logs, S3 GetObject/PutObject on SFTP bucket, DynamoDB PutItem on Transactions table, EventBridge PutEvents |
+| `lambda_execution_role_anomaly_detection` | lambda | CloudWatch logs, DynamoDB Query on Transactions, SQS SendMessage to Fraud queue |
+| `lambda_execution_role_fraud_ai_explainer` | lambda | CloudWatch logs, SQS ReceiveMessage on Fraud queue, DynamoDB GetItem (Transactions + Users), Bedrock InvokeModel, SQS SendMessage to Email queue |
+| `lambda_execution_role_email` | lambda | CloudWatch logs, SQS ReceiveMessage on Email queue, SES SendEmail |
+| `lambda_execution_role_transaction_query` | lambda | CloudWatch logs, DynamoDB Query on Transactions (ClientTimeIndex GSI) |
+| `lambda_execution_role_audit_query` | lambda | CloudWatch logs, DynamoDB Query on Logs table (ClientIndex, AgentIndex, AllIndex GSIs) |
+| `lambda_execution_role_outbox_poller` | lambda | CloudWatch logs, DynamoDB Query/Update on Transaction Outbox table, SQS SendMessage to Logging queue |
 
 #### Design Notes
 
-- **CloudFront-only ALB ingress:** ALB accepts traffic exclusively from the CloudFront managed prefix list (`com.amazonaws.global.cloudfront.origin-facing`). This prevents WAF bypass via direct ALB DNS access. A single ingress rule spans ports 80–443 to stay within the 60-entry limit (the CloudFront prefix list contains ~45 CIDRs).
-- **Per-AZ ECS security groups:** Four separate ECS SGs (Account Primary, Account Secondary, Client Primary, Client Secondary) enable AZ-granular policy without cross-AZ traffic leakage.
-- **No egress on stateful services:** RDS, ElastiCache, and VPC endpoint SGs have no egress rules. Return traffic is handled by stateful connection tracking.
-- **Execution vs task roles:** ECS *execution* roles are assumed by the ECS agent (before the container starts) and handle ECR pulls, Secrets Manager injection, and log group creation. ECS *task* roles are assumed by the running container and handle application-level permissions (DynamoDB, SQS).
-- **IAM name-reconstruction pattern:** Security module is position 3 in the dependency order; data-layer is position 4. To avoid circular references, IAM policies reconstruct DynamoDB table names, SQS queue names, and S3 bucket names using locals that mirror the naming conventions of downstream modules.
-- **KMS CloudWatch key covers SNS:** `sns.amazonaws.com` is included as a service principal in the `kms_cloudwatch` key policy so the monitoring module's SNS topic can use the same key without requiring a separate key.
+- **CloudFront-only ALB ingress:** ALB accepts traffic exclusively from the CloudFront managed prefix list (`com.amazonaws.global.cloudfront.origin-facing`). Prevents WAF bypass via direct ALB DNS access.
+- **Per-AZ ECS security groups:** Four separate ECS SGs enable AZ-granular policy without cross-AZ traffic leakage.
+- **No egress on stateful services:** RDS, ElastiCache, and VPC endpoint SGs have no egress rules — return traffic handled by stateful connection tracking.
+- **Execution vs task roles:** ECS *execution* roles are assumed by the ECS agent (before container starts) for ECR pulls, Secrets Manager injection, and log group creation. ECS *task* roles are assumed by the running container for application-level permissions.
+- **IAM name-reconstruction pattern:** Security module is position 3; data-layer is position 4. IAM policies reconstruct DynamoDB table names and SQS queue names using locals that mirror downstream module naming conventions to avoid circular references.
 
 ---
 
@@ -355,7 +355,7 @@ All keys: 30-day deletion window, annual key rotation enabled, root account reta
 
 **Path:** `modules/data-layer/`
 
-Provisions all persistent data stores for the CRM: Aurora PostgreSQL 15 for relational client data, four DynamoDB tables for operational and transactional data, two ElastiCache Redis clusters for caching, and Secrets Manager secrets for all generated credentials.
+Provisions all persistent data stores: Aurora PostgreSQL 15 for relational client data, five DynamoDB tables for operational and transactional data, two ElastiCache Redis clusters for caching, and Secrets Manager secrets for all generated credentials.
 
 #### Resources
 
@@ -369,17 +369,16 @@ Provisions all persistent data stores for the CRM: Aurora PostgreSQL 15 for rela
 | `aws_db_subnet_group.main` | Private DB subnet group across 2 AZs |
 | `aws_rds_cluster_parameter_group.main` | Custom PG15 params — enforces `rds.force_ssl=1` |
 | `aws_iam_role.rds_monitoring` | Enhanced monitoring role for OS-level metrics |
-| `random_password.rds_master` | 32-char password (no special chars) |
-| `aws_secretsmanager_secret.rds_master_password` | KMS-encrypted master password secret |
 
-**DynamoDB Tables (4):**
+**DynamoDB Tables (5):**
 
-| Table | Hash Key | Range Key | GSI | Streams | TTL |
-|---|---|---|---|---|---|
-| `accounts` | `account_id` | — | `ClientIndex` (client_id) | `NEW_AND_OLD_IMAGES` | — |
-| `logs` | `log_id` | `datetime` | `ClientIndex` (client_id) | — | `expires_at` (Unix epoch) |
-| `users` | `user_id` | — | `EmailIndex` (email) | — | — |
-| `transactions` | `transaction_id` | `timestamp` | `ClientTimeIndex` (client_id + timestamp) | `NEW_AND_OLD_IMAGES` | — |
+| Table | Hash Key | Range Key | Notable GSIs | Streams | TTL | Consumer(s) |
+|---|---|---|---|---|---|---|
+| `accounts` | `accountID` | — | clientID, accountType, accountStatus, branchID, agentID (5 GSIs) | `NEW_AND_OLD_IMAGES` | — | Account ECS |
+| `logs` | `log_id` | `datetime` | ClientIndex, AgentIndex, AllIndex | Disabled | `expires_at` | logging Lambda, audit_query Lambda |
+| `users` | `userId` | — | EmailIndex | Disabled | — | user Lambda, Client ECS |
+| `transactions` | `transaction_id` | `timestamp` | ClientTimeIndex (client_id + timestamp) | `NEW_AND_OLD_IMAGES` | — | Account/Client ECS, s3_ingest, anomaly_detection, fraud_ai_explainer, transaction_query |
+| `transaction_outbox` | `outbox_id` | `created_at` | StatusCreatedAtIndex | Disabled | — | outbox_poller Lambda |
 
 All tables: `PAY_PER_REQUEST` billing, PITR enabled, KMS encryption, deletion protection configurable.
 
@@ -390,7 +389,7 @@ All tables: `PAY_PER_REQUEST` billing, PITR enabled, KMS encryption, deletion pr
 | `account` | Account Service cache | `cache.t3.micro` | 64-char AUTH token (Secrets Manager) | None (single-node) |
 | `client` | Client Service cache | `cache.t3.micro` | 64-char AUTH token (Secrets Manager) | None (single-node) |
 
-Both clusters: transit encryption enabled, at-rest encryption with `kms_elasticache`, snapshot retention configurable, and Redis eviction policy set via custom parameter group to `maxmemory-policy=allkeys-lru`.
+Both clusters: transit encryption enabled, at-rest encryption with `kms_elasticache`, Redis eviction policy `allkeys-lru`.
 
 #### Inputs
 
@@ -398,58 +397,39 @@ Both clusters: transit encryption enabled, at-rest encryption with `kms_elastica
 |---|---|---|---|---|
 | `project_name` | `string` | Yes | — | Resource naming prefix |
 | `environment` | `string` | Yes | — | `dev` or `prod` |
-| `availability_zones` | `list(string)` | Yes | — | 2 AZs (index 0 = AZ-1a, index 1 = AZ-1b) |
-| `private_db_subnet_1_id` | `string` | Yes | — | Primary private DB subnet |
-| `private_db_subnet_2_id` | `string` | Yes | — | Standby private DB subnet |
+| `availability_zones` | `list(string)` | Yes | — | 2 AZs (index 0 = AZ-1a) |
+| `private_db_subnet_1_id` / `private_db_subnet_2_id` | `string` | Yes | — | Private DB subnet IDs |
 | `sg_rds_primary_id` | `string` | Yes | — | Security group ID for Aurora |
-| `sg_elasticache_account_id` | `string` | Yes | — | Security group ID for Account Redis |
-| `sg_elasticache_client_id` | `string` | Yes | — | Security group ID for Client Redis |
-| `kms_rds_arn` | `string` | Yes | — | KMS key for RDS encryption |
-| `kms_dynamodb_arn` | `string` | Yes | — | KMS key for DynamoDB encryption |
-| `kms_elasticache_arn` | `string` | Yes | — | KMS key for ElastiCache encryption |
-| `kms_secrets_manager_arn` | `string` | Yes | — | KMS key for Secrets Manager |
-| `create_rds_cluster` | `bool` | No | `true` | Set `false` on free-tier AWS accounts (Aurora requires `WithExpressConfiguration`) |
-| `rds_instance_class` | `string` | Yes | — | Instance class (e.g. `db.t3.medium` for dev, `db.r6g.large` for prod) |
-| `rds_backup_retention_days` | `number` | Yes | — | Backup retention (min 7 dev, 30 prod) |
-| `rds_database_name` | `string` | Yes | — | Initial PostgreSQL database name |
-| `rds_deletion_protection` | `bool` | Yes | — | Deletion protection (set `false` only for `terraform destroy` in dev) |
-| `rds_skip_final_snapshot` | `bool` | Yes | — | Skip final snapshot on destroy |
-| `elasticache_node_type` | `string` | Yes | — | Node type (e.g. `cache.t3.micro`, `cache.r6g.large`) |
-| `elasticache_snapshot_retention_days` | `number` | Yes | — | Redis snapshot retention |
-| `dynamodb_deletion_protection` | `bool` | Yes | — | Enable deletion protection on all 4 tables |
+| `sg_elasticache_account_id` / `sg_elasticache_client_id` | `string` | Yes | — | Security group IDs for Redis |
+| `kms_rds_arn` / `kms_dynamodb_arn` / `kms_elasticache_arn` / `kms_secrets_manager_arn` | `string` | Yes | — | KMS key ARNs |
+| `create_rds_cluster` | `bool` | No | `true` | Set `false` on free-tier AWS accounts |
+| `rds_instance_class` | `string` | Yes | — | `db.t3.medium` (dev), `db.r6g.large` (prod) |
+| `rds_backup_retention_days` | `number` | Yes | — | Min 7 dev, 30 prod |
+| `dynamodb_deletion_protection` | `bool` | Yes | — | Enable deletion protection on all tables |
 
 #### Outputs
 
 | Name | Description | Consumed By |
 |---|---|---|
-| `rds_cluster_endpoint` | Aurora writer endpoint | compute (Client Service env var) |
-| `rds_cluster_reader_endpoint` | Aurora reader endpoint | — |
+| `rds_cluster_endpoint` | Aurora writer endpoint | compute (Client Service `DB_URL`) |
 | `rds_cluster_port` | Aurora port (5432) | compute |
-| `rds_cluster_database_name` | Initial database name | compute |
-| `rds_cluster_identifier` | Cluster identifier | monitoring (CloudWatch alarm dimension) |
-| `rds_cluster_master_username` | Master username | compute |
-| `dynamodb_table_accounts_name` | Accounts table name | serverless, compute |
-| `dynamodb_table_accounts_stream_arn` | Accounts table stream ARN | serverless (event source mapping) |
-| `dynamodb_table_logs_name` | Logs table name | serverless |
-| `dynamodb_table_users_name` | Users table name | serverless |
-| `dynamodb_table_transactions_name` | Transactions table name | serverless, compute |
-| `dynamodb_table_transactions_stream_arn` | Transactions table stream ARN | serverless (event source mapping) |
-| `elasticache_account_primary_endpoint_address` | Account Redis endpoint | compute |
-| `elasticache_account_port` | Account Redis port (6379) | compute |
-| `elasticache_account_cluster_id` | Account Redis replication group ID | monitoring (alarm dimension) |
-| `elasticache_client_primary_endpoint_address` | Client Redis endpoint | compute |
-| `elasticache_client_port` | Client Redis port (6379) | compute |
-| `secret_rds_master_password_arn` | RDS password secret ARN | compute (ECS task secrets injection) |
-| `secret_redis_account_auth_arn` | Account Redis AUTH token ARN | compute (ECS task secrets injection) |
-| `secret_redis_client_auth_arn` | Client Redis AUTH token ARN | compute (ECS task secrets injection) |
+| `rds_cluster_identifier` | Cluster identifier | monitoring, backup |
+| `dynamodb_table_accounts_name` / `arn` | Accounts table | serverless, backup |
+| `dynamodb_table_logs_name` | Logs table | serverless |
+| `dynamodb_table_users_name` | Users table | serverless |
+| `dynamodb_table_transactions_name` / `arn` / `stream_arn` | Transactions table | serverless, compute, backup |
+| `dynamodb_table_transaction_outbox_name` / `arn` | Transaction Outbox table | serverless, backup |
+| `elasticache_account_primary_endpoint_address` / `port` | Account Redis | compute |
+| `elasticache_client_primary_endpoint_address` / `port` | Client Redis | compute |
+| `secret_rds_master_password_arn` | RDS password ARN | compute (ECS secrets injection) |
+| `secret_redis_account_auth_arn` / `secret_redis_client_auth_arn` | Redis AUTH ARNs | compute |
 
 #### Design Notes
 
-- **TLS enforced at DB level:** `rds.force_ssl=1` in the cluster parameter group rejects connections without TLS regardless of application configuration.
-- **No special characters in passwords:** `random_password` resources set `special = false`. This avoids shell escaping issues when credentials are passed as environment variables.
-- **ElastiCache single-node by design:** No automatic failover is configured. Services must handle cache misses gracefully by falling back to DynamoDB/RDS. Adding failover requires `automatic_failover_enabled = true` and `multi_az_enabled = true` plus an additional node.
-- **TTL dual-field pattern on Logs table:** The `datetime` field (ISO 8601 string) is the human-readable range key. The `expires_at` field (Unix epoch integer) is the DynamoDB TTL attribute. The Logging Lambda **must** write both fields on every PutItem. Providing `expires_at` as an ISO string silently fails TTL — items never expire.
-- **`create_rds_cluster` flag:** Free-tier AWS accounts reject Aurora cluster creation without `WithExpressConfiguration`. Set this variable to `false` to skip Aurora and run Account/Client Services against DynamoDB only until the account is upgraded.
+- **5 DynamoDB tables:** The `transaction_outbox` table supports the transactional outbox pattern — the Client ECS service writes email outbox records atomically to Aurora, and the `outbox_poller` Lambda polls this table to publish messages to SQS asynchronously.
+- **TLS enforced at DB level:** `rds.force_ssl=1` in the cluster parameter group rejects connections without TLS.
+- **ElastiCache single-node by design:** No automatic failover. Services handle cache misses gracefully by falling back to DynamoDB/RDS.
+- **TTL dual-field pattern on Logs table:** `datetime` (ISO 8601 string) is the human-readable range key. `expires_at` (Unix epoch integer) is the DynamoDB TTL attribute. The Logging Lambda **must** write both. Providing `expires_at` as an ISO string silently fails TTL — items never expire.
 
 ---
 
@@ -457,44 +437,27 @@ Both clusters: transit encryption enabled, at-rest encryption with `kms_elastica
 
 **Path:** `modules/storage/`
 
-Creates four S3 buckets with distinct retention and access patterns. All buckets block public access. Three use SSE-KMS with the shared S3 customer-managed key. The ALB logs bucket uses SSE-AES256 because the ALB service cannot write to KMS-encrypted buckets.
+Creates S3 buckets with distinct retention and access patterns. All buckets block public access.
 
 #### Resources
 
 | Bucket | Logical Name | Encryption | Versioning | Lifecycle | Notes |
 |---|---|---|---|---|---|
-| SFTP transactions | `sftp` | SSE-KMS | Enabled | Abort incomplete multipart (7d); expire `transactions/` objects (90d) | Transfer Family writes here |
+| SFTP transactions | `sftp` | SSE-KMS | Enabled | Abort incomplete multipart (7d); expire `transactions/` (90d) | SFTP Fetch Lambda writes here |
 | KYC documents | `documents` | SSE-KMS | Enabled | None (indefinite retention) | Verification Lambda uploads here |
 | Frontend SPA | `frontend` | SSE-KMS | Enabled | None | Private; served via CloudFront OAC only |
-| ALB access logs | `alb_logs` | SSE-AES256 | None | Expire logs (90d) | ALB limitation: no KMS |
-
-#### Inputs
-
-| Name | Type | Required | Description |
-|---|---|---|---|
-| `project_name` | `string` | Yes | Resource naming prefix |
-| `environment` | `string` | Yes | `dev` or `prod` |
-| `kms_s3_arn` | `string` | Yes | KMS key ARN for SSE-KMS buckets (from security module) |
+| ALB access logs | `alb_logs` | SSE-AES256 | None | Expire logs (90d) | ALB limitation: no KMS support |
 
 #### Outputs
 
 | Name | Description | Consumed By |
 |---|---|---|
-| `s3_sftp_bucket_name` | SFTP bucket name | serverless, sftp-pipeline |
-| `s3_sftp_bucket_arn` | SFTP bucket ARN | sftp-pipeline (IAM scoping) |
-| `s3_documents_bucket_name` | Documents bucket name | serverless (Verification Lambda env var) |
-| `s3_documents_bucket_arn` | Documents bucket ARN | — |
-| `s3_frontend_bucket_id` | Frontend bucket ID (name) | cdn (OAC association) |
-| `s3_frontend_bucket_arn` | Frontend bucket ARN | cdn (bucket policy scoping) |
+| `s3_sftp_bucket_name` | SFTP bucket name | serverless |
+| `s3_documents_bucket_name` | Documents bucket name | serverless |
+| `s3_frontend_bucket_id` | Frontend bucket ID | cdn (OAC association) |
+| `s3_frontend_bucket_arn` | Frontend bucket ARN | cdn (bucket policy) |
 | `s3_frontend_bucket_domain_name` | Frontend bucket **regional** domain name | cdn (CloudFront origin — must use regional form for OAC) |
-| `alb_logs_bucket_name` | ALB logs bucket name | compute (ALB access logs config) |
-
-#### Design Notes
-
-- **Regional domain name for OAC:** `s3_frontend_bucket_domain_name` outputs `bucket_regional_domain_name` (not `bucket_domain_name`). CloudFront Origin Access Control requires the regional form (`s3.ap-southeast-1.amazonaws.com`); the global form (`s3.amazonaws.com`) causes 403 errors.
-- **ALB logs bucket policy:** Uses `data.aws_elb_service_account.main` to resolve the regional ELB service account ARN dynamically. This avoids hardcoding region-specific account IDs. The bucket policy includes a `SourceAccount` condition to prevent confused-deputy attacks.
-- **SFTP lifecycle scope:** The 90-day expiration rule targets only the `transactions/` prefix. Objects outside this prefix are not expired. The SFTP Fetch Lambda must respect the `transactions/incoming/` key prefix convention or objects will accumulate outside the lifecycle rule scope.
-- **No static website hosting:** The frontend bucket is fully private. CloudFront handles all web delivery. S3 403 AccessDenied responses (returned for private buckets on missing keys) are remapped to `/index.html` in the CDN module.
+| `alb_logs_bucket_name` | ALB logs bucket name | compute |
 
 ---
 
@@ -502,92 +465,107 @@ Creates four S3 buckets with distinct retention and access patterns. All buckets
 
 **Path:** `modules/serverless/`
 
-Implements the event-driven backend. Orchestrates six Lambda functions, three SQS queues, EventBridge rules for scheduling and event routing, and DynamoDB stream event source mappings. All Lambda functions run outside the VPC and reach AWS services via public endpoints.
+Implements the entire event-driven backend. Orchestrates 11 Lambda functions, 9 SQS queues (5 queues + 4 DLQs), 4 EventBridge rules, and DynamoDB stream event source mappings. All Lambda functions run outside the VPC and reach AWS services via public endpoints.
+
+#### Lambda Functions (11)
+
+| # | Function | Runtime | Memory | Timeout | Trigger |
+|---|---|---|---|---|---|
+| 1 | `logging` | Python 3.12 | 128 MB | 5 s | SQS Logging queue |
+| 2 | `user` | Python 3.12 (ECR image) | 128 MB | 10 s | ALB `/api/v1/users/*` |
+| 3 | `sftp_fetch` | Java 17 (fat JAR via S3) | 1024 MB | 300 s | EventBridge `sftp_schedule` (rate 5 min dev / 1 hr prod) |
+| 4 | `s3_ingest` | Java 17 (fat JAR via S3) | 1024 MB | 300 s | EventBridge `s3_ingest_schedule` (rate 5 min) |
+| 5 | `anomaly_detection` | Java 17 (fat JAR via S3) | 512 MB | 60 s | EventBridge rule (`transaction-for-review` event) |
+| 6 | `fraud_ai_explainer` | Python 3.12 | 256 MB | 30 s | SQS Fraud Notification queue (batch_size=1) |
+| 7 | `email` | Python 3.12 (ECR image) | 128 MB | 10 s | SQS Email Notifications queue |
+| 8 | `transaction_query` | Java 17 (fat JAR via S3) | 512 MB | 30 s | ALB `/api/v1/transactions/*`, `/api/v1/fraud/*` |
+| 9 | `audit_query` | Python 3.12 | 256 MB | 10 s | ALB `/api/v1/logs/*`, `/api/v1/clients/*/activity` |
+| 10 | `outbox_poller` | Java 17 (fat JAR via S3) | 512 MB | 60 s | EventBridge `outbox_poller_schedule` (rate 1 min) |
+
+#### SQS Queues (5 queues + 4 DLQs)
+
+| Queue | Producer(s) | Consumer | DLQ | Retention |
+|---|---|---|---|---|
+| `logging` | Account ECS, Client ECS, outbox_poller Lambda | logging Lambda | `logging_dlq` (3 retries) | 4 days |
+| `fraud_notification` | anomaly_detection Lambda | fraud_ai_explainer Lambda | `fraud_notification_dlq` (3 retries) | 14 days |
+| `fraud_permanent_errors` | fraud_ai_explainer Lambda (unrecoverable failures) | Ops manual review | None | 14 days |
+| `email_notifications` | fraud_ai_explainer Lambda, Client ECS | email Lambda | `email_notifications_dlq` (5 retries) | 4 days |
+| `reassignment` | user Lambda, Client ECS | Client ECS | `reassignment_dlq` (5 retries) | 4 days |
+
+#### EventBridge Rules (4)
+
+| Rule | Schedule / Pattern | Target |
+|---|---|---|
+| `sftp_schedule` | `rate(5 minutes)` dev / `rate(1 hour)` prod | sftp_fetch Lambda |
+| `s3_ingest_schedule` | `rate(5 minutes)` | s3_ingest Lambda |
+| `transaction_review` | Event: `source=crm.sftp-fetch`, `detail-type=transaction-for-review` | anomaly_detection Lambda |
+| `outbox_poller_schedule` | `rate(1 minute)` | outbox_poller Lambda |
+
+#### DynamoDB Stream Event Source Mappings
+
+| Stream | Consumer |
+|---|---|
+| `transactions` stream | logging Lambda |
+| *(Fraud queue → fraud_ai_explainer via SQS, not DynamoDB stream)* | — |
+
+#### Design Notes
+
+- **Transaction ingestion pipeline (steps 14–19):** EventBridge triggers `sftp_fetch` every 5 min → extracts CSVs from SFTP EC2 → uploads to S3 SFTP bucket → EventBridge triggers `s3_ingest` → writes to Transactions DynamoDB → publishes `transaction-for-review` event → `anomaly_detection` runs Z-score/velocity/geo-shift checks → flags anomalies to `fraud_notification` SQS → `fraud_ai_explainer` invokes Amazon Bedrock (Claude Haiku 4.5) for AI explanation → publishes to `email_notifications` SQS → `email` Lambda sends fraud alert via SES.
+- **Transactional outbox pattern:** Client ECS writes an email outbox record atomically to Aurora RDS. The `outbox_poller` Lambda (rate 1 min) polls the `transaction_outbox` DynamoDB table and publishes pending messages to the SQS Logging queue, ensuring at-least-once delivery without distributed transactions.
+- **fraud_permanent_errors queue:** When `fraud_ai_explainer` encounters an unrecoverable failure (e.g. Bedrock unavailable after retries), it routes the message to this queue rather than blocking the DLQ with retries. Ops can replay manually.
+- **Shared Java fat JAR:** `sftp_fetch`, `s3_ingest`, `anomaly_detection`, `transaction_query`, and `outbox_poller` share the same compiled fat JAR uploaded to S3. Each function specifies a different handler class. The JAR is deployed via `aws_s3_object` before the Lambda functions are updated.
+- **VPC-free Lambdas:** All 11 functions run outside the VPC. VPC placement is not required and would add cold-start latency.
+- **Email Lambda batch_size=1:** Ensures a single failed SES send does not block alert delivery for other recipients.
+
+---
+
+### sftp-ec2
+
+**Path:** `modules/sftp-ec2/`
+
+Provisions an EC2-based SFTP server acting as the mock core banking mainframe. The SFTP Fetch Lambda connects to this server on port 2222 to retrieve batched transaction CSV files. This module is optional — controlled by `var.enable_sftp_ec2` (count-gated).
 
 #### Resources
 
-**Lambda Functions (6):**
-
-| Function | Runtime | Memory | Timeout | Trigger | Key Environment Variables |
-|---|---|---|---|---|---|
-| `verification` | Python 3.12 | 256 MB | 30s | ALB (path-based) | `COGNITO_USER_POOL_ID`, `SES_SENDER_EMAIL`, `S3_DOCUMENTS_BUCKET` |
-| `logging` | Python 3.12 | 128 MB | 5s | SQS (Logging queue, batch 10) + DynamoDB Transactions stream | `DYNAMODB_TABLE_LOGS` |
-| `user` | Python 3.12 | 128 MB | 10s | ALB (path-based) | `COGNITO_USER_POOL_ID`, `DYNAMODB_TABLE_USERS` |
-| `sftp_fetch` | Java 17 | 1024 MB | 300s | EventBridge (schedule) | `S3_SFTP_BUCKET`, `S3_INCOMING_PREFIX`, `S3_PROCESSED_PREFIX`, `DYNAMODB_TABLE_TRANSACTIONS`, `AWS_REGION` |
-| `anomaly_detection` | Python 3.12 | 256 MB | 30s | EventBridge (transaction-for-review event) + DynamoDB Accounts stream | `DYNAMODB_TABLE_TRANSACTIONS`, `SQS_FRAUD_NOTIFICATION_QUEUE_URL` |
-| `notification` | Python 3.12 | 128 MB | 10s | SQS (Fraud Notification queue, batch 1) | `SES_SENDER_EMAIL`, `DYNAMODB_TABLE_ACCOUNTS`, `DYNAMODB_TABLE_USERS` |
-
-**SQS Queues (3):**
-
-| Queue | Retention | Visibility Timeout | DLQ | Max Receive Count |
-|---|---|---|---|---|
-| `logging` | 4 days | 30s | None | — |
-| `fraud_notification` | 14 days | 60s | `fraud_notification_dlq` | 3 |
-| `fraud_notification_dlq` | 14 days | — | — | — |
-
-**EventBridge Rules (2):**
-
-| Rule | Pattern | Target |
+| Resource Type | Logical Name | Purpose |
 |---|---|---|
-| `sftp_schedule` | Cron/rate schedule (configurable, default `rate(1 hour)`) | SFTP Fetch Lambda |
-| `transaction_review` | `source = "crm.sftp-fetch"`, `detail-type = "transaction-for-review"` | Anomaly Detection Lambda |
+| `data.aws_ami.al2023` | — | Latest Amazon Linux 2023 AMI (dynamic lookup) |
+| `aws_security_group` | `sftp_server` | SSH on port 22 from admin CIDR; SFTP port (2222) open to `0.0.0.0/0` |
+| `aws_instance` | `sftp` | AL2023 EC2 instance; SFTP daemon on port 2222 via `user_data`; IMDSv2 required |
+| `aws_eip` | `sftp` | Static Elastic IP — SFTP Fetch Lambda connects to this address |
+| `aws_eip_association` | `sftp` | Associates EIP with EC2 instance |
 
-**DynamoDB Stream Event Source Mappings (2):**
-
-| Stream | Consumer | On-Failure |
-|---|---|---|
-| `transactions` stream | Logging Lambda | None |
-| `accounts` stream | Anomaly Detection Lambda | Fraud Notification DLQ |
+The `user_data` script installs `policycoreutils-python-utils`, adds port 2222 as a permitted SSH port via SELinux `semanage`, and restarts SSHD. Post-provisioning SFTP chroot configuration (user setup, `/upload` directory, password auth) is done manually.
 
 #### Inputs
 
 | Name | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `aws_region` | `string` | Yes | — | AWS region |
 | `project_name` | `string` | Yes | — | Resource naming prefix |
 | `environment` | `string` | Yes | — | `dev` or `prod` |
-| `iam_role_lambda_*_arn` | `string` | Yes | — | IAM role ARN for each of the 6 Lambda functions (from security module) |
-| `dynamodb_table_accounts_name` | `string` | Yes | — | Accounts table name |
-| `dynamodb_table_logs_name` | `string` | Yes | — | Logs table name |
-| `dynamodb_table_users_name` | `string` | Yes | — | Users table name |
-| `dynamodb_table_transactions_name` | `string` | Yes | — | Transactions table name |
-| `dynamodb_stream_transactions_arn` | `string` | Yes | — | Transactions stream ARN (event source mapping) |
-| `dynamodb_stream_accounts_arn` | `string` | Yes | — | Accounts stream ARN (event source mapping) |
-| `s3_sftp_bucket_name` | `string` | Yes | — | SFTP S3 bucket name |
-| `s3_documents_bucket_name` | `string` | Yes | — | Documents S3 bucket name |
-| `cognito_user_pool_id` | `string` | Yes | — | Cognito user pool ID |
-| `ses_sender_email` | `string` | Yes | — | Verified SES sender email |
-| `kms_cloudwatch_arn` | `string` | Yes | — | KMS key for Lambda CloudWatch log groups |
-| `lambda_log_retention_days` | `number` | No | `365` | CloudWatch log retention in days |
-| `sftp_schedule_expression` | `string` | No | `rate(1 hour)` | EventBridge schedule for SFTP fetch |
-| `lambda_sftp_fetch_jar_path` | `string` | Yes | — | Path to built Java fat JAR (relative to `infrastructure/terraform/`) |
-| `s3_incoming_prefix` | `string` | No | `transactions/incoming/` | S3 prefix for new CSV files |
-| `s3_processed_prefix` | `string` | No | `transactions/processed/` | S3 prefix for processed CSV files |
-| `lambda_reserved_concurrency` | `map(number)` | No | `-1` per function | Reserved concurrency per function (`-1` = unreserved) |
+| `vpc_id` | `string` | Yes | — | VPC ID (for SG association) |
+| `subnet_id` | `string` | Yes | — | Public subnet ID for the EC2 instance |
+| `key_name` | `string` | Yes | — | EC2 key pair name for SSH admin access |
+| `instance_type` | `string` | No | `t3.micro` | EC2 instance type |
+| `sftp_port` | `number` | No | `2222` | SFTP listening port (matches `SftpIngestHandler` default) |
+| `ssh_admin_cidr` | `string` | Yes | — | Admin CIDR for SSH port 22 ingress |
+| `instance_name` | `string` | No | — | Name tag for the EC2 instance |
 
 #### Outputs
 
-| Name | Description | Consumed By |
-|---|---|---|
-| `sqs_queue_logging_url` | Logging queue URL | compute (ECS task env var `SQS_QUEUE_LOGGING_URL`) |
-| `sqs_fraud_notification_queue_name` | Fraud queue name | monitoring (alarm dimension) |
-| `sqs_fraud_notification_dlq_name` | Fraud DLQ name | monitoring (alarm dimension) |
-| `lambda_verification_arn` | Verification Lambda ARN | compute (ALB target group attachment) |
-| `lambda_user_arn` | User Lambda ARN | compute (ALB target group attachment) |
-| `lambda_verification_function_name` | Verification Lambda name | monitoring (alarm dimension) |
-| `lambda_anomaly_detection_function_name` | Anomaly Detection Lambda name | monitoring (alarm dimension) |
-| `lambda_notification_function_name` | Notification Lambda name | monitoring (alarm dimension) |
-| `lambda_logging_function_name` | Logging Lambda name | monitoring (alarm dimension) |
+| Name | Description |
+|---|---|
+| `sftp_ec2_instance_id` | EC2 instance ID |
+| `sftp_ec2_public_ip` | Elastic IP address — used as `SFTP_HOST` in sftp_fetch Lambda env vars |
+| `sftp_ec2_public_dns` | EC2 public DNS name |
 
 #### Design Notes
 
-- **VPC-free Lambdas:** All six functions run outside the VPC. They access DynamoDB, SQS, SES, Cognito, S3, and EventBridge via public AWS endpoints. VPC placement is not required and would add cold-start latency.
-- **Placeholder deployments:** All functions share a generated `placeholder.zip` (a minimal `index.py`) until real code is deployed via CI/CD. `publish = true` creates a numbered version on each deploy, enabling traffic-shifting aliases (canary deployments).
-- **JAR fallback:** The SFTP Fetch Lambda uses `fileexists()` to check for the Java fat JAR at `lambda_sftp_fetch_jar_path`. If the JAR is absent (e.g. first apply before Maven build), the function falls back to the placeholder zip. Build with `mvn clean package -Plambda` and set `lambda_sftp_fetch_jar_path` in `terraform.tfvars`.
-- **Logging queue has no DLQ:** Audit log events are best-effort. A DLQ on the logging queue would cause unbounded message accumulation if the Logging Lambda fails. Failed messages expire after 4 days.
-- **Notification batch size = 1:** The Fraud Notification queue uses `batch_size = 1` so a single failed SES send does not block alert delivery for other agents.
-- **Transactions stream → Logging Lambda:** DynamoDB stream events from the Transactions table are consumed by the Logging Lambda to record every transaction write as an audit log entry in the Logs table.
-- **Accounts stream → Anomaly Detection Lambda:** Account-level DynamoDB stream events trigger the Anomaly Detection Lambda. Permanently failed batches (after retry exhaustion) are routed to the Fraud DLQ via `on_failure` destination for manual investigation.
+- **Port 2222:** The SFTP daemon is configured on a non-standard port to avoid conflict with the standard SSH admin port (22). The Lambda's `SFTP_PORT` environment variable must match.
+- **`lifecycle { ignore_changes = [ami] }`:** Prevents Terraform from replacing the instance when a new Amazon Linux 2023 AMI is released. The instance is only replaced on explicit re-provisioning.
+- **Manual post-provisioning:** SFTP user creation, chroot directory layout (`/upload`, `/upload/processed`), and password configuration are performed manually after first apply. These are not managed by Terraform.
+- **SFTP credentials in Secrets Manager:** The Lambda uses `{project}/{env}/sftp/credentials` in Secrets Manager for SFTP username and password — not injected via task definition.
+- **`enable_sftp_ec2 = false` for prod:** In a real production environment, the SFTP server would be replaced by the actual core banking mainframe. Set `enable_sftp_ec2 = false` to skip this module.
 
 ---
 
@@ -595,51 +573,17 @@ Implements the event-driven backend. Orchestrates six Lambda functions, three SQ
 
 **Path:** `modules/sftp-pipeline/`
 
-Implements the external SFTP ingestion endpoint using AWS Transfer Family. Core banking systems (or test clients) upload CSV transaction files to a managed SFTP server. Transfer Family writes files directly to S3 under `transactions/incoming/`, where the SFTP Fetch Lambda (in the **serverless** module) picks them up for processing.
+Implements an alternative external SFTP ingestion endpoint using AWS Transfer Family (managed SFTP). Core banking systems upload CSV files to a managed SFTP server; Transfer Family writes directly to S3. **This module is not currently instantiated in `main.tf`** — the `sftp-ec2` module provides the active SFTP server. This module is retained for reference and potential future migration to managed Transfer Family.
 
 #### Resources
 
 | Resource Type | Logical Name | Purpose |
 |---|---|---|
-| `aws_cloudwatch_log_group` | `transfer` | Transfer Family structured access and error logs (JSON format) |
-| `aws_iam_role` | `transfer_logging` | Allows Transfer Family to write CloudWatch logs |
-| `aws_iam_role_policy` | `transfer_logging` | Grants `logs:CreateLogStream` and `logs:PutLogEvents` |
-| `aws_iam_role` | `transfer_s3_access` | Allows Transfer Family to write files to S3 on behalf of the SFTP user |
-| `aws_iam_role_policy` | `transfer_s3_access` | Scoped S3 + KMS access (`transactions/*` prefix only) |
 | `aws_transfer_server` | `sftp` | Managed SFTP server (PUBLIC endpoint, SERVICE_MANAGED identity) |
-| `aws_transfer_user` | `bank_upload` | SFTP user with logical home directory (`/<bucket>/transactions/incoming`) |
+| `aws_transfer_user` | `bank_upload` | SFTP user with logical home directory mapped to `/<bucket>/transactions/incoming` |
 | `aws_transfer_ssh_key` | `bank_upload` | SSH public key for the SFTP user |
-
-#### Inputs
-
-| Name | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `project_name` | `string` | Yes | — | Resource naming prefix |
-| `environment` | `string` | Yes | — | `dev` or `prod` |
-| `aws_region` | `string` | Yes | — | AWS region |
-| `s3_sftp_bucket_name` | `string` | Yes | — | SFTP S3 bucket name (from storage module) |
-| `s3_sftp_bucket_arn` | `string` | Yes | — | SFTP S3 bucket ARN (for IAM scoping) |
-| `kms_cloudwatch_arn` | `string` | Yes | — | KMS key for Transfer Family CloudWatch logs |
-| `kms_s3_arn` | `string` | Yes | — | KMS key for S3 SSE-KMS (Transfer Family must decrypt existing and encrypt new objects) |
-| `sftp_transfer_user_name` | `string` | No | `bankupload` | SFTP username for the external system |
-| `sftp_user_ssh_public_key` | `string` | Yes | — | SSH public key (`ssh-rsa AAAA...` format) — **sensitive** |
-| `lambda_log_retention_days` | `number` | No | `365` | CloudWatch log retention in days |
-
-#### Outputs
-
-| Name | Description |
-|---|---|
-| `transfer_server_endpoint` | SFTP endpoint hostname (`s-xxxx.server.transfer.ap-southeast-1.amazonaws.com`) |
-| `transfer_server_id` | Transfer Family server ID |
-| `transfer_user_name` | SFTP username for the external system configuration |
-
-#### Design Notes
-
-- **Home directory scoping:** The SFTP user's logical home directory is mapped to `/<bucket>/transactions/incoming`. Users cannot navigate outside this prefix; they cannot list the bucket root or access other directories.
-- **S3 IAM scoping:** The Transfer Family S3 access role grants `s3:ListBucket` on the bucket root (required for Transfer Family directory navigation) and `PutObject/GetObject/DeleteObject` scoped to the `transactions/*` prefix only.
-- **SSH public key authentication:** Password authentication is not enabled. The SSH public key is marked `sensitive = true` in Terraform. Set `sftp_user_ssh_public_key` in `terraform.tfvars` (not in version control).
-- **SERVICE_MANAGED identity:** Transfer Family manages user identity natively. A custom Lambda authenticator is not required for this use case.
-- **Terminal module:** Nothing depends on sftp-pipeline outputs. The SFTP Fetch Lambda in the **serverless** module references the S3 bucket name directly (passed from root via `module.storage.s3_sftp_bucket_name`), not from a sftp-pipeline output.
+| `aws_iam_role` | `transfer_logging` | Allows Transfer Family to write CloudWatch logs |
+| `aws_iam_role` | `transfer_s3_access` | Allows Transfer Family to write files to S3 (scoped to `transactions/*` prefix) |
 
 ---
 
@@ -647,125 +591,77 @@ Implements the external SFTP ingestion endpoint using AWS Transfer Family. Core 
 
 **Path:** `modules/compute/`
 
-Provisions the containerized application tier: ECR repositories, a shared ECS Fargate cluster, four ECS services (Account and Client across two AZs), an internet-facing ALB with path-based routing, and CPU-targeted auto-scaling on all four services. Also attaches Verification and User Lambda functions as ALB targets for specialized API endpoints.
+Provisions the containerised application tier: three ECR repositories, a shared ECS Fargate cluster, four ECS services (Account and Client across two AZs), one on-demand k6 load test task, an internet-facing ALB with path-based routing to ECS tasks and Lambda functions, and CPU-targeted auto-scaling on all four services.
 
 #### Resources
 
-**ECR Repositories (2):**
+**ECR Repositories (3):**
 
 | Repository | Logical Name | Tags | Scan |
 |---|---|---|---|
 | Account Service | `account_service` | Immutable | Scan on push |
 | Client Service | `client_service` | Immutable | Scan on push |
-
-Both repositories: lifecycle policy retains 10 most recent images; older untagged images are expired automatically.
+| k6 Load Test | `k6` | Immutable | Scan on push |
 
 **ECS:**
 
 | Resource | Logical Name | Purpose |
 |---|---|---|
 | `aws_ecs_cluster` | `main` | Shared cluster with Container Insights enabled |
-| `aws_ecs_cluster_capacity_providers` | `main` | FARGATE only (FARGATE_SPOT excluded for stability) |
 | `aws_ecs_task_definition` | `account` | Account Service — DynamoDB + Redis; no RDS |
-| `aws_ecs_task_definition` | `client` | Client Service — RDS + Redis; no DynamoDB |
-| `aws_ecs_service` | `account_primary` | Account Service in AZ-1a (private_app_subnet_1) |
-| `aws_ecs_service` | `account_secondary` | Account Service in AZ-1b (private_app_subnet_2) |
-| `aws_ecs_service` | `client_primary` | Client Service in AZ-1a (private_app_subnet_1) |
-| `aws_ecs_service` | `client_secondary` | Client Service in AZ-1b (private_app_subnet_2) |
+| `aws_ecs_task_definition` | `client` | Client Service — Aurora RDS + Redis; no DynamoDB |
+| `aws_ecs_task_definition` | `k6` | k6 load test task (on-demand; no ECS service) |
+| `aws_ecs_service` | `account_primary` | Account Service in AZ-1a |
+| `aws_ecs_service` | `account_secondary` | Account Service in AZ-1b |
+| `aws_ecs_service` | `client_primary` | Client Service in AZ-1a |
+| `aws_ecs_service` | `client_secondary` | Client Service in AZ-1b |
 
-**ALB and Routing:**
+**Client Service environment variables (injected at task start):**
 
-| Resource | Purpose |
-|---|---|
-| `aws_lb.main` | Internet-facing ALB in public subnets; S3 access logs enabled |
-| `aws_lb_target_group.account` | IP-based target group for Account ECS tasks |
-| `aws_lb_target_group.client` | IP-based target group for Client ECS tasks |
-| `aws_lb_target_group.verification_lambda` | Lambda target group for Verification function |
-| `aws_lb_target_group.user_lambda` | Lambda target group for User function |
-| `aws_lb_listener.http` | HTTP:80 — 404 default (or HTTPS redirect when `domain_name` set) |
-| `aws_lb_listener.https` | HTTPS:443 — TLS 1.3 preferred (created only when `domain_name` set) |
+| Variable | Source | Purpose |
+|---|---|---|
+| `DB_URL` | Terraform (constructed from RDS endpoint) | Full JDBC URL — `jdbc:postgresql://{endpoint}:5432/crmdb` |
+| `DB_USERNAME` | Terraform | Aurora master username |
+| `DB_PASSWORD` | Secrets Manager | Aurora master password (injected via ECS secrets block) |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_SSL` | Terraform | ElastiCache Client endpoint |
+| `REDIS_PASSWORD` | Secrets Manager | Redis AUTH token |
+| `COGNITO_ISSUER_URI` / `COGNITO_JWKS_URI` | Terraform | JWT validation endpoints |
+| `CORS_ALLOWED_ORIGINS` | Variable | Allowed CORS origins |
+| `LOG_SQS_QUEUE_URL` | Terraform | Logging SQS queue |
+| `EMAIL_SQS_QUEUE_URL` | Terraform | Email notifications SQS queue |
+| `REASSIGNMENT_SQS_QUEUE_URL` | Terraform | Client-agent reassignment SQS queue |
+| `ACCOUNT_SERVICE_URL` | Terraform (ALB DNS) | Inter-service URL for GDPR cascade calls to Account service |
+| `TRANSACTION_SERVICE_URL` | Terraform (ALB DNS) | Inter-service URL for GDPR cascade calls to Transaction service |
+| `AUDIT_SERVICE_URL` | Terraform (ALB DNS) | Inter-service URL for GDPR cascade calls to Audit service |
+| `GDPR_ALERT_EMAIL` | Variable | Email addresses for GDPR alerts |
+| `SPRING_PROFILES_ACTIVE` | Terraform | Set to `prod` |
 
 **ALB Routing Rules (path-based, evaluated in priority order):**
 
 | Priority | Path Pattern | Target | Notes |
 |---|---|---|---|
-| 100 | `/api/accounts/*` | Account Service ECS | High priority — no overlap with client routes |
-| 150 | `/api/clients/*/verify` | Verification Lambda | Must evaluate before `/api/clients/*` |
-| 200 | `/api/clients/*` | Client Service ECS | General client path |
-| 300 | `/api/users/*` | User Lambda | Admin user management |
+| 100 | `/api/v1/accounts`, `/api/v1/accounts/*` | Account Service ECS | |
+| 150 | `/api/v1/clients/*/verify` | Verification Lambda | Must evaluate before client wildcard |
+| 200 | `/api/v1/clients`, `/api/v1/clients/*` | Client Service ECS | |
+| 210 | `/api/v1/admin`, `/api/v1/admin/*` | Client Service ECS | Admin operations |
+| 220 | `/api/v1/monitoring`, `/api/v1/monitoring/*` | Client Service ECS | Health/monitoring endpoints |
+| 250 | `/api/v1/transactions/*`, `/api/v1/fraud/*` | Transaction Query Lambda | Read-only transaction + fraud queries |
+| 260 | `/api/v1/logs`, `/api/v1/logs/*` | Audit Query Lambda | Audit log queries |
+| 265 | `/api/v1/clients/*/activity` | Audit Query Lambda | Per-client activity feed |
+| 300 | `/api/v1/users`, `/api/v1/users/*` | User Lambda | Admin user management |
 
 **Auto-Scaling (4 services):**
 
-All four ECS services have `aws_appautoscaling_target` + `aws_appautoscaling_policy` (target-tracking, 60% CPU, scale-out cooldown 60s, scale-in cooldown 300s).
-
-#### Inputs
-
-| Name | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `aws_region` | `string` | Yes | — | AWS region |
-| `project_name` | `string` | Yes | — | Resource naming prefix |
-| `environment` | `string` | Yes | — | `dev` or `prod` |
-| `app_port` | `number` | Yes | — | Port ECS containers listen on |
-| `vpc_id` | `string` | Yes | — | VPC ID |
-| `public_subnet_1_id` / `public_subnet_2_id` | `string` | Yes | — | Public subnet IDs for ALB |
-| `private_app_subnet_1_id` / `private_app_subnet_2_id` | `string` | Yes | — | Private app subnet IDs for ECS tasks |
-| `sg_alb_id` | `string` | Yes | — | ALB security group |
-| `sg_ecs_account_primary_id` / `sg_ecs_account_secondary_id` | `string` | Yes | — | Account ECS SGs per AZ |
-| `sg_ecs_client_primary_id` / `sg_ecs_client_secondary_id` | `string` | Yes | — | Client ECS SGs per AZ |
-| `iam_role_ecs_account_execution_arn` / `iam_role_ecs_account_task_arn` | `string` | Yes | — | Account Service IAM roles |
-| `iam_role_ecs_client_execution_arn` / `iam_role_ecs_client_task_arn` | `string` | Yes | — | Client Service IAM roles |
-| `rds_cluster_endpoint` | `string` | Yes | — | Aurora writer endpoint (Client Service) |
-| `rds_cluster_port` | `number` | Yes | — | Aurora port |
-| `rds_database_name` | `string` | Yes | — | Database name |
-| `rds_master_username` | `string` | Yes | — | Aurora master username |
-| `dynamodb_table_accounts_name` | `string` | Yes | — | Accounts table name (Account Service) |
-| `dynamodb_table_transactions_name` | `string` | Yes | — | Transactions table name (Account Service) |
-| `elasticache_account_endpoint` / `elasticache_account_port` | `string/number` | Yes | — | Account Redis endpoint and port |
-| `elasticache_client_endpoint` / `elasticache_client_port` | `string/number` | Yes | — | Client Redis endpoint and port |
-| `secret_rds_master_password_arn` | `string` | Yes | — | RDS password ARN (Secrets Manager injection) |
-| `secret_redis_account_auth_arn` | `string` | Yes | — | Account Redis AUTH token ARN |
-| `secret_redis_client_auth_arn` | `string` | Yes | — | Client Redis AUTH token ARN |
-| `cognito_user_pool_id` | `string` | Yes | — | Cognito pool ID for JWKS URL construction |
-| `kms_s3_arn` | `string` | Yes | — | KMS key for ECR repository encryption |
-| `kms_cloudwatch_arn` | `string` | Yes | — | KMS key for ECS CloudWatch log groups |
-| `ecs_task_cpu` | `number` | No | `256` | CPU units (256 = 0.25 vCPU) |
-| `ecs_task_memory` | `number` | No | `512` | Memory in MiB |
-| `container_image_account` | `string` | No | `public.ecr.aws/docker/library/httpd:2.4` | Account Service image URI |
-| `container_image_client` | `string` | No | `public.ecr.aws/docker/library/httpd:2.4` | Client Service image URI |
-| `health_check_path` | `string` | No | `/health` | ALB health check path |
-| `ecs_log_retention_days` | `number` | No | `365` | CloudWatch log retention |
-| `alb_deletion_protection` | `bool` | No | `false` | ALB deletion protection (`true` for prod) |
-| `sqs_queue_logging_url` | `string` | Yes | — | Logging queue URL (from serverless module) |
-| `domain_name` | `string` | No | `""` | Custom domain — enables HTTPS listener and redirect |
-| `acm_cert_alb_arn` | `string` | No | `""` | ACM certificate ARN for HTTPS listener |
-| `lambda_verification_arn` | `string` | Yes | — | Verification Lambda ARN |
-| `lambda_user_arn` | `string` | Yes | — | User Lambda ARN |
-| `alb_logs_bucket_name` | `string` | Yes | — | S3 bucket for ALB access logs |
-| `ecs_min_capacity` | `number` | No | `1` | Minimum tasks per service (auto-scaling) |
-| `ecs_max_capacity` | `number` | No | `3` | Maximum tasks per service (auto-scaling) |
-
-#### Outputs
-
-| Name | Description | Consumed By |
-|---|---|---|
-| `ecs_cluster_name` | ECS cluster name | monitoring (alarm dimension) |
-| `alb_dns_name` | ALB DNS name | cdn (CloudFront API origin) |
-| `alb_zone_id` | ALB hosted zone ID | cdn (Route 53 alias records) |
-| `alb_arn_suffix` | ALB ARN suffix | monitoring (CloudWatch alarm dimension) |
-| `alb_arn` | Full ALB ARN | — |
-| `ecr_repo_account_service_url` | Account ECR repo URL | CI/CD (docker push) |
-| `ecr_repo_client_service_url` | Client ECR repo URL | CI/CD (docker push) |
-| `ecs_account_primary_service_name` | Account primary ECS service name | monitoring |
-| `ecs_client_primary_service_name` | Client primary ECS service name | monitoring |
+All four ECS services: target-tracking CPU 60%, scale-out cooldown 60s, scale-in cooldown 300s. Min 1 / Max 6 per service (dev), Min 2 / Max 6 (prod).
 
 #### Design Notes
 
-- **Multi-AZ ECS pattern:** Both primary and secondary services for each application register into the same ALB target group. The ALB distributes traffic across all healthy tasks regardless of AZ. `force_new_deployment = true` ensures task replacement when task definitions change.
-- **Service data separation:** Account Service task definitions include DynamoDB and Redis environment variables only — no RDS references. Client Service includes RDS and Redis only — no DynamoDB references. Cross-service data access is not permitted at the task definition level.
-- **Secrets injection via ECS:** Sensitive values (RDS password, Redis AUTH tokens) are injected via the ECS `secrets` block using Secrets Manager ARNs. The ECS execution role fetches and injects values at task start. Containers never see plaintext credentials via environment variables.
-- **SQS injection:** `SQS_QUEUE_LOGGING_URL` is passed as an environment variable to both task definitions, sourced from the serverless module output. Every authenticated request triggers an async log publish to this queue.
-- **FARGATE_SPOT excluded:** Spot interruptions are incompatible with the zero-downtime SLA. All tasks run on on-demand FARGATE capacity only.
-- **Placeholder images:** Default `container_image_*` values point to a public Apache HTTPD image for bootstrapping. Override with ECR image URIs in `terraform.tfvars` once images are built and pushed.
+- **No `ignore_changes` on client task definition:** The `aws_ecs_task_definition.client` resource does NOT have `lifecycle { ignore_changes = [container_definitions] }`. Terraform creates a new task definition revision whenever env vars change. Running ECS services are protected from automatic redeployment by `ignore_changes = [task_definition]` on the `aws_ecs_service` resources — CI/CD controls which revision the services actually run.
+- **GDPR inter-service URLs via ALB DNS:** `ACCOUNT_SERVICE_URL`, `TRANSACTION_SERVICE_URL`, and `AUDIT_SERVICE_URL` all point to the ALB DNS name (`local.gdpr_service_base_url`). This ensures URLs are always present even when a custom domain is not configured.
+- **Service data separation:** Account Service task definitions include DynamoDB and Redis only — no RDS. Client Service includes RDS and Redis only — no direct DynamoDB access. Cross-service calls go through the ALB.
+- **Secrets injection via ECS:** Sensitive values (RDS password, Redis AUTH tokens) are injected via the ECS `secrets` block using Secrets Manager ARNs. Containers never receive plaintext credentials as environment variables.
+- **k6 on-demand task:** The k6 task definition is provisioned but no ECS service is attached. Start a k6 run manually with `aws ecs run-task`. The task targets the ALB directly via `api-origin.{domain}` inside the VPC.
+- **FARGATE_SPOT excluded:** Spot interruptions are incompatible with the zero-downtime SLA. All tasks run on on-demand FARGATE capacity.
 
 ---
 
@@ -773,70 +669,42 @@ All four ECS services have `aws_appautoscaling_target` + `aws_appautoscaling_pol
 
 **Path:** `modules/cdn/`
 
-Delivers the React SPA via CloudFront with WAF protection. Manages two origins (private S3 frontend via Origin Access Control, ALB API backend), path-based cache behaviors, SPA error page remapping for client-side routing, optional custom domain with Route 53 alias records, and a WAF Web ACL with four managed and custom rules.
+Delivers the React SPA via CloudFront with WAF protection. Manages two origins (private S3 frontend via OAC, ALB API backend), path-based cache behaviours, a CloudFront Function for SPA client-side routing, optional custom domain with Route 53 alias records, and a WAF Web ACL with four managed and custom rules.
 
 #### Resources
 
 | Resource Type | Logical Name | Purpose |
 |---|---|---|
 | `aws_s3_bucket` | `cloudfront_logs` | CloudFront access log delivery bucket (AES256, 90-day expiration) |
-| `aws_s3_bucket_acl` | `cloudfront_logs` | `log-delivery-write` ACL — grants S3 Log Delivery group write access |
-| `aws_cloudfront_origin_access_control` | `frontend` | OAC for private S3 origin (SigV4 signing, all requests signed) |
+| `aws_cloudfront_function` | `spa_router` | Rewrites dot-free paths to `/index.html`; passes through static assets |
+| `aws_cloudfront_origin_access_control` | `frontend` | OAC for private S3 origin (SigV4 signing) |
 | `aws_wafv2_web_acl` | `cloudfront` | WAF Web ACL (4 rules; created in us-east-1 via provider alias) |
-| `aws_cloudfront_distribution` | `main` | CloudFront distribution — dual origin, path-based behaviors |
+| `aws_cloudfront_distribution` | `main` | CloudFront distribution — dual origin, path-based behaviours |
 | `aws_s3_bucket_policy` | `frontend` | Grants CloudFront OAC `s3:GetObject` on frontend bucket |
-| `aws_route53_record` | `apex` | Alias record for apex domain → CloudFront (conditional) |
-| `aws_route53_record` | `www` | Alias record for www subdomain → CloudFront (conditional) |
+| `aws_route53_record` | `apex`, `www`, `api_origin` | Alias records → CloudFront (apex, www) and ALB (api-origin) |
 
 **WAF Rules (in priority order):**
 
 | Priority | Rule | Type | Action |
 |---|---|---|---|
-| 10 | `AWSManagedRulesCommonRuleSet` | Managed | Block (per-rule actions respected) |
-| 20 | `AWSManagedRulesKnownBadInputsRuleSet` | Managed | Block |
+| 10 | `AWSManagedRulesCommonRuleSet` | Managed | Block (OWASP Top 10) |
+| 20 | `AWSManagedRulesKnownBadInputsRuleSet` | Managed | Block (Log4Shell, SSRF) |
 | 30 | `AWSManagedRulesSQLiRuleSet` | Managed | Block |
 | 40 | IP Rate Limit | Custom rate-based | Block requests > 2000/5min from single IP |
 
-**CloudFront Cache Behaviors:**
+**CloudFront Cache Behaviours:**
 
-| Path Pattern | Origin | Cache Policy | Notes |
+| Path Pattern | Origin | Cache Policy | CF Function |
 |---|---|---|---|
-| `/api/*` | ALB | CachingDisabled + AllViewerExceptHostHeader | No caching; strips Host header to prevent ALB routing issues |
-| `*` (default) | S3 (via OAC) | CachingOptimized | Serve fingerprinted static assets |
-
-#### Inputs
-
-| Name | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `project_name` | `string` | Yes | — | Resource naming prefix |
-| `environment` | `string` | Yes | — | `dev` or `prod` |
-| `aws_region` | `string` | Yes | — | AWS region (for tagging) |
-| `s3_frontend_bucket_id` | `string` | Yes | — | Frontend bucket ID (for OAC association) |
-| `s3_frontend_bucket_arn` | `string` | Yes | — | Frontend bucket ARN (for bucket policy scoping) |
-| `s3_frontend_bucket_domain_name` | `string` | Yes | — | Frontend bucket **regional** domain name (must be `bucket_regional_domain_name`) |
-| `alb_dns_name` | `string` | Yes | — | ALB DNS name for CloudFront API origin |
-| `domain_name` | `string` | No | `""` | Custom domain (e.g. `crm.example.com`) — empty disables aliases and ACM cert |
-| `cloudfront_price_class` | `string` | No | `PriceClass_All` | Edge location coverage (`PriceClass_100`, `PriceClass_200`, `PriceClass_All`) |
-| `acm_cert_cloudfront_arn` | `string` | No | `""` | ACM certificate ARN in us-east-1 (required when `domain_name` set) |
-| `route53_zone_id` | `string` | No | `""` | Route 53 zone ID for alias records (required when `domain_name` set) |
-
-#### Outputs
-
-| Name | Description | Consumed By |
-|---|---|---|
-| `cloudfront_distribution_id` | Distribution ID | CI/CD (cache invalidation on deploy) |
-| `cloudfront_distribution_arn` | Distribution ARN | monitoring |
-| `cloudfront_domain_name` | Default CloudFront domain (e.g. `d1234.cloudfront.net`) | DNS configuration, testing |
-| `waf_web_acl_arn` | WAF Web ACL ARN | monitoring |
+| `/api/*` | ALB | CachingDisabled + AllViewerExceptHostHeader | None |
+| `*` (default) | S3 (via OAC) | CachingOptimized | `spa_router` (React route rewrites) |
 
 #### Design Notes
 
-- **WAF must be in us-east-1:** CloudFront-scoped WAF Web ACLs (`scope = "CLOUDFRONT"`) can only be created in `us-east-1` regardless of the CloudFront distribution's region. The `aws.us_east_1` provider alias is required in both the root module and this module's `providers` block.
-- **OAC vs OAI:** This module uses Origin Access Control (OAC) — the current AWS standard — not the legacy Origin Access Identity (OAI). OAC uses SigV4 request signing. The bucket policy condition key is `AWS:SourceArn` (capital AWS); lowercase `aws:SourceArn` silently fails to match and causes 403 errors from CloudFront.
-- **Host header stripping on ALB origin:** The `/api/*` behavior uses `AllViewerExceptHostHeader` to strip the `Host` header before forwarding to the ALB. Forwarding the `Host` header causes the ALB to reject requests that don't match its configured domain name.
-- **CloudFront log bucket ACL:** The log delivery bucket requires `BucketOwnerPreferred` ownership controls and `log-delivery-write` ACL. CloudFront log delivery uses S3 ACLs (not bucket policies) and does not support KMS encryption.
-- **Conditional resources:** Route 53 alias records (`apex`, `www`) are created only when both `domain_name != ""` and `route53_zone_id != ""`. The HTTPS-only viewer protocol policy on both cache behaviors is applied only when a custom domain is configured.
-- **WAF logging disabled:** WAF logging (`aws_wafv2_web_acl_logging_configuration`) is not configured. The organization SCP denies `logs:CreateLogGroup` in `us-east-1`, which blocks WAF log group creation. The WAF is fully operational; only access log export is disabled.
+- **`spa_router` CloudFront Function:** Rewrites dot-free path requests (React client-side routes) to `/index.html` so the SPA handles routing. Paths containing `.` (static assets) are passed through unchanged.
+- **WAF must be in us-east-1:** CloudFront-scoped WAF Web ACLs can only be created in us-east-1. The `aws.us_east_1` provider alias is required.
+- **OAC vs OAI:** Uses Origin Access Control (OAC) — the current AWS standard. The bucket policy condition key is `AWS:SourceArn` (capital AWS); lowercase silently fails and causes 403 errors.
+- **Host header stripping:** The `/api/*` behaviour uses `AllViewerExceptHostHeader` to strip the `Host` header before forwarding to the ALB, preventing ALB routing rejections.
 
 ---
 
@@ -844,7 +712,7 @@ Delivers the React SPA via CloudFront with WAF protection. Manages two origins (
 
 **Path:** `modules/monitoring/`
 
-Terminal observability module. Creates CloudTrail for API-level audit logging, VPC Flow Logs for network-level visibility, an SNS alarm topic, and fifteen CloudWatch alarms spanning ECS, ALB, RDS, DynamoDB (four tables), ElastiCache, SQS, and Lambda. Depends on the outputs of all other modules for alarm dimensions but nothing depends on monitoring outputs.
+Terminal observability module. Creates CloudTrail for API-level audit logging, VPC Flow Logs for network-level visibility, an SNS alarm topic, and CloudWatch alarms spanning ECS, ALB, RDS, DynamoDB (5 tables), ElastiCache, SQS, and Lambda. Nothing depends on monitoring outputs.
 
 #### Resources
 
@@ -853,9 +721,7 @@ Terminal observability module. Creates CloudTrail for API-level audit logging, V
 | Resource | Purpose |
 |---|---|
 | `aws_s3_bucket.cloudtrail` | Long-term CloudTrail log storage (AES256, 365-day lifecycle) |
-| `aws_s3_bucket_policy.cloudtrail` | Allows CloudTrail to write logs to S3 |
 | `aws_cloudwatch_log_group.cloudtrail` | Operational CloudTrail log group (365-day retention, KMS) |
-| `aws_iam_role.cloudtrail_cw` | Allows CloudTrail to assume role for CloudWatch delivery |
 | `aws_cloudtrail.main` | Multi-region trail; log file validation enabled; S3 + CloudWatch delivery |
 
 **VPC Flow Logs:**
@@ -863,110 +729,110 @@ Terminal observability module. Creates CloudTrail for API-level audit logging, V
 | Resource | Purpose |
 |---|---|
 | `aws_cloudwatch_log_group.vpc_flow_logs` | VPC Flow Log group (365-day retention, KMS) |
-| `aws_iam_role.vpc_flow_logs` | Allows VPC Flow Logs service to write to CloudWatch |
 | `aws_flow_log.vpc` | Captures ALL traffic (ACCEPT + REJECT) to CloudWatch |
 
-**Alarms (15):**
+**Alarms (15+):**
 
-| Alarm | Metric | Threshold | Evaluation |
-|---|---|---|---|
-| `ecs_account_cpu_high` | ECS Account CPU | > 80% | 2 periods of 60s |
-| `ecs_client_cpu_high` | ECS Client CPU | > 80% | 2 periods of 60s |
-| `alb_5xx_errors` | ALB HTTPCode_ELB_5XX_Count | > 10 | 1 period of 60s |
-| `alb_unhealthy_hosts` | ALB UnHealthyHostCount | >= 1 | 2 periods of 60s |
-| `rds_cpu_high` | Aurora CPU | > 80% | 3 periods of 60s |
-| `rds_connections_high` | Aurora DatabaseConnections | > 80 | 2 periods of 60s |
-| `ddb_system_errors` (×4) | DynamoDB SystemErrors per table | >= 1 | 1 period of 60s |
-| `cache_cpu_high` | ElastiCache Account EngineCPU | > 80% | 2 periods of 60s |
-| `sqs_fraud_queue_depth` | Fraud queue ApproximateNumberOfMessagesVisible | > 100 | 1 period of 60s |
-| `sqs_fraud_dlq` | Fraud DLQ NumberOfMessagesReceived | >= 1 | 1 period of 60s |
-| `lambda_verification_errors` | Verification Lambda Errors | >= 1 | 1 period of 60s |
-| `lambda_anomaly_errors` | Anomaly Detection Lambda Errors | >= 1 | 1 period of 60s |
-| `lambda_anomaly_duration` | Anomaly Detection Lambda Duration (p99) | > 25,000 ms | 1 period of 60s |
-| `lambda_notification_errors` | Notification Lambda Errors | >= 1 | 1 period of 60s |
-| `lambda_logging_errors` | Logging Lambda Errors | >= 5 | 1 period of 60s |
+| Category | Alarms |
+|---|---|
+| ECS (2) | Account CPU >80%, Client CPU >80% |
+| ALB (3) | 5XX >10/min, UnhealthyHosts ≥1, p99 response time >2s |
+| RDS (2) | CPU >80%, Connections >80 |
+| DynamoDB (5) | SystemErrors ≥1 per table (one alarm per table via `for_each`) |
+| ElastiCache (1) | Account Redis CPU >80% |
+| SQS (4) | Fraud queue depth >100, Fraud DLQ ≥1, Fraud Permanent Errors ≥1, Logging DLQ ≥1 |
+| Lambda (6) | Errors ≥1: anomaly_detection, fraud_ai_explainer, user, email Lambda; Logging errors ≥5; Anomaly p99 duration >25s |
+
+#### Design Notes
+
+- **Multi-region CloudTrail:** Captures API calls from all regions. Log file validation detects post-delivery tampering.
+- **`treat_missing_data = "notBreaching"`:** Prevents false positive alerts during Lambda cold starts or when no messages are flowing through SQS.
+- **DynamoDB alarms use `for_each`:** Iterates over `dynamodb_table_names` (5 tables). Keys are static strings derived from input variables — always resolvable during `terraform import`.
+- **Lambda duration alarm uses p99:** Catches outlier slow invocations approaching the 30-second timeout. Average duration masks tail latency.
+
+---
+
+### backup
+
+**Path:** `modules/backup/`
+
+Centralised backup module implementing the backup and restore strategy (NFR §2c). Creates an AWS Backup vault, plan, and selection targeting Aurora RDS and all DynamoDB tables. Provides a single pane of glass in the AWS Backup console for all backup jobs, recovery points, and restore history.
+
+#### Resources
+
+| Resource Type | Logical Name | Purpose |
+|---|---|---|
+| `aws_kms_key` | `backup` | Customer-managed KMS key encrypting all recovery points in the vault |
+| `aws_kms_alias` | `backup` | Friendly alias for the backup KMS key |
+| `aws_iam_role` | `backup` | Grants AWS Backup service permissions to snapshot RDS and DynamoDB |
+| `aws_iam_role_policy_attachment` | `backup`, `backup_restore`, `backup_dynamodb` | Attaches AWS-managed policies for backup and restore operations |
+| `aws_backup_vault` | `main` | KMS-encrypted vault storing all recovery points |
+| `aws_backup_plan` | `main` | Daily backup at 02:00 UTC; configurable retention (default 30 days) |
+| `aws_backup_selection` | `main` | Targets: Aurora RDS cluster ARN + all DynamoDB table ARNs |
 
 #### Inputs
 
 | Name | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `aws_region` | `string` | Yes | — | AWS region |
 | `project_name` | `string` | Yes | — | Resource naming prefix |
 | `environment` | `string` | Yes | — | `dev` or `prod` |
-| `vpc_id` | `string` | Yes | — | VPC ID for Flow Logs |
-| `ecs_cluster_name` | `string` | Yes | — | ECS cluster name (alarm dimension) |
-| `ecs_account_service_name` | `string` | Yes | — | Account Service name (alarm dimension) |
-| `ecs_client_service_name` | `string` | Yes | — | Client Service name (alarm dimension) |
-| `alb_arn_suffix` | `string` | Yes | — | ALB ARN suffix — use `arn_suffix` output, not full ARN |
-| `rds_cluster_identifier` | `string` | Yes | — | Aurora cluster identifier (alarm dimension) |
-| `dynamodb_table_names` | `list(string)` | Yes | — | All 4 table names for SystemErrors alarms (`for_each`) |
-| `elasticache_account_cluster_id` | `string` | Yes | — | Account Redis replication group ID (alarm dimension) |
-| `sqs_fraud_queue_name` | `string` | Yes | — | Fraud Notification queue name |
-| `sqs_fraud_dlq_name` | `string` | Yes | — | Fraud DLQ name |
-| `lambda_verification_name` | `string` | Yes | — | Verification Lambda function name |
-| `lambda_anomaly_detection_name` | `string` | Yes | — | Anomaly Detection Lambda function name |
-| `lambda_notification_name` | `string` | Yes | — | Notification Lambda function name |
-| `lambda_logging_name` | `string` | Yes | — | Logging Lambda function name |
-| `kms_cloudwatch_arn` | `string` | Yes | — | KMS key for CloudWatch log groups and SNS topic |
-| `kms_s3_arn` | `string` | Yes | — | KMS key for CloudTrail S3 logs (reference only) |
-| `alarm_email` | `string` | No | `""` | Email for SNS alarm subscription (empty = no subscription) |
-
-#### Outputs
-
-| Name | Description |
-|---|---|
-| `sns_alarms_topic_arn` | SNS alarm topic ARN (for compliance reference or additional subscriptions) |
-| `cloudtrail_arn` | CloudTrail ARN (for compliance reference) |
+| `rds_cluster_arn` | `string` | No | `null` | Aurora cluster ARN (omit when `create_rds_cluster = false`) |
+| `dynamodb_table_arns` | `list(string)` | Yes | — | ARNs of all DynamoDB tables to back up |
+| `backup_retention_days` | `number` | No | `30` | How many days to retain recovery points |
 
 #### Design Notes
 
-- **Multi-region CloudTrail:** `is_multi_region_trail = true` (CKV_AWS_67) captures API calls from all regions, not just ap-southeast-1. Log file validation (`enable_log_file_validation = true`) detects post-delivery tampering (CKV_AWS_324).
-- **CloudTrail S3 encryption:** KMS encryption on the CloudTrail S3 bucket is not configured in this module. Enabling it requires granting `cloudtrail.amazonaws.com` as a service principal in the `kms_s3` key policy — a change that must be made in the **security** module. Falls back to SSE-AES256 (still encrypted at rest).
-- **VPC Flow Logs capture ALL traffic:** `traffic_type = "ALL"` captures both accepted and rejected flows. Use CloudWatch Insights to query rejected traffic for security investigation.
-- **`treat_missing_data = "notBreaching"` on all alarms:** Prevents false positive alerts during Lambda cold starts, service warm-up, or when metrics are not yet emitted (e.g. no SQS messages = no visible DLQ depth metric).
-- **DynamoDB alarms use `for_each`:** A single alarm definition iterates over the `dynamodb_table_names` list to produce one `SystemErrors` alarm per table. Table names are passed as static strings derived from input variables only (not module outputs) so `for_each` keys are always resolvable during `terraform import`.
-- **Lambda duration alarm uses p99:** Extended statistic `p99` catches outlier slow invocations approaching the 30-second timeout. Average duration would mask tail latency spikes.
-- **SNS email subscription:** After first apply, manually confirm the subscription email sent by AWS SNS. Alarms fire to the SNS topic immediately; email delivery requires confirmation.
-- **`alb_arn_suffix` not full ARN:** CloudWatch metrics use the ALB ARN suffix (e.g. `app/name/abc123`) as a dimension, not the full ARN. The compute module exports `alb_arn_suffix` specifically for this purpose.
+- **RDS optional:** `rds_cluster_arn` accepts `null` (using `compact()` to filter the backup selection). When `create_rds_cluster = false` (free-tier accounts), only DynamoDB tables are backed up.
+- **Dedicated KMS key:** The backup vault uses its own KMS key (`alias/…-backup`) separate from the data-layer keys. This allows the backup key rotation and access policy to be managed independently.
+- **Daily at 02:00 UTC:** Off-peak for ap-southeast-1 (10:00 SGT). Start window 60 min, completion window 120 min.
+- **Terminal module:** No other module depends on backup outputs.
 
 ---
 
 ## Cross-Module Dependency Graph
 
 ```
-vpc-networking ──────────────────────────────────► security
-     │                                                 │
-     │                                                 │
-     ▼                                                 ▼
-   compute ◄────── auth ◄──────────────────── serverless ◄─── data-layer ◄─┐
-     │                │                           │                          │
-     │                └──────────► security ──────┘                         │
-     │                                                                       │
-     └──────────────► cdn                          storage ──────────────────┘
-                                                      │
-                                                  sftp-pipeline
+vpc-networking ──────────────────────────────────────► security
+     │                                                      │
+     │                                                      │
+     ▼                                                      ▼
+ sftp-ec2        auth ─────────────────────────► serverless ◄─── data-layer ◄─┐
+ (optional)        │                                  │                        │
+                   └──────────► security ─────────────┘                       │
+                                    │                                          │
+                                    ▼                                          │
+                                 compute ◄──────────────── storage ────────────┘
+                                    │
+                                    ▼
+                                   cdn
+                                    │
+                               monitoring
+                                    │
+                                 backup
 ```
 
 **Tabular view:**
 
 | Module | Direct Dependencies | Output Consumers |
 |---|---|---|
-| `vpc-networking` | none | `security`, `data-layer`, `compute`, `monitoring` |
+| `vpc-networking` | none | `security`, `data-layer`, `compute`, `monitoring`, `sftp-ec2` |
 | `auth` | none | `security`, `serverless`, `compute` |
-| `security` | `vpc-networking`, `auth` | `data-layer`, `storage`, `serverless`, `sftp-pipeline`, `compute`, `monitoring` |
-| `data-layer` | `vpc-networking`, `security` | `serverless`, `compute`, `monitoring` |
-| `storage` | `security` | `serverless`, `sftp-pipeline`, `compute`, `cdn` |
+| `security` | `vpc-networking`, `auth` | `data-layer`, `storage`, `serverless`, `compute`, `monitoring` |
+| `data-layer` | `vpc-networking`, `security` | `serverless`, `compute`, `monitoring`, `backup` |
+| `storage` | `security` | `serverless`, `compute`, `cdn` |
 | `serverless` | `security`, `data-layer`, `storage`, `auth` | `compute`, `monitoring` |
-| `sftp-pipeline` | `storage`, `security` | *(terminal)* |
+| `sftp-ec2` | `vpc-networking` | *(terminal — SFTP host/IP referenced in Lambda env vars via tfvars)* |
+| `sftp-pipeline` | `storage`, `security` | *(terminal — not currently instantiated in main.tf)* |
 | `compute` | `vpc-networking`, `security`, `data-layer`, `auth`, `serverless`, `storage` | `cdn`, `monitoring` |
 | `cdn` | `storage`, `compute` | *(terminal)* |
 | `monitoring` | `vpc-networking`, `security`, `compute`, `data-layer`, `serverless` | *(terminal)* |
+| `backup` | `data-layer` | *(terminal)* |
 
 ---
 
 ## Common Variables
 
-These variables are required by most or all modules. Define them once in `terraform.tfvars` or `environments/dev/terraform.tfvars`:
+These variables are required by most or all modules. Define them once in `environments/dev/dev.tfvars`:
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
@@ -974,7 +840,7 @@ These variables are required by most or all modules. Define them once in `terraf
 | `environment` | `string` | `dev` | Environment name (`dev` or `prod`) |
 | `project_name` | `string` | `itsa-testing-setup` | Prefix for all resource names |
 | `availability_zones` | `list(string)` | `["ap-southeast-1a", "ap-southeast-1b"]` | Two AZs for multi-AZ resources |
-| `vpc_cidr` | `string` | `10.0.0.0/16` | VPC CIDR block |
+| `vpc_cidr` | `string` | `10.0.0.0/16` (dev), `10.1.0.0/16` (prod) | VPC CIDR block |
 | `cost_center` | `string` | `CS301` | Cost allocation tag |
 | `created_date` | `string` | `2026-02-21` | Project creation date tag |
 
@@ -985,7 +851,7 @@ These variables are required by most or all modules. Define them once in `terraf
 ### Prerequisites
 
 - Terraform >= 1.7
-- AWS CLI configured with profile `itsa-g1t2` (or override `var.profile`)
+- AWS CLI configured with profile `itsa-g1t2`
 - Remote state bucket and DynamoDB lock table already bootstrapped (see root `CLAUDE.md` for bootstrap commands)
 
 ### Workflow
@@ -1001,128 +867,42 @@ terraform validate
 terraform fmt -recursive
 
 # 4. Plan — preview changes
-terraform plan -out=tfplan -var-file="environments/dev/terraform.tfvars"
+terraform plan -out=tfplan -var-file="environments/dev/dev.tfvars"
 
 # 5. Apply — create or update infrastructure
 terraform apply tfplan
 
 # 6. Destroy — tear down (use with caution)
-terraform destroy -var-file="environments/dev/terraform.tfvars"
+terraform destroy -var-file="environments/dev/dev.tfvars"
 ```
 
-### Required `terraform.tfvars` Keys
+### Required `dev.tfvars` Keys
 
-The following variables have no defaults and **must** be set in your `terraform.tfvars`:
+The following variables have no defaults and **must** be set:
 
 ```hcl
 # Auth
-callback_urls         = ["http://localhost:3000/callback"]
-logout_urls           = ["http://localhost:3000"]
-ses_sender_email      = "no-reply@example.com"
+callback_urls    = ["http://localhost:3000/callback"]
+logout_urls      = ["http://localhost:3000"]
+ses_sender_email = "no-reply@example.com"
 
-# SFTP Pipeline
-sftp_user_ssh_public_key = "ssh-rsa AAAA..."
+# GDPR
+gdpr_alert_email      = "agent@example.com"
+cors_allowed_origins  = "http://localhost:3000"
+
+# SFTP EC2 (if enable_sftp_ec2 = true)
+sftp_ec2_key_name     = "your-key-pair-name"
+sftp_ec2_ssh_admin_cidr = "YOUR_IP/32"
 
 # Optional — omit to use CloudFront default certificate
-# domain_name           = "crm.example.com"
-# route53_zone_name     = "example.com"
+# domain_name           = "itsag1t2.com"
+# route53_zone_name     = "itsag1t2.com"
 # alarm_email           = "ops@example.com"
 ```
 
 ### Post-Apply Manual Steps
 
-1. **SES verification:** Check the inbox of `ses_sender_email` and click the verification link. Lambda functions cannot send email until this is complete.
-2. **SNS alarm subscription:** If `alarm_email` is set, confirm the subscription email from AWS SNS.
-3. **SFTP public key:** Provide the private key counterpart to the external system connecting to the Transfer Family endpoint (`module.sftp_pipeline.transfer_server_endpoint`).
-4. **Container images:** Push real images to the ECR repositories (`module.compute.ecr_repo_account_service_url`, `module.compute.ecr_repo_client_service_url`) and update `container_image_account` / `container_image_client` in `terraform.tfvars`.
-
----
-
-## Dev Runtime Commands (PowerShell)
-
-These commands match the current `environments/dev/dev.tfvars` values:
-- Region: `ap-southeast-1`
-- Profile: `itsa-g1t2`
-- ECS Cluster: `itsa-testing-setup-dev-ecs-cluster`
-- Aurora Cluster Identifier: `itsa-testing-setup-dev-aurora`
-
-### Start Aurora (RDS Cluster)
-
-```powershell
-aws rds start-db-cluster `
-  --db-cluster-identifier itsa-testing-setup-dev-aurora `
-  --region ap-southeast-1 --profile itsa-g1t2 --no-cli-pager
-```
-
-### Wait Until Aurora Is Available (Optional)
-
-Use this after `start-db-cluster` if you want to block until DB is ready.
-
-```powershell
-aws rds wait db-cluster-available `
-  --db-cluster-identifier itsa-testing-setup-dev-aurora `
-  --region ap-southeast-1 --profile itsa-g1t2
-```
-
-### Stop Aurora (RDS Cluster)
-
-```powershell
-aws rds stop-db-cluster `
-  --db-cluster-identifier itsa-testing-setup-dev-aurora `
-  --region ap-southeast-1 --profile itsa-g1t2 --no-cli-pager
-```
-
-### Start All Non-Lambda ECS Services (Scale to 1)
-
-```powershell
-$services = @("account-primary","account-secondary","client-primary","client-secondary")
-foreach ($svc in $services) {
-  aws ecs update-service `
-    --cluster itsa-testing-setup-dev-ecs-cluster `
-    --service "itsa-testing-setup-dev-$svc" `
-    --desired-count 1 `
-    --region ap-southeast-1 --profile itsa-g1t2 --no-cli-pager
-}
-```
-
-### Stop All Non-Lambda ECS Services (Scale to 0)
-
-```powershell
-$services = @("account-primary","account-secondary","client-primary","client-secondary")
-foreach ($svc in $services) {
-  aws ecs update-service `
-    --cluster itsa-testing-setup-dev-ecs-cluster `
-    --service "itsa-testing-setup-dev-$svc" `
-    --desired-count 0 `
-    --region ap-southeast-1 --profile itsa-g1t2 --no-cli-pager
-}
-```
-
-### Start/Stop a Single ECS Service Example (`account-primary`)
-
-```powershell
-# Start
-aws ecs update-service `
-  --cluster itsa-testing-setup-dev-ecs-cluster `
-  --service itsa-testing-setup-dev-account-primary `
-  --desired-count 1 `
-  --region ap-southeast-1 --profile itsa-g1t2 --no-cli-pager
-
-# Stop
-aws ecs update-service `
-  --cluster itsa-testing-setup-dev-ecs-cluster `
-  --service itsa-testing-setup-dev-account-primary `
-  --desired-count 0 `
-  --region ap-southeast-1 --profile itsa-g1t2 --no-cli-pager
-```
-
-### Check ECS Desired vs Running Counts
-
-```powershell
-aws ecs describe-services `
-  --cluster itsa-testing-setup-dev-ecs-cluster `
-  --services "itsa-testing-setup-dev-account-primary" "itsa-testing-setup-dev-account-secondary" "itsa-testing-setup-dev-client-primary" "itsa-testing-setup-dev-client-secondary" `
-  --query "services[].{service:serviceName,desired:desiredCount,running:runningCount,status:status}" `
-  --output table `
-  --region ap-southeast-1 --profile itsa-g1t2
-```
+1. **SES email verification:** Check the inbox of `ses_sender_email` and click the AWS verification link. Lambda functions cannot send email until this is complete.
+2. **SFTP EC2 configuration:** After first apply, SSH into the SFTP EC2 instance and configure the SFTP user, chroot directory (`/upload`, `/upload/processed`), and password. Update `{project}/{env}/sftp/credentials` in Secrets Manager.
+3. **SNS alarm subscription:** Confirm the subscription email sent by AWS SNS to `alarm_email` after first apply.
+4. **Lambda fat JAR deployment:** Build with `mvn clean package` and set `lambda_sftp_fetch_jar_path` in `dev.tfvars` before applying serverless resources. The Lambda falls back to a placeholder `index.py` until the JAR is present.

@@ -26,14 +26,12 @@
 
 locals {
   # Lambda function names
-  lambda_verification_name = "${var.project_name}-${var.environment}-verification"
   lambda_logging_name      = "${var.project_name}-${var.environment}-logging"
   lambda_user_name         = "${var.project_name}-${var.environment}-user"
   lambda_sftp_fetch_name   = "${var.project_name}-${var.environment}-sftp-fetch"
   lambda_s3_ingest_name    = "${var.project_name}-${var.environment}-s3-ingest"
   lambda_anomaly_name      = "${var.project_name}-${var.environment}-anomaly-detection"
   # CloudWatch log group names (must match /aws/lambda/<function-name> convention)
-  log_group_lambda_verification = "/aws/lambda/${local.lambda_verification_name}"
   log_group_lambda_logging      = "/aws/lambda/${local.lambda_logging_name}"
   log_group_lambda_user         = "/aws/lambda/${local.lambda_user_name}"
   log_group_lambda_sftp_fetch   = "/aws/lambda/${local.lambda_sftp_fetch_name}"
@@ -64,6 +62,8 @@ locals {
   lambda_outbox_poller_name      = "${var.project_name}-${var.environment}-outbox-poller"
   log_group_lambda_outbox_poller = "/aws/lambda/${var.project_name}-${var.environment}-outbox-poller"
 }
+
+data "aws_caller_identity" "current" {}
 
 
 # =============================================================================
@@ -233,18 +233,6 @@ resource "aws_sqs_queue" "fraud_permanent_errors" {
 # automatically write to the matching group without additional configuration.
 # =============================================================================
 
-# Log group for Verification Lambda (account signup, email verification flows)
-resource "aws_cloudwatch_log_group" "lambda_verification" {
-  name              = local.log_group_lambda_verification
-  retention_in_days = var.lambda_log_retention_days
-  kms_key_id        = var.kms_cloudwatch_arn # Encrypts log data at rest with CMK (CKV_AWS_158)
-
-  tags = {
-    Name      = local.log_group_lambda_verification
-    Component = "lambda-logs"
-  }
-}
-
 # Log group for Logging Lambda (drains ECS audit events from the Logging SQS queue)
 resource "aws_cloudwatch_log_group" "lambda_logging" {
   name              = local.log_group_lambda_logging
@@ -331,47 +319,6 @@ resource "aws_cloudwatch_log_group" "lambda_fraud_ai_explainer" {
 # attempts to write its first log stream, preventing a race condition.
 # =============================================================================
 
-# Verification Lambda  -  handles account signup confirmation and email verification;
-# sends transactional emails via SES; will write documents to S3 in Phase 9
-resource "aws_lambda_function" "verification" {
-  function_name = local.lambda_verification_name
-  role          = var.iam_role_lambda_verification_arn
-
-  runtime          = "python3.12"
-  handler          = "index.handler"
-  filename         = data.archive_file.lambda_placeholder.output_path
-  source_code_hash = data.archive_file.lambda_placeholder.output_base64sha256
-  publish          = true
-
-  # 30 s  -  verification flows involve Cognito + SES round-trips; generous timeout
-  timeout     = 30
-  memory_size = 256
-
-  # Reserved concurrency caps concurrent executions to prevent runaway Lambda costs
-  reserved_concurrent_executions = var.lambda_reserved_concurrency["verification"]
-
-  environment {
-    variables = {
-      ENVIRONMENT          = var.environment
-      COGNITO_USER_POOL_ID = var.cognito_user_pool_id
-      S3_BUCKET_DOCUMENTS  = var.s3_documents_bucket_name
-      SES_SENDER_EMAIL     = var.ses_sender_email
-    }
-  }
-
-  # Ensures the log group (with retention) exists before Lambda first invocation
-  depends_on = [aws_cloudwatch_log_group.lambda_verification]
-
-  lifecycle {
-    ignore_changes = [filename, source_code_hash]
-  }
-
-  tags = {
-    Name      = local.lambda_verification_name
-    Component = "lambda"
-  }
-}
-
 # Logging Lambda  -  drains the Logging SQS queue and persists audit records to
 # DynamoDB Logs table; triggered via SQS event source mapping below
 resource "aws_lambda_function" "logging" {
@@ -389,6 +336,7 @@ resource "aws_lambda_function" "logging" {
   memory_size = 128
 
   reserved_concurrent_executions = var.lambda_reserved_concurrency["logging"]
+  kms_key_arn                    = var.kms_lambda_arn
 
   environment {
     variables = {
@@ -424,6 +372,7 @@ resource "aws_lambda_function" "user" {
   memory_size = 128
 
   reserved_concurrent_executions = var.lambda_reserved_concurrency["user"]
+  kms_key_arn                    = var.kms_lambda_arn
 
   environment {
     variables = {
@@ -495,6 +444,7 @@ resource "aws_lambda_function" "sftp_fetch" {
   memory_size = 1024
 
   reserved_concurrent_executions = var.lambda_reserved_concurrency["sftp_fetch"]
+  kms_key_arn                    = var.kms_lambda_arn
 
   environment {
     variables = {
@@ -549,6 +499,7 @@ resource "aws_lambda_function" "s3_ingest" {
   memory_size = 1024
 
   reserved_concurrent_executions = var.lambda_reserved_concurrency["s3_ingest"]
+  kms_key_arn                    = var.kms_lambda_arn
 
   environment {
     variables = {
@@ -621,6 +572,7 @@ resource "aws_lambda_function" "transaction_query" {
   memory_size = 512
 
   reserved_concurrent_executions = var.lambda_reserved_concurrency["transaction_query"]
+  kms_key_arn                    = var.kms_lambda_arn
 
   environment {
     variables = {
@@ -658,6 +610,7 @@ resource "aws_lambda_function" "audit_query" {
   memory_size = 256
 
   reserved_concurrent_executions = var.lambda_reserved_concurrency["audit_query"]
+  kms_key_arn                    = var.kms_lambda_arn
 
   environment {
     variables = {
@@ -729,6 +682,7 @@ resource "aws_lambda_function" "anomaly_detection" {
   memory_size = 512
 
   reserved_concurrent_executions = var.lambda_reserved_concurrency["anomaly_detection"]
+  kms_key_arn                    = var.kms_lambda_arn
 
   environment {
     variables = {
@@ -801,6 +755,7 @@ resource "aws_lambda_function" "fraud_ai_explainer" {
   memory_size = 256 # More memory = more vCPU = faster boto3 client init on cold starts
 
   reserved_concurrent_executions = var.lambda_reserved_concurrency["fraud_ai_explainer"]
+  kms_key_arn                    = var.kms_lambda_arn
 
   environment {
     variables = {
@@ -876,6 +831,94 @@ resource "aws_cloudwatch_event_rule" "s3_ingest_schedule" {
     Name      = "${var.project_name}-${var.environment}-s3-ingest-schedule"
     Component = "eventbridge"
   }
+}
+
+
+# =============================================================================
+# EventBridge Schema Registry
+#
+# Documents the structure of custom events published to the default bus.
+# Provides schema discovery and SDK code generation for developers.
+# NOTE: EventBridge does not natively reject non-conforming events at the bus
+# level  -  this is a documentation/discovery control. Runtime payload validation
+# must be enforced in the consuming Lambda handler code.
+# =============================================================================
+
+resource "aws_schemas_registry" "crm" {
+  name        = "${var.project_name}-${var.environment}-event-schemas"
+  description = "Schema registry for CRM EventBridge custom events"
+}
+
+resource "aws_schemas_schema" "transaction_for_review" {
+  name          = "crm.sftp-fetch@TransactionForReview"
+  registry_name = aws_schemas_registry.crm.name
+  type          = "JSONSchemaDraft4"
+  description   = "Schema for transaction-for-review events published by S3 Ingest Lambda to the default bus"
+
+  content = jsonencode({
+    "$schema" = "http://json-schema.org/draft-04/schema#"
+    title     = "TransactionForReview"
+    type      = "object"
+    required  = ["source", "detail-type", "detail"]
+    properties = {
+      source      = { type = "string", enum = ["crm.sftp-fetch"] }
+      detail-type = { type = "string", enum = ["transaction-for-review"] }
+      detail = {
+        type     = "object"
+        required = ["transactionId", "clientId", "accountId", "amount"]
+        properties = {
+          transactionId = { type = "string" }
+          clientId      = { type = "string" }
+          accountId     = { type = "string" }
+          agentId       = { type = "string" }
+          type          = { type = "string" }
+          amount        = { type = "number" }
+          date          = { type = "string" }
+          status        = { type = "string" }
+          timestamp     = { type = "number" }
+          country       = { type = "string" }
+        }
+      }
+    }
+  })
+}
+
+
+# =============================================================================
+# EventBridge Default Bus Resource Policy
+#
+# Restricts events:PutEvents on the default bus to only the Lambda execution
+# roles that publish custom events. Prevents unauthorised principals in the
+# account from injecting events into the fraud detection pipeline.
+#
+# Publishers (verified via IAM policy + application code audit):
+#   - sftp_fetch Lambda role  (IAM permits PutEvents; kept for forward compat)
+#   - s3_ingest Lambda role   (actively publishes transaction-for-review events)
+#
+# NOTE: This policy only controls PutEvents. It does NOT affect scheduled rules
+# (managed by EventBridge Scheduler, not PutEvents). AWS services are unaffected.
+# =============================================================================
+
+resource "aws_cloudwatch_event_bus_policy" "default" {
+  event_bus_name = "default"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "AllowOnlyAuditedPublishers"
+        Effect = "Allow"
+        Principal = {
+          AWS = [
+            var.lambda_sftp_fetch_role_arn,
+            var.lambda_s3_ingest_role_arn,
+          ]
+        }
+        Action   = "events:PutEvents"
+        Resource = "arn:aws:events:${var.aws_region}:${data.aws_caller_identity.current.account_id}:event-bus/default"
+      },
+    ]
+  })
 }
 
 
@@ -1036,6 +1079,7 @@ resource "aws_lambda_function" "email" {
   memory_size = 128
 
   reserved_concurrent_executions = var.lambda_reserved_concurrency["email"]
+  kms_key_arn                    = var.kms_lambda_arn
 
   environment {
     variables = {
@@ -1192,6 +1236,7 @@ resource "aws_lambda_function" "outbox_poller" {
 
   timeout     = 60
   memory_size = 512
+  kms_key_arn = var.kms_lambda_arn
 
   environment {
     variables = {

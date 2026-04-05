@@ -465,52 +465,8 @@ resource "aws_lb_listener_rule" "account_https" {
   }
 }
 
-# Route /api/v1/clients/*/verify to Verification Lambda  -  HTTP listener rule (priority 150, before /api/v1/clients/*)
-resource "aws_lb_listener_rule" "verification_http" {
-  listener_arn = aws_lb_listener.http.arn
-  priority     = 150
 
-  condition {
-    path_pattern {
-      values = ["/api/v1/clients/*/verify"]
-    }
-  }
-
-  action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.verification_lambda.arn
-  }
-
-  tags = {
-    Name      = "${var.project_name}-${var.environment}-alb-rule-verification-http"
-    Component = "alb"
-  }
-}
-
-# Route /api/v1/clients/*/verify to Verification Lambda  -  HTTPS listener rule (when domain configured)
-resource "aws_lb_listener_rule" "verification_https" {
-  count        = var.domain_name != "" ? 1 : 0
-  listener_arn = aws_lb_listener.https[0].arn
-  priority     = 150
-
-  condition {
-    path_pattern {
-      values = ["/api/v1/clients/*/verify"]
-    }
-  }
-
-  action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.verification_lambda.arn
-  }
-
-  tags = {
-    Name      = "${var.project_name}-${var.environment}-alb-rule-verification-https"
-    Component = "alb"
-  }
-}
-
-# Route /api/v1/clients and /api/v1/clients/* to Client Service  -  HTTP listener rule (priority 200, after verification at 150 and audit activity at 175)
+# Route /api/v1/clients and /api/v1/clients/* to Client Service  -  HTTP listener rule (priority 200, after audit activity at 175)
 resource "aws_lb_listener_rule" "client_http" {
   listener_arn = aws_lb_listener.http.arn
   priority     = 200
@@ -700,38 +656,9 @@ resource "aws_lb_listener_rule" "user_https" {
 # right to invoke it, scoped to the specific target group ARN.
 #
 # Target group name limits: 32 characters
-#   verification: ${project}-${env}-tg-vrfy (31 chars max for itsa-testing-setup-dev)
 #   user:         ${project}-${env}-tg-user (30 chars max for itsa-testing-setup-dev)
 # =============================================================================
 
-# Lambda target group for Verification Lambda  -  handles /api/clients/*/verify
-resource "aws_lb_target_group" "verification_lambda" {
-  name        = "${var.project_name}-${var.environment}-tg-vrfy"
-  target_type = "lambda" # No vpc_id/port/protocol for Lambda targets
-
-  tags = {
-    Name      = "${var.project_name}-${var.environment}-tg-vrfy"
-    Component = "alb"
-  }
-}
-
-# Register Verification Lambda as the target (by ARN, not IP)
-resource "aws_lb_target_group_attachment" "verification" {
-  target_group_arn = aws_lb_target_group.verification_lambda.arn
-  target_id        = var.lambda_verification_arn
-  depends_on       = [aws_lambda_permission.alb_invoke_verification]
-}
-
-# Grant ALB permission to invoke Verification Lambda.
-# source_arn scopes to the specific target group ARN  -  prevents other ALBs or
-# target groups from invoking this Lambda without explicit permission.
-resource "aws_lambda_permission" "alb_invoke_verification" {
-  statement_id  = "AllowALBInvokeVerification"
-  action        = "lambda:InvokeFunction"
-  function_name = var.lambda_verification_arn
-  principal     = "elasticloadbalancing.amazonaws.com"
-  source_arn    = aws_lb_target_group.verification_lambda.arn
-}
 
 # Lambda target group for User Lambda  -  handles /api/users/*
 resource "aws_lb_target_group" "user_lambda" {
@@ -1110,10 +1037,6 @@ resource "aws_ecs_task_definition" "client" {
   tags = {
     Name      = "${var.project_name}-${var.environment}-client-service"
     Component = "ecs-task"
-  }
-
-  lifecycle {
-    ignore_changes = [container_definitions] # image tag managed by CI/CD; Terraform must not replace the task definition after every deploy
   }
 }
 
