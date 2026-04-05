@@ -37,8 +37,7 @@ locals {
   log_group_lambda_email = "/aws/lambda/${var.project_name}-${var.environment}-email"
 
   # S3 bucket names
-  s3_bucket_sftp_name      = "${var.project_name}-${var.environment}-bucket-sftp"
-  s3_bucket_documents_name = "${var.project_name}-${var.environment}-bucket-documents"
+  s3_bucket_sftp_name = "${var.project_name}-${var.environment}-bucket-sftp"
 
   # ECR repository names
   ecr_repo_account_service_name = "${var.project_name}-${var.environment}-account-service"

@@ -221,16 +221,6 @@ variable "s3_processed_prefix" {
 }
 
 # =============================================================================
-# Phase 9  -  Documents S3 Bucket
-# =============================================================================
-
-variable "s3_documents_bucket_name" {
-  description = "Documents S3 bucket name  -  injected into Verification Lambda as S3_BUCKET_DOCUMENTS env var (was empty placeholder in Phase 8)"
-  type        = string
-}
-
-
-# =============================================================================
 # Phase 10  -  DynamoDB Stream ARNs
 # =============================================================================
 

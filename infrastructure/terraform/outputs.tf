@@ -449,16 +449,6 @@ output "eventbridge_transaction_review_arn" {
 
 # --- S3 Bucket Outputs ---
 
-output "s3_bucket_documents_name" {
-  description = "Documents S3 bucket name  -  injected into Verification Lambda as S3_BUCKET_DOCUMENTS"
-  value       = module.storage.s3_documents_bucket_name
-}
-
-output "s3_bucket_documents_arn" {
-  description = "Documents S3 bucket ARN"
-  value       = module.storage.s3_documents_bucket_arn
-}
-
 output "s3_bucket_frontend_id" {
   description = "Frontend S3 bucket ID (name)  -  deploy compiled React SPA assets here"
   value       = module.storage.s3_frontend_bucket_id
