@@ -66,7 +66,7 @@ A multi-microservice CRM system for Scrooge Global Bank, built on AWS. CRM staff
 | Backend (Python)  | Python 3.12, FastAPI, Mangum, AWS Lambda               |
 | Databases         | Aurora RDS (PostgreSQL), DynamoDB, ElastiCache (Redis) |
 | Messaging         | Amazon SQS, EventBridge                                |
-| Auth              | AWS Cognito (OAuth 2.0 + TOTP MFA)                     |
+| Auth              | AWS Cognito (OAuth 2.0); MFA off in current deployment — see [Cognito MFA](#cognito-mfa-deployed-user-pool) |
 | AI                | AWS Bedrock (Claude Haiku 4.5)                         |
 | CDN / Edge        | CloudFront, Route 53, AWS WAF                          |
 | Compute           | ECS Fargate, AWS Lambda                                |
@@ -87,6 +87,24 @@ _Each service folder contains its own README with setup and local run instructio
 ## Testing the Current Setup
 
 The live application is accessible at **https://itsag1t2.com/**. Login credentials are listed in page 1 of **CS301 Project Report**.
+
+---
+
+## Cognito MFA (deployed user pool)
+
+**Multi-factor authentication (MFA) is currently turned off** on the CRM’s AWS Cognito user pool (`itsa-testing-setup-dev-user-pool` in `ap-southeast-1`). Staff can **sign in with username and password only** and **do not** need to complete **email MFA verification** (or any other second factor) at login.
+
+If the team **needs MFA enabled again** (e.g. require MFA or optional MFA, and email / authenticator methods), do it in the **AWS Console**:
+
+1. Open **Amazon Cognito** → **User pools** → **`itsa-testing-setup-dev-user-pool`**.
+2. Open the **Sign-in** tab.
+3. Under **Multi-factor authentication**, choose **Edit**, then select the MFA enforcement and methods you want (for example **Require MFA** or **Optional MFA**) and save.
+
+The console screen for editing MFA looks like this:
+
+![Edit multi-factor authentication in Cognito: choose No MFA, Optional MFA, or Require MFA](docs/cognito-edit-mfa.png)
+
+> **Note:** MFA is also defined in Terraform (`infrastructure/terraform/modules/auth/main.tf`). After changing MFA in the console, run `terraform plan` and either align the code with the console or revert the console to match Terraform so state does not drift.
 
 ---
 
