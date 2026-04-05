@@ -68,11 +68,21 @@ cloudfront_price_class = "PriceClass_All"
 
 # --- Monitoring (Phase 10) ---
 alarm_emails = [
-  # Add each developer's email below. Each will receive an SNS opt-in confirmation
-  # email on the next terraform apply — alerts are only delivered after clicking it.
+  # CloudWatch alarm SNS subscriptions  -  each address receives an SNS opt-in confirmation email on first apply
   "dominic.lau.2023@scis.smu.edu.sg",
   "weibin.lau.2024@computing.smu.edu.sg",
-  # "developer3@scis.smu.edu.sg",
+]
+
+cost_anomaly_emails = [
+  # AWS Cost Anomaly Detection  -  direct email, no opt-in required
+  # Mirrors the manually-created "Team Alert" subscription in the AWS account
+  "reiwen.ing.2023@scis.smu.edu.sg",
+  "weibin.lau.2024@scis.smu.edu.sg",
+  "xavier.tey.2023@scis.smu.edu.sg",
+  "regan.tan.2023@scis.smu.edu.sg",
+  "yhchoo.2023@scis.smu.edu.sg",
+  "matthew.ng.2023@scis.smu.edu.sg",
+  "dominic.lau.2023@scis.smu.edu.sg",
 ]
 
 # --- Multi-Environment Variables ---

@@ -484,7 +484,8 @@ module "monitoring" {
   kms_s3_arn         = module.security.kms_s3_arn
 
   # Developer email subscriptions  -  each address gets an opt-in confirmation email on first apply
-  alarm_emails = var.alarm_emails
+  alarm_emails        = var.alarm_emails
+  cost_anomaly_emails = var.cost_anomaly_emails
 }
 
 module "backup" {

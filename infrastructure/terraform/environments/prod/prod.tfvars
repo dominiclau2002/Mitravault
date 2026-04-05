@@ -56,7 +56,8 @@ cloudfront_price_class = "PriceClass_200"
 cors_allowed_origins   = "https://cs301g1t2.com"
 
 # --- Monitoring ---
-alarm_emails = []      # TODO: add developer emails when prod is live
+alarm_emails        = []   # TODO: add developer emails when prod is live
+cost_anomaly_emails = []   # TODO: add developer emails when prod is live
 cost_center  = "CS301" # TODO: update if prod has different cost center
 created_date = "2026-02-21"
 

@@ -167,6 +167,12 @@ variable "alarm_emails" {
   default     = []
 }
 
+variable "cost_anomaly_emails" {
+  description = "List of email addresses to subscribe to the Cost Anomaly Detection subscription. Each address receives a direct email when a spend anomaly is detected (no SNS opt-in required)."
+  type        = list(string)
+  default     = []
+}
+
 variable "cloudtrail_log_retention_days" {
   description = "Retention in days for the CloudTrail CloudWatch log group"
   type        = number

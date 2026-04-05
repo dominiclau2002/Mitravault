@@ -933,3 +933,61 @@ resource "aws_cloudwatch_metric_alarm" "lambda_logging_errors" {
 }
 
 
+
+# =============================================================================
+# AWS Cost Anomaly Detection
+#
+# Monitors all AWS service spend for anomalies. Alerts the full dev team via
+# direct email subscriptions (separate from SNS) when spend increases >= $1
+# absolute AND >= 5% above the expected baseline.
+# Mirrors the manually-created "Project-Budget" monitor and "Team Alert"
+# subscription that exist in the AWS account.
+# =============================================================================
+
+resource "aws_ce_anomaly_monitor" "project" {
+  name              = "Project-Budget"
+  monitor_type      = "DIMENSIONAL"
+  monitor_dimension = "SERVICE"
+
+  tags = {
+    Name      = "Project-Budget"
+    Component = "cost-anomaly"
+  }
+}
+
+resource "aws_ce_anomaly_subscription" "team_alert" {
+  name      = "Team Alert"
+  frequency = "DAILY"
+
+  monitor_arn_list = [aws_ce_anomaly_monitor.project.arn]
+
+  dynamic "subscriber" {
+    for_each = toset(var.cost_anomaly_emails)
+    content {
+      address = subscriber.value
+      type    = "EMAIL"
+    }
+  }
+
+  threshold_expression {
+    and {
+      dimension {
+        key           = "ANOMALY_TOTAL_IMPACT_ABSOLUTE"
+        values        = ["1"]
+        match_options = ["GREATER_THAN_OR_EQUAL"]
+      }
+    }
+    and {
+      dimension {
+        key           = "ANOMALY_TOTAL_IMPACT_PERCENTAGE"
+        values        = ["5"]
+        match_options = ["GREATER_THAN_OR_EQUAL"]
+      }
+    }
+  }
+
+  tags = {
+    Name      = "Team Alert"
+    Component = "cost-anomaly"
+  }
+}
