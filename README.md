@@ -10,8 +10,6 @@ A multi-microservice CRM system for Scrooge Global Bank, built on AWS. CRM staff
 
 ![AWS Architecture Diagram](docs/architecture.png)
 
-> Place the exported architecture PNG at `docs/architecture.png` to render it here.
-
 **Flow summary:**
 
 1. Users reach the CRM via the React frontend, served from S3 through CloudFront (protected by AWS WAF and Route 53).
@@ -86,7 +84,175 @@ _Each service folder contains its own README with setup and local run instructio
 
 ## Testing the Current Setup
 
-The live application is accessible at **https://itsag1t2.com/**. Login credentials are listed in page 1 of **CS301 Project Report**.
+The live application is accessible at **https://itsag1t2.com/**. Login credentials and seed data values are listed in the **CS301 Project Report**.
+
+---
+
+### Role Hierarchy
+
+There are 4 user roles. Each role can only manage one level below itself:
+
+| Role         | Can create | Can manage clients/accounts |
+| ------------ | ---------- | --------------------------- |
+| `ROOT_ADMIN` | ADMIN only | No                          |
+| `ADMIN`      | AGENT only | No                          |
+| `AGENT`      | —          | Yes                         |
+
+`ROOT_ADMIN` cannot be created via the UI — it is seeded once during deployment.
+
+---
+
+## Main features
+
+### Feature: User Management
+
+Log in as **ROOT_ADMIN** or **ADMIN** and navigate to **Users**.
+
+**Create a new user — required fields:**
+
+| Field      | Rules                                                                                        |
+| ---------- | -------------------------------------------------------------------------------------------- |
+| Email      | Valid email format. Must be unique across all users.                                         |
+| First Name | Letters and spaces only, 2–50 characters.                                                    |
+| Last Name  | Letters and spaces only, 2–50 characters.                                                    |
+| Role       | `ADMIN` (if caller is ROOT_ADMIN) or `AGENT` (if caller is ADMIN). Cannot assign ROOT_ADMIN. |
+
+A Cognito account is created and a temporary password is sent to the email. The new user must log in and change their password on first sign-in.
+
+**Other operations:**
+
+- **Edit** — Only first name and last name can be updated.
+- **Disable** — Blocks login. If the user is an AGENT, their clients are automatically redistributed to other active agents.
+- **Enable** — Restores login access.
+- **Delete** — Permanently removes the user.
+- **Reset password** — Triggers a new temporary password (ADMIN/ROOT_ADMIN only, one level down).
+
+---
+
+### Feature: Client Management
+
+Log in as an **AGENT** and navigate to **Clients**.
+
+**Create a new client — fields and validation rules:**
+
+| Field         | Rules                                                                                                                                                                                              |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First Name    | Letters and spaces only, 2–50 characters.                                                                                                                                                          |
+| Last Name     | Letters and spaces only, 2–50 characters.                                                                                                                                                          |
+| Date of Birth | `YYYY-MM-DD`. Client must be 18–100 years old.                                                                                                                                                     |
+| Gender        | One of: `Male`, `Female`, `Non-binary`, `Prefer not to say` (case-insensitive).                                                                                                                    |
+| Email         | Valid email format, max 254 characters. Must be unique across all clients.                                                                                                                         |
+| Phone         | Digits only (strip `+` and spaces). Must match the dialling code and length for the given country. E.g. Singapore (`SG`): starts with `65`, 10 digits total. US: starts with `1`, 11 digits total. |
+| Address       | Allowed characters: `A-Z a-z 0-9 space . , # ' ( ) / -`. Length 5–120.                                                                                                                             |
+| City          | Unicode letters and separators (`. ' -`), max 80 characters.                                                                                                                                       |
+| State         | Unicode letters, digits and separators, max 60 characters.                                                                                                                                         |
+| Country       | Supported values: `SG`, `MY`, `ID`, `TH`, `PH`, `VN`, `IN`, `AU`, `US`, `CA`, `GB` (full names also accepted).                                                                                     |
+| Postal Code   | Must match the country's format. E.g. SG: 6 digits. US: 5 digits or ZIP+4. UK: standard postcode format.                                                                                           |
+
+Clients are always owned by the agent who created them. One agent cannot view or edit another agent's clients.
+
+**Verification status workflow:**
+
+```
+NOT_VERIFIED → PENDING → VERIFIED
+                       → REJECTED
+```
+
+Transitions can only move forward — no going backwards.
+
+**GDPR operations (on any client record):**
+
+- **Article 17 — Right to Erasure:** Triggers an async cascade delete of the client's profile, all accounts, all transactions, and all audit logs. Returns a job ID to track progress.
+- **Article 20 — Data Portability:** Downloads a ZIP file containing `profile.json`, `accounts.json`, and `transactions.csv`.
+
+---
+
+### Feature: Account Management
+
+Log in as an **AGENT**, open a client, and navigate to **Accounts**.
+
+**Create a new account — required fields:**
+
+| Field           | Rules                                                                                                                         |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Client ID       | Must be an existing client owned by the calling agent.                                                                        |
+| Account Type    | One of: `CHECKING`, `SAVINGS`, `BUSINESS`, `INVESTMENT`, `OTHER`.                                                             |
+| Account Status  | One of: `ACTIVE`, `INACTIVE`, `PENDING`, `CLOSED`.                                                                            |
+| Initial Deposit | Numeric, greater than 0.                                                                                                      |
+| Currency        | ISO 4217 code. Supported: `USD`, `EUR`, `GBP`, `SGD`, `MYR`, `IDR`, `THB`, `PHP`, `VND`, `INR`, `HKD`, `AUD`, and 40+ others. |
+| Branch ID       | Integer.                                                                                                                      |
+
+Agents can only view and delete accounts they created. A request for an account belonging to a different agent returns `404` (not `403`) to prevent information leakage.
+
+---
+
+### Feature: Transactions
+
+**Creating a transaction** (AGENT):
+
+| Field     | Rules                                                                               |
+| --------- | ----------------------------------------------------------------------------------- |
+| Client ID | Required, non-empty.                                                                |
+| Type      | `D` (Deposit) or `W` (Withdrawal).                                                  |
+| Amount    | Decimal, min `0.01`, max 2 decimal places, up to 15 integer digits.                 |
+| Date      | `YYYY-MM-DD`. Cannot be a future date.                                              |
+| Status    | One of: `COMPLETED`, `PENDING`, `FAILED`, `APPROVED`, `PENDING_REVIEW`, `REJECTED`. |
+| Country   | ISO 3166-1 alpha-2 code (e.g. `SG`). Defaults to `SG` if omitted.                   |
+
+**Transaction statuses:**
+
+| Status           | Meaning                                               |
+| ---------------- | ----------------------------------------------------- |
+| `COMPLETED`      | Finalised, no fraud flag.                             |
+| `PENDING`        | Awaiting processing.                                  |
+| `PENDING_REVIEW` | Flagged by anomaly detection — agent action required. |
+| `APPROVED`       | Cleared after fraud review.                           |
+| `REJECTED`       | Blocked by agent after review.                        |
+| `FAILED`         | Transaction failed.                                   |
+
+**Admin views** (ADMIN / ROOT_ADMIN only):
+
+- Full transaction list with cursor-based pagination.
+- Global view: geographic flow visualisation aggregated by country, type, and amount.
+
+---
+
+### Feature: Fraud Review
+
+Transactions flagged by the anomaly detection Lambda are assigned a risk score and set to `PENDING_REVIEW`. Agents review these under **Fraud Review**.
+
+**Risk levels:**
+
+| Score  | Level  |
+| ------ | ------ |
+| 0–33   | LOW    |
+| 34–66  | MEDIUM |
+| 67–100 | HIGH   |
+
+**Triggered signals:** `Z_SCORE` (statistical outlier), `VELOCITY` (rapid frequency), `GEO_SHIFT` (impossible travel between countries).
+
+Each flagged transaction also includes an AI-generated explanation from Claude Haiku (via AWS Bedrock).
+
+**Resolve actions:**
+
+| Action         | Outcome                                                          |
+| -------------- | ---------------------------------------------------------------- |
+| `APPROVE`      | Transaction status → `APPROVED` (fraud cleared).                 |
+| `BLOCK`        | Transaction status → `REJECTED` (transaction blocked).           |
+| `EMAIL_NOTIFY` | Client notified, transaction stays `PENDING` for further action. |
+
+To test the fraud workflow manually, use `POST /api/v1/fraud/{id}/flag` with a `riskScore` and `signals` body to force a transaction into `PENDING_REVIEW`.
+
+---
+
+### Feature: Audit Logs
+
+Visible on the **Dashboard** (Recent Activity).
+
+- **ADMIN / ROOT_ADMIN:** Sees platform-wide audit logs for all clients.
+- **AGENT:** Sees logs scoped to their own clients only.
+
+Each log entry records the operation (`CREATE`, `READ`, `UPDATE`, `DELETE`), entity type, timestamp, and a change summary. Sensitive fields (email, phone, date of birth) are masked in the stored log.
 
 ---
 
