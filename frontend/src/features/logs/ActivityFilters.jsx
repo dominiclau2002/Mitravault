@@ -135,7 +135,7 @@ function OperationMultiSelect({ id, label, values, onChange }) {
   );
 }
 
-function ActivityFilters({ filters, onFilterChange, onReset, pendingChanges = false, showAgentId = false }) {
+function ActivityFilters({ filters, onFilterChange, onReset, pendingChanges = false }) {
   return (
     <div className="rounded-panel border border-crm-border bg-crm-surface p-4">
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -145,16 +145,6 @@ function ActivityFilters({ filters, onFilterChange, onReset, pendingChanges = fa
           values={filters.operations}
           onChange={(next) => onFilterChange('operations', next)}
         />
-        {showAgentId ? (
-          <Input
-            id="activity-agent-id"
-            label="Agent ID"
-            value={filters.agentId}
-            onChange={(event) => onFilterChange('agentId', event.target.value)}
-            placeholder="e.g. 59da35cc-..."
-            aria-label="Filter by agent id"
-          />
-        ) : null}
         <Input
           id="activity-date-from"
           label="Date From"

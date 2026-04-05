@@ -17,7 +17,6 @@ import {
 
 const baseFilters = {
   operations: [],
-  agentId: '',
   dateFrom: '',
   timeFrom: '',
   dateTo: '',
@@ -88,7 +87,6 @@ function AgentDashboardPage() {
     const selectedOperations = Array.isArray(filters.operations)
       ? filters.operations.map((op) => String(op).trim().toUpperCase()).filter(Boolean)
       : [];
-    const normalizedAgentId = String(filters.agentId || '').trim().toLowerCase();
 
     const start = buildRange({ date: filters.dateFrom, time: filters.timeFrom }, { date: filters.dateFrom, time: '00:00' });
     const end = buildRange({ date: filters.dateTo, time: filters.timeTo }, { date: filters.dateTo, time: '23:59' });
@@ -96,13 +94,6 @@ function AgentDashboardPage() {
     return activities.filter((activity) => {
       if (selectedOperations.length > 0 && !selectedOperations.includes(String(activity.operation || '').toUpperCase())) {
         return false;
-      }
-
-      if (normalizedAgentId) {
-        const candidate = String(activity.agentId || '').toLowerCase();
-        if (!candidate.includes(normalizedAgentId)) {
-          return false;
-        }
       }
 
       const ts = toMillis(activity.timestamp);
@@ -173,7 +164,6 @@ function AgentDashboardPage() {
               setFilters(baseFilters);
             }}
             pendingChanges={false}
-            showAgentId
           />
         ) : null}
 
