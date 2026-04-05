@@ -1,0 +1,10 @@
+# Ensure shell scripts always use LF line endings regardless of OS
+*.sh    text eol=lf
+
+# Default: normalise all text files to LF
+*       text=auto eol=lf
+
+# Windows-only files can keep CRLF
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+*.ps1   text eol=crlf
