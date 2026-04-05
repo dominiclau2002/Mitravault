@@ -258,6 +258,8 @@ module "serverless" {
 
   # KMS key for Lambda log group encryption (from security module)
   kms_cloudwatch_arn = module.security.kms_cloudwatch_arn
+  # KMS key for Lambda environment variable encryption at rest (from security module)
+  kms_lambda_arn     = module.security.kms_lambda_arn
 
   # Config (with defaults  -  override in tfvars)
   lambda_log_retention_days     = var.lambda_log_retention_days
@@ -292,6 +294,10 @@ module "serverless" {
   # Outbox Poller Lambda
   iam_role_lambda_outbox_poller_arn      = module.security.iam_role_lambda_outbox_poller_arn
   dynamodb_table_transaction_outbox_name = module.data-layer.dynamodb_table_transaction_outbox_name
+
+  # EventBridge bus resource policy  -  publisher role ARNs (Gap 5B)
+  lambda_sftp_fetch_role_arn = module.security.iam_role_lambda_sftp_fetch_arn
+  lambda_s3_ingest_role_arn  = module.security.iam_role_lambda_s3_ingest_arn
 }
 
 

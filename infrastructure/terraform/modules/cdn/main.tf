@@ -389,6 +389,50 @@ resource "aws_cloudfront_function" "spa_router" {
 #   real API 403/404 errors from the ALB origin.
 # =============================================================================
 
+# =============================================================================
+# CloudFront Response Headers Policy  -  Security Headers
+#
+# Attaches OWASP-recommended security headers to all CloudFront responses.
+# HSTS forces browsers to use HTTPS for subsequent requests.
+# X-Frame-Options prevents clickjacking. X-Content-Type-Options prevents MIME
+# sniffing. Referrer-Policy limits referrer leakage to external origins.
+# =============================================================================
+
+resource "aws_cloudfront_response_headers_policy" "security_headers" {
+  name    = "${var.project_name}-${var.environment}-security-headers"
+  comment = "Security response headers for CRM CloudFront distribution"
+
+  security_headers_config {
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      include_subdomains         = true
+      preload                    = true
+      override                   = true
+    }
+
+    content_type_options {
+      override = true
+    }
+
+    frame_options {
+      frame_option = "SAMEORIGIN"
+      override     = true
+    }
+
+    xss_protection {
+      mode_block = true
+      protection = true
+      override   = true
+    }
+
+    referrer_policy {
+      referrer_policy = "strict-origin-when-cross-origin"
+      override        = true
+    }
+  }
+}
+
+
 resource "aws_cloudfront_distribution" "main" {
   enabled             = true
   is_ipv6_enabled     = true
@@ -447,6 +491,8 @@ resource "aws_cloudfront_distribution" "main" {
 
     compress = true # Gzip/Brotli compression at the edge for eligible content types
 
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security_headers.id
+
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.spa_router.arn
@@ -473,6 +519,8 @@ resource "aws_cloudfront_distribution" "main" {
     origin_request_policy_id = "b689b0a8-53d0-40ab-baf2-68738e2966ac"
 
     compress = false # API responses are typically JSON; compression benefit is minimal
+
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security_headers.id
   }
 
   # --- Viewer Certificate ---

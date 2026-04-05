@@ -91,6 +91,11 @@ output "kms_cloudwatch_arn" {
   value       = aws_kms_key.cloudwatch.arn
 }
 
+output "kms_lambda_arn" {
+  description = "ARN of the customer-managed KMS key for Lambda environment variable encryption"
+  value       = aws_kms_key.lambda.arn
+}
+
 # =============================================================================
 # IAM Role ARN Outputs
 # =============================================================================
