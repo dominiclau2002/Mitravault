@@ -1,70 +1,81 @@
-[![Review Assignment Due Date](https://classroom.github.com/assets/deadline-readme-button-22041afd0340ce965d47ae6ef1cefeee28c7c493a6346c4f15d667ab976d596c.svg)](https://classroom.github.com/a/ojTTbieH)
+# Scrooge Global Bank CRM
 
+A multi-microservice CRM system for Scrooge Global Bank, built on AWS. CRM staff (agents and admins) use the web frontend to manage bank client profiles, accounts, and transactions.
 
-## Pull private GHCR image
-In the CD step for client service, the latest image of client service is pushed into the Github Container Repository. The docker compose has been modified to pull from this image instead of building to avoid the long build time of the client service (>10 mins)
+---
 
-The package is private, Docker must authenticate to GitHub Container Registry (`ghcr.io`) before pull.
+## Architecture
 
-1. Create a Personal Access Token (PAT) in GitHub.
-   - Github webpage -> Settings -> Developer settings -> Personal access tokens -> Tokens (classic) -> Generate new token -> (classic)
-   - Minimum scope for pull: `read:packages`
-   - If using a fine-grained token, grant package read access for this repository/org package.
-   - the token secret is `YOUR_PAT` in step 2.
-2. Login to GHCR from your terminal:
+![AWS Architecture Diagram](docs/architecture.png)
 
-```bash
-echo <YOUR_PAT> | docker login ghcr.io -u <YOUR_GITHUB_USERNAME> --password-stdin
-```
+> Place the exported architecture PNG at `docs/architecture.png` to render it here.
 
-3. Optional logout after use. If you do logout, everytime u run docker compose need to login again:
+**Flow summary:**
 
-```bash
-docker logout ghcr.io
-```
+1. Users reach the CRM via the React frontend, served from S3 through CloudFront (protected by AWS WAF and Route 53).
+2. On login, users authenticate with AWS Cognito and receive a JWT access token used on all subsequent requests.
+3. CloudFront forwards API requests through an Internet Gateway → Application Load Balancer → backend services running in a private VPC across two availability zones (`ap-southeast-1a/b`).
+4. The **Client Service** and **Account Service** run on ECS Fargate (primary + standby), backed by Aurora RDS with ElastiCache for reads.
+5. The **User Service** runs as an AWS Lambda behind the ALB.
+6. All services publish audit events to a shared SQS logging queue. The **Logging Lambda** consumes these and writes records to the Logs DynamoDB table.
+7. Email notifications flow via SQS → Email Lambda → SES.
+8. Transaction data is ingested from an external SFTP server via EventBridge-triggered Lambdas, stored in DynamoDB, and scanned by the **Anomaly Detection Lambda**. Flagged transactions are explained by the **AI Explainer Lambda** (Claude Haiku via Bedrock) and agents are alerted by email.
 
-## Run Full Platform From Project Root (Docker-Only)
+---
 
-This repo now includes a root-level [`docker-compose.yml`](./docker-compose.yml) that brings up the main stack together:
+## Repository Structure
 
-- `frontend` (Vite)
-- `client-service`
-- `account-service`
-- `transaction-service`
-- `user-service`
-- `email-worker`
-- `audit-query`
-- shared infra: `postgres`, `redis`, `dynamodb-local`, `localstack`, `adminer`
+| Folder | Language / Framework | What it does |
+|---|---|---|
+| `frontend/` | React 19, Vite, Tailwind CSS | CRM web app — login, client management, account management, user management, transaction views, fraud review |
+| `client/` | Java 17, Spring Boot, Maven | Manages bank client profiles. Backed by Aurora RDS (primary writer + standby reader). Publishes audit and email events via transactional outbox → SQS. Handles GDPR Article 17 erasure requests |
+| `account_service/` | Java 17, Spring Boot, Gradle | Manages bank accounts linked to clients. Backed by DynamoDB. Publishes audit events to the shared SQS logging queue |
+| `transaction/` | Java 17, Spring Boot, Maven | Transaction CRUD and fraud review workflows. Ingests transaction records from SFTP via EventBridge-triggered Lambdas, stores them in DynamoDB, and drives the fraud detection pipeline |
+| `user-service/` | Python 3.12, FastAPI, Mangum | Manages CRM staff accounts (agents and admins). Runs as an AWS Lambda. Stores profiles in DynamoDB; identity and auth in Cognito |
+| `logging-lambda/` | Python | Centralised audit logger. Triggered by SQS — consumes audit events from all services and writes records to the Logs DynamoDB table |
+| `audit-query-lambda/` | Python | Read API for audit logs stored in DynamoDB. Exposes recent-log and per-client activity endpoints. Also handles GDPR audit-log erasure |
+| `email-service/` | Python | Email notification worker. In production: AWS Lambda triggered by SQS. Locally: Dockerised worker polling LocalStack SQS, sending via SES |
+| `fraud-ai-explainer-lambda/` | Python | AI fraud explainer. Triggered when the Anomaly Detection Lambda flags a transaction. Uses Claude Haiku (AWS Bedrock) to generate a human-readable fraud explanation and alert the responsible agent |
+| `metrics-checker-lambda/` | Python | Health monitoring Lambda. Checks service actuator/health endpoints using machine-to-machine Cognito tokens and reports metrics |
+| `cognito-simulator/` | Node.js | Local mock of AWS Cognito for development. Issues signed JWTs and serves a JWKS endpoint so services can validate tokens without a real AWS account |
+| `infrastructure/` | Terraform | Infrastructure-as-code for all AWS resources (VPC, ECS, RDS, DynamoDB, SQS, Lambda, Cognito, etc.) |
+| `k6/` | JavaScript (k6), Grafana | Load and stress testing suite. Runs distributed k6 tests with a Grafana dashboard for result visualisation |
+| `security/` | OWASP ZAP | Automated authenticated security scanning configuration using ZAP in Docker |
+| `aws_backup_guide/` | Markdown | Runbook for AWS Backup — how to monitor daily snapshots and restore data stores in an incident |
 
-Note: this root stack is configured for real AWS Cognito (no local Cognito simulator).
+---
 
-Start everything:
+## Cross-cutting Concerns
 
-```bash
-docker compose up -d --build
-```
+**Zero Trust / JWT auth** — Every service validates the Cognito-issued JWT on every request. No service trusts another without a valid token. In local development the `cognito-simulator` issues equivalent signed tokens so the same validation logic runs end-to-end.
 
-Stop everything:
+**Audit logging** — All services write sanitised audit events to a shared SQS queue. The `logging-lambda` is the single consumer that persists records to DynamoDB, ensuring a consistent and tamper-resistant audit trail across the system.
 
-```bash
-docker compose down
-```
+**GDPR compliance** — The `client` service implements Article 17 right-to-erasure (async delete + status tracking). The `audit-query-lambda` provides a corresponding audit-log erasure endpoint. Sensitive fields (passwords, raw PII) are masked before any event is logged.
 
-Key host URLs:
+---
 
-- Frontend: `http://localhost:5173`
-- Client service: `http://localhost:8082`
-- Account service: `http://localhost:8083`
-- Transaction service: `http://localhost:7001`
-- User service: `http://localhost:8000`
-- Audit query: `http://localhost:9000`
-- LocalStack: `http://localhost:4566`
-- Adminer: `http://localhost:8081`
+## Tech Stack Summary
 
-## Client Cache Invalidation Pattern
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, Vite, Tailwind CSS, React Router |
+| Backend (JVM) | Java 17, Spring Boot 3, Maven / Gradle |
+| Backend (Python) | Python 3.12, FastAPI, Mangum, AWS Lambda |
+| Databases | Aurora RDS (PostgreSQL), DynamoDB, ElastiCache (Redis) |
+| Messaging | Amazon SQS, EventBridge |
+| Auth | AWS Cognito (OAuth 2.0 + TOTP MFA) |
+| AI | AWS Bedrock (Claude Haiku 4.5) |
+| CDN / Edge | CloudFront, Route 53, AWS WAF |
+| Compute | ECS Fargate, AWS Lambda |
+| Storage | S3 |
+| Email | Amazon SES |
+| IaC | Terraform |
+| Observability | CloudWatch, AWS Backup |
+| Load testing | k6, Grafana |
+| Security scanning | OWASP ZAP |
+| Local dev mocks | LocalStack, cognito-simulator, moto |
 
-`client-service` uses a write-facade pattern (`ClientWriteService`) for client-row mutations.
+---
 
-- Callers use one write function (`saveAndFlush`, `save`, `delete`, `saveReassignments`, `deleteWithAssignmentHistory`).
-- The facade performs DB write + cache invalidation together.
-- This avoids duplicating manual cache invalidation logic across many service methods.
+*Each service folder contains its own README with setup and local run instructions.*
