@@ -1,4 +1,4 @@
-# k6 Observability Stack — InfluxDB + Grafana + k6 runner
+# k6 Observability Stack — Prometheus + Grafana + k6 runner
 #
 # This compose file is standalone. It does NOT replace client/docker-compose.yml.
 # Start the client stack first, then bring this up alongside it.
@@ -11,36 +11,40 @@
 #  2. Start the observability stack + run the test (from /k6):
 #       docker compose up
 #
-#     Or start only InfluxDB + Grafana, then run k6 locally:
-#       docker compose up -d influxdb grafana
-#       k6 run --out influxdb=http://localhost:8086/k6 stress-test.js
+#     Or start only Prometheus + Grafana, then run k6 locally:
+#       docker compose up -d prometheus grafana
+#       K6_PROMETHEUS_RW_SERVER_URL=http://localhost:9090/api/v1/write \
+#       k6 run -o experimental-prometheus-rw stress-test.js
 #
 # Grafana dashboard: http://localhost:3000  (admin / admin)
-# InfluxDB UI:       http://localhost:8083  (optional — InfluxDB 1.x has no modern UI)
+# Prometheus UI:     http://localhost:9090
 
 services:
 
   # ---------------------------------------------------------------------------
-  # InfluxDB 1.8 — k6's native output target
+  # Prometheus — receives k6 metrics via Remote Write
   # ---------------------------------------------------------------------------
-  influxdb:
-    image: influxdb:1.8-alpine
-    container_name: k6-influxdb
+  prometheus:
+    image: prom/prometheus:v2.51.2
+    container_name: k6-prometheus
     ports:
-      - "8087:8086" #host:container
-    environment:
-      INFLUXDB_DB:                k6
-      INFLUXDB_HTTP_AUTH_ENABLED: "false"   # no auth needed for local dev
+      - "9090:9090"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-remote-write-receiver   # accepts k6 remote write
+      - --storage.tsdb.retention.time=7d
     volumes:
-      - influxdb-data:/var/lib/influxdb
+      - ./grafana/provisioning/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8086/ping"]
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/-/ready"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   # ---------------------------------------------------------------------------
-  # Grafana — reads from InfluxDB, auto-provisions datasource + dashboard
+  # Grafana — reads from Prometheus, auto-provisions datasource + dashboards
   # ---------------------------------------------------------------------------
   grafana:
     image: grafana/grafana:10.4.2
@@ -57,49 +61,44 @@ services:
       - ./grafana/provisioning:/etc/grafana/provisioning
       - grafana-data:/var/lib/grafana
     depends_on:
-      influxdb:
+      prometheus:
         condition: service_healthy
 
   # ---------------------------------------------------------------------------
-  # k6 — runs the stress test and streams metrics to InfluxDB
+  # k6 — runs the stress test and pushes metrics to Prometheus via Remote Write
   #
   # K6_CLIENT_BASE_URL and K6_AUTH_BASE_URL use host.docker.internal so k6
-  # (inside Docker) can reach the client-service and cognito-simulator that
-  # are exposed on the Docker host's localhost.
+  # (inside Docker) can reach services exposed on the Docker host's localhost.
   #
-  # On Linux, add `extra_hosts: ["host.docker.internal:host-gateway"]` below
-  # if host.docker.internal does not resolve.
+  # On Linux, uncomment `extra_hosts` below if host.docker.internal does not resolve.
   # ---------------------------------------------------------------------------
   k6:
     image: grafana/k6:0.51.0
     container_name: k6-runner
     environment:
-      K6_OUT: influxdb=http://influxdb:8086/k6
+      K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
 
       # --- Local mode (default) ---
       # Uses the Cognito simulator and the locally running client service.
-      # K6_CLIENT_BASE_URL:  http://host.docker.internal:8080
-      # K6_AUTH_BASE_URL:    http://host.docker.internal:9999
+      # K6_CLIENT_BASE_URL: http://host.docker.internal:8080
+      # K6_AUTH_BASE_URL:   http://host.docker.internal:9999
 
       # --- AWS mode ---
-      # Set these three variables (and update K6_CLIENT_BASE_URL above) to run
-      # against the deployed AWS environment instead of the local stack.
+      # Values from Terraform outputs:
+      #   terraform output k6_client_id         -> K6_COGNITO_CLIENT_ID
+      #   terraform output cloudfront_domain_name -> K6_CLIENT_BASE_URL
       #
-      # Values come from Terraform outputs:
-      #   terraform output k6_client_id          -> K6_COGNITO_CLIENT_ID
-      #   terraform output cognito_user_pool_id  -> needed for seed-test-users.sh
-      #   terraform output cloudfront_domain_name or alb_dns_name -> K6_CLIENT_BASE_URL
-      #
-      K6_CLIENT_BASE_URL:       https://d3teym7iix42sm.cloudfront.net
-      K6_COGNITO_CLIENT_ID:     "3k77o7k5ufbmoisholtq3ff2gf"
-      K6_COGNITO_REGION:        ap-southeast-1
+      K6_CLIENT_BASE_URL:       ${K6_CLIENT_BASE_URL}
+      K6_ACCOUNT_BASE_URL:      ${K6_ACCOUNT_BASE_URL}
+      K6_COGNITO_CLIENT_ID:     ${K6_COGNITO_CLIENT_ID}
+      K6_COGNITO_REGION:        ${K6_COGNITO_REGION:-ap-southeast-1}
       K6_COGNITO_USER_PASSWORD: ${K6_COGNITO_USER_PASSWORD}
     volumes:
       - .:/scripts
     working_dir: /scripts
-    command: run stress-test.js
+    command: run -o experimental-prometheus-rw stress-test.js
     depends_on:
-      influxdb:
+      prometheus:
         condition: service_healthy
     dns:
       - 8.8.8.8
@@ -109,5 +108,5 @@ services:
     #   - "host.docker.internal:host-gateway"
 
 volumes:
-  influxdb-data:
+  prometheus-data:
   grafana-data:
