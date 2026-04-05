@@ -1,10 +1,10 @@
 /**
- * k6 Stress Test — Client API (100 Concurrent Agents)
+ * k6 Stress Test — Client + Account API (100 Concurrent Agents)
  *
  * Simulates 100 concurrent CRM agents performing CREATE, UPDATE, and DELETE
- * operations on /api/v1/clients. Each operation is tagged and measured
- * individually so Grafana can break down throughput and latency per
- * transaction type.
+ * operations on /api/v1/clients, and CREATE + READ operations on
+ * /api/v1/accounts. Each operation is tagged and measured individually so
+ * Grafana can break down throughput and latency per transaction type.
  *
  * Prerequisites (all running locally):
  *   - client-service   : http://localhost:8080  (client/docker-compose.yml)
@@ -24,8 +24,10 @@ import { check, sleep } from 'k6';
 import { Trend, Counter, Rate } from 'k6/metrics';
 
 // ---------------------------------------------------------------------------
-// Custom metrics — each shows up as its own series in Grafana/InfluxDB
+// Custom metrics — each shows up as its own series in Grafana
 // ---------------------------------------------------------------------------
+
+// Client metrics
 const createDuration = new Trend('tx_create_duration_ms', true);
 const readDuration   = new Trend('tx_read_duration_ms',   true);
 const updateDuration = new Trend('tx_update_duration_ms', true);
@@ -34,7 +36,16 @@ const createTotal    = new Counter('tx_create_total');
 const readTotal      = new Counter('tx_read_total');
 const updateTotal    = new Counter('tx_update_total');
 const deleteTotal    = new Counter('tx_delete_total');
-const txFailRate     = new Rate('tx_fail_rate');
+
+// Account metrics
+const acctCreateDuration = new Trend('acct_create_duration_ms', true);
+const acctReadDuration   = new Trend('acct_read_duration_ms',   true);
+const acctDeleteDuration = new Trend('acct_delete_duration_ms', true);
+const acctCreateTotal    = new Counter('acct_create_total');
+const acctReadTotal      = new Counter('acct_read_total');
+const acctDeleteTotal    = new Counter('acct_delete_total');
+
+const txFailRate = new Rate('tx_fail_rate');
 
 // ---------------------------------------------------------------------------
 // Configuration — override via environment variables
@@ -50,6 +61,7 @@ const txFailRate     = new Rate('tx_fail_rate');
 //   K6_COGNITO_USER_PASSWORD = <password used in seed-test-users.sh>
 // ---------------------------------------------------------------------------
 const CLIENT_BASE_URL        = __ENV.K6_CLIENT_BASE_URL        || 'http://localhost:8080';
+const ACCOUNT_BASE_URL       = __ENV.K6_ACCOUNT_BASE_URL       || 'http://localhost:8081';
 const AUTH_BASE_URL          = __ENV.K6_AUTH_BASE_URL          || 'http://localhost:9999';
 const COGNITO_CLIENT_ID      = __ENV.K6_COGNITO_CLIENT_ID      || '';
 const COGNITO_REGION         = __ENV.K6_COGNITO_REGION         || 'ap-southeast-1';
@@ -69,21 +81,23 @@ const AWS_MODE = COGNITO_CLIENT_ID.length > 0;
 // Test options
 // ---------------------------------------------------------------------------
 export const options = {
+  tags: { testid: 'stress-test' },
+
+  // Controls which percentiles are pushed to Prometheus.
+  // 'med' is k6's default name for p50 — override here so the metric is
+  // exported as p50 to match dashboard queries (k6_*_p50).
+  summaryTrendStats: ['p(50)', 'p(95)', 'p(99)', 'min', 'max', 'count'],
+
   // Total test duration: 9 minutes (2m ramp-up + 5m sustained + 2m ramp-down)
   scenarios: {
-    // stress: {
-    //   executor: 'ramping-vus',
-    //   startVUs: 0,
-    //   stages: [
-    //     { duration: '1m', target: TARGET_VUS },  // ramp up
-    //     { duration: '1m', target: TARGET_VUS },  // sustain
-    //     { duration: '1m', target: 0           },  // ramp down
-    //   ],
-    // },
-    constant_load: {
-      executor: 'constant-vus',
-      vus: TARGET_VUS,        // 100
-      duration: '3m',         // hold flat for 3 minutes
+    stress: {
+      executor: 'ramping-vus',
+      startVUs: 0,
+      stages: [
+        { duration: '2m', target: TARGET_VUS },  // ramp up
+        { duration: '5m', target: TARGET_VUS },  // sustain
+        { duration: '2m', target: 0           },  // ramp down
+      ],
     },
   },
 
@@ -96,14 +110,18 @@ export const options = {
     http_req_duration: ['p(95)<1500'],  // 95th percentile under 1.5 s
     http_req_failed:   ['rate<0.05'],   // fewer than 5% transport-level failures
 
-    // Per-transaction-type latency
-    tx_create_duration_ms: ['p(95)<2000'],
-    tx_read_duration_ms:   ['p(95)<500'],
-    tx_update_duration_ms: ['p(95)<1000'],
-    tx_delete_duration_ms: ['p(95)<1000'],
+    // Per-transaction-type latency — full HTTP round trip
+    tx_create_duration_ms:   ['p(95)<2000', 'p(99)<3500'],
+    tx_read_duration_ms:     ['p(95)<500',  'p(99)<1000'],
+    tx_update_duration_ms:   ['p(95)<800',  'p(99)<1500'],
+    tx_delete_duration_ms:   ['p(95)<1000', 'p(99)<2000'],
+    acct_create_duration_ms: ['p(95)<2000', 'p(99)<3500'],
+    acct_read_duration_ms:   ['p(95)<500',  'p(99)<1000'],
+    acct_delete_duration_ms: ['p(95)<1000', 'p(99)<2000'],
 
     // Business-level failure rate (4xx/5xx from the API)
     tx_fail_rate: ['rate<0.05'],
+
   },
 };
     
@@ -166,6 +184,13 @@ export function setup() {
       }
 
       const body = JSON.parse(res.body);
+      if (!body.AuthenticationResult) {
+        // Cognito returned a challenge (e.g. NEW_PASSWORD_REQUIRED) — password not set permanently.
+        // Run seed-test-users.sh with --permanent to fix, or use admin-set-user-password --permanent.
+        console.error(`[setup] Cognito challenge for load-agent-${userIndex}: ${res.body}`);
+        tokens.push(null);
+        continue;
+      }
       tokens.push(body.AuthenticationResult.AccessToken);
 
     } else {
@@ -200,8 +225,9 @@ export function setup() {
 // within the same VU — each VU tracks the clients it created.
 // ---------------------------------------------------------------------------
 
-// Module-level array: each VU has its own copy (k6 isolates VU JS contexts).
-const createdClients = [];
+// Module-level state: each VU has its own copy (k6 isolates VU JS contexts).
+const createdClients  = [];
+const createdAccounts = []; // { accountId, clientId }
 
 export default function (data) {
   const token = data.tokens[__VU - 1];
@@ -215,24 +241,35 @@ export default function (data) {
     'Authorization': `Bearer ${token}`,
   };
 
-  // Distribution: 30% create, 30% read, 25% update, 15% delete.
-  // Always create when no local clients exist yet.
+  // Distribution: 25% client create, 20% client read, 20% client update,
+  //               10% client delete, 15% account create, 10% account read.
+  // Always create a client first when none exist yet.
   const roll = Math.random();
 
-  if (createdClients.length === 0 || roll < 0.30) {
+  if (createdClients.length === 0 || roll < 0.25) {
     doCreate(headers);
-  } else if (roll < 0.60) {
+  } else if (roll < 0.45) {
     doRead(headers);
-  } else if (roll < 0.85) {
+  } else if (roll < 0.65) {
     doUpdate(headers);
-  } else {
+  } else if (roll < 0.75) {
     doDelete(headers);
+  } else if (roll < 0.87) {
+    doCreateAccount(headers);
+  } else if (roll < 0.94) {
+    doReadAccount(headers);
+  } else {
+    doDeleteAccount(headers);
   }
 
-  sleep(Math.random() * 4 + 1);  // 1–5 seconds between actions
+  const mode = 'stress'
 
-  // Small pacing pause — prevents thundering-herd on the first tick
- // sleep(0.05);
+  if (mode == 'load') {
+    sleep(Math.random() * 4 + 1);  // 1–5 seconds between actions
+  } else if (mode == 'stress') {
+    sleep(0.05);  // Short pause to prevent thundering herd on first tick
+  }
+
 }
 
 // ---------------------------------------------------------------------------
@@ -339,5 +376,90 @@ function doDelete(headers) {
 
   deleteDuration.add(res.timings.duration, { transaction: 'delete' });
   deleteTotal.add(1);
+  txFailRate.add(!ok);
+}
+
+// ---------------------------------------------------------------------------
+// Account operations
+// ---------------------------------------------------------------------------
+
+const ACCOUNT_TYPES    = ['SAVINGS', 'CHECKING', 'BUSINESS'];
+const ACCOUNT_STATUSES = ['ACTIVE', 'ACTIVE', 'INACTIVE'];
+const CURRENCIES       = ['SGD', 'USD', 'EUR'];
+const DEPOSITS         = [100, 500, 1000, 2500, 5000, 10000];
+
+function doCreateAccount(headers) {
+  if (createdClients.length === 0) {
+    doCreate(headers);
+    return;
+  }
+
+  const clientId = createdClients[Math.floor(Math.random() * createdClients.length)];
+  const idx = createdAccounts.length;
+
+  const res = http.post(
+    `${ACCOUNT_BASE_URL}/api/v1/accounts`,
+    JSON.stringify({
+      clientID:       clientId,
+      accountType:    ACCOUNT_TYPES[idx % ACCOUNT_TYPES.length],
+      accountStatus:  ACCOUNT_STATUSES[idx % ACCOUNT_STATUSES.length],
+      initialDeposit: DEPOSITS[(__VU + idx) % DEPOSITS.length],
+      currency:       CURRENCIES[idx % CURRENCIES.length],
+      branchID:       (idx % 5) + 1,
+    }),
+    { headers, tags: { transaction: 'acct_create' } },
+  );
+
+  const ok = check(res, { 'acct create → 201': (r) => r.status === 201 || r.status === 200 });
+
+  acctCreateDuration.add(res.timings.duration, { transaction: 'acct_create' });
+  acctCreateTotal.add(1);
+  txFailRate.add(!ok);
+
+  if (ok) {
+    const body = JSON.parse(res.body);
+    const accountId = body.accountID || body.id || null;
+    if (accountId) createdAccounts.push({ accountId: String(accountId), clientId });
+  }
+}
+
+function doReadAccount(headers) {
+  if (createdAccounts.length === 0) {
+    doCreateAccount(headers);
+    return;
+  }
+
+  const { clientId } = createdAccounts[Math.floor(Math.random() * createdAccounts.length)];
+
+  const res = http.get(
+    `${ACCOUNT_BASE_URL}/api/v1/accounts?clientId=${clientId}`,
+    { headers, tags: { transaction: 'acct_read' } },
+  );
+
+  const ok = check(res, { 'acct read → 200': (r) => r.status === 200 });
+
+  acctReadDuration.add(res.timings.duration, { transaction: 'acct_read' });
+  acctReadTotal.add(1);
+  txFailRate.add(!ok);
+}
+
+function doDeleteAccount(headers) {
+  if (createdAccounts.length === 0) {
+    doCreateAccount(headers);
+    return;
+  }
+
+  const { accountId } = createdAccounts.pop();
+
+  const res = http.del(
+    `${ACCOUNT_BASE_URL}/api/v1/accounts/${accountId}`,
+    null,
+    { headers, tags: { transaction: 'acct_delete' } },
+  );
+
+  const ok = check(res, { 'acct delete → 200': (r) => r.status === 200 });
+
+  acctDeleteDuration.add(res.timings.duration, { transaction: 'acct_delete' });
+  acctDeleteTotal.add(1);
   txFailRate.add(!ok);
 }
