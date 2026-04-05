@@ -24,14 +24,15 @@ resource "aws_cognito_user_pool" "main" {
     allow_admin_create_user_only = true
   }
 
-  # MFA is required for all users (Admin and Agent staff only  -  clients are not in this pool)
-  # Email OTP is the MFA method — one-time code sent to verified email address
-  # Requires email_sending_account = "DEVELOPER" (SES) — AWS blocks email MFA on COGNITO_DEFAULT mailer
+  # MFA is required for all users (Admin and Agent staff only  -  clients are not in this pool).
+  # Two methods enabled: (1) Email OTP via SES (2) TOTP authenticator apps (Google Authenticator, Authy, etc.).
+  # Users can enroll either or both; at sign-in Cognito offers the enrolled factor(s).
+  # Email MFA requires email_sending_account = "DEVELOPER" (SES) — AWS blocks email MFA on COGNITO_DEFAULT mailer.
   mfa_configuration = "ON"
 
-  # software_token_mfa_configuration {
-  #   enabled = true
-  # }
+  software_token_mfa_configuration {
+    enabled = true
+  }
 
   email_mfa_configuration {
     message = "Your CRM verification code is {####}. Do not share this code."
