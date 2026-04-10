@@ -13,7 +13,7 @@
   "dependencies": {
     "cesium": "^1.139.1",
     "react": "^19.1.1",
-    "react-dom": "^19.1.1",
+    "react-dom": "^19.2.5",
     "react-router-dom": "^7.9.4"
   },
   "devDependencies": {
