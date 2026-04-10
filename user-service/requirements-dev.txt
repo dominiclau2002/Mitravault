@@ -1,7 +1,7 @@
 # Local development only — never bundled into Lambda ZIP
 -r requirements.txt
 boto3==1.36.7 # only for test
-boto3-stubs[cognito-idp,dynamodb]==1.36.7
+boto3-stubs[cognito-idp,dynamodb]==1.42.87
 uvicorn==0.34.0
 pytest==8.3.4
 pytest-asyncio==0.25.2
