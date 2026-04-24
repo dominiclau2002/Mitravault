@@ -32,7 +32,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-web'
 
-	implementation platform("software.amazon.awssdk:bom:2.27.21") // aws sdk bom
+	implementation platform("software.amazon.awssdk:bom:2.42.40") // aws sdk bom
 	implementation 'software.amazon.awssdk:dynamodb' // dynamodb sdk
 	implementation 'software.amazon.awssdk:sqs' // sqs sdk
 
